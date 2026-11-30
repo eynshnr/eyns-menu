@@ -149,6 +149,8 @@
       'https://docs.google.com/spreadsheets/d/1ru6tBcBPMrbP66VlYHZT-vrcT0mGSfgfUbVM2VBOjZw/edit?gid=0#gid=0';
     const HARDCODED_ROOMS_SHEET_URL =
       'https://docs.google.com/spreadsheets/d/1xG0ifkbMivQ6ycSWvAAHB4_HmNiFM7LkwGqMUpA7SzE/edit?gid=0#gid=0';
+    const HARDCODED_QUOTES_SCRIPT_URL =
+      'https://script.google.com/macros/s/AKfycbxM1j8A3J5X2Rc5Yvpf_0xBQ3kzKVHRt5w7KP_kMmd7HVA9xZ36kJmYGnlAWp09R56G7Q/exec';
 
     // =========================================================================
     // 1. STORAGE, PERSISTENCE & FORMATTING UTILITIES
@@ -160,6 +162,7 @@
       MENU_SCRIPT_URL: 'eyns_menu_script_url_stable',
       SERVICES_SCRIPT_URL: 'eyns_services_script_url_stable',
       ROOMS_SCRIPT_URL: 'eyns_rooms_script_url_stable',
+      QUOTES_SCRIPT_URL: 'eyns_quotes_script_url_stable',
       SAVED_QUOTES: 'eyns_saved_quotes_v1',
       BUSINESS_PROFILE: 'eyns_business_profile_v1',
       ACTIVE_DRAFT: 'eyns_active_draft_v2'
@@ -178,6 +181,10 @@
     const LEGACY_ROOM_URL_KEYS = [
       'eyns_rooms_script_url_stable',
       'eyns_rooms_script_url'
+    ];
+    const LEGACY_QUOTES_URL_KEYS = [
+      'eyns_quotes_script_url_stable',
+      'eyns_quotes_script_url'
     ];
     const LEGACY_SERVICE_ITEM_KEYS = [
       'eyns_service_items_stable',
@@ -199,9 +206,6 @@
       defaultValidityDays: 15
     };
 
-    /**
-     * Reads a cookie value safely by name.
-     */
     function readCookieValue(name) {
       try {
         const prefix = encodeURIComponent(name) + '=';
@@ -216,9 +220,6 @@
       return '';
     }
 
-    /**
-     * Writes a cookie value safely with expiration days.
-     */
     function writeCookieValue(name, value, days = 365) {
       try {
         const expires = value
@@ -233,9 +234,6 @@
       } catch (e) {}
     }
 
-    /**
-     * Reads an optional query or hash parameter from the URL.
-     */
     function readUrlParam(paramName) {
       try {
         const searchParams = new URLSearchParams(window.location.search || '');
@@ -250,9 +248,6 @@
       }
     }
 
-    /**
-     * Recovers a persisted string from URL, localStorage, sessionStorage, or cookies.
-     */
     function recoverSavedString(candidateKeys, fallbackValue = '', urlParamName = '') {
       if (urlParamName) {
         const fromUrl = readUrlParam(urlParamName);
@@ -267,9 +262,6 @@
       return fallbackValue;
     }
 
-    /**
-     * Persists a string across localStorage, sessionStorage, and cookies.
-     */
     function persistSavedString(primaryKey, legacyKeys, value) {
       const clean = String(value || '').trim();
       try {
@@ -287,9 +279,6 @@
       } catch (e) {}
     }
 
-    /**
-     * Recovers a JSON array from localStorage safely.
-     */
     function recoverSavedJsonArray(candidateKeys, fallbackArray = []) {
       try {
         for (const k of candidateKeys) {
@@ -303,9 +292,6 @@
       return fallbackArray;
     }
 
-    /**
-     * Recovers the active auto-saved quotation draft from localStorage.
-     */
     function readActiveDraft() {
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_DRAFT);
@@ -376,10 +362,6 @@
       } catch (e) {}
     }
 
-    /**
-     * Smooth Numeric Input Component:
-     * Allows clearing and typing multi-digit numbers freely without snapping back mid-edit.
-     */
     function SmoothNumberInput({ value, onValueChange, min = 0, max, allowDecimal = false, className = '', placeholder = '' }) {
       const [rawText, setRawText] = useState(value === undefined || value === null ? '' : String(value));
       const [isFocused, setIsFocused] = useState(false);
@@ -622,7 +604,6 @@
       { label: 'Corporate Event / Party', pkgId: 'pkg_essential' }
     ];
 
-    // Step 1: Wedding-Only Inclusions Filter & Dynamic Buffet Menu Inclusion Sync
     const WEDDING_ONLY_INCLUSION_KEYWORDS = ['wine bucket', 'birdcage'];
 
     function isWeddingOnlyInclusion(inclusionText) {
@@ -642,10 +623,8 @@
         ? [...pkg.inclusions]
         : pkg.inclusions.filter(inc => !isWeddingOnlyInclusion(inc));
 
-      // Keep package inclusions synchronized with chosen Buffet Menu (Menu A / B / C / Customized)
       if (pkg.foodIncluded) {
         if (buffetMenuId === 'custom_menu') {
-          // Remove "Classic Menu A included" completely when customized menu replaces it
           list = list.filter(inc => !isBaseClassicMenuInclusion(inc));
         } else if (buffetMenuId === 'menu_b') {
           list = list.map(inc =>
@@ -783,7 +762,7 @@
     ];
 
     // =========================================================================
-    // 3. GOOGLE SHEETS UNIVERSAL PARSER, BEO TEAM CLASSIFIERS & LIVE SYNC
+    // 3. GOOGLE SHEETS UNIVERSAL PARSER, BEO TEAM CLASSIFIERS & CLOUD SYNC
     // =========================================================================
     function normalizeServiceSubcategory(raw) {
       const val = String(raw || '').trim().toLowerCase();
@@ -808,7 +787,6 @@
       return 'Per Piece';
     }
 
-    // Step 4: BEO Team Tab Definitions & Classification Keywords
     const BEO_TEAM_TABS = [
       { id: 'all', label: 'All Teams', icon: 'fa-layer-group', title: 'MASTER BANQUET EVENT ORDER (ALL TEAMS)' },
       { id: 'kitchen', label: 'Kitchen', icon: 'fa-fire-burner', title: 'KITCHEN PRODUCTION & PREP GUIDE' },
@@ -831,7 +809,6 @@
 
     const KITCHEN_SPECIAL_KEYWORDS = ['grazing', 'carving', 'live cooking', 'lechon', 'soup'];
 
-    // Default Event Styling & Seating Specifications discussed with the client (for Styling & Catering BEOs)
     const DEFAULT_STYLING_SPECS = {
       ingressTime: '6:00 AM',
       readyByTime: '9:30 AM',
@@ -1050,7 +1027,7 @@
           script.src = `https://docs.google.com/spreadsheets/d/${resolved.sheetId}/gviz/tq?tqx=out:json;responseHandler:${cbName}&headers=0${gidParam}`;
           script.onerror = () => {
             cleanup();
-            reject(new Error('Could not reach Google Sheets from this page (blocked by the host, offline, or sheet not shared). If the sheet is already "Anyone with the link", this is a host/network block, not a sharing problem.'));
+            reject(new Error('Could not reach Google Sheets from this page.'));
           };
           document.head.appendChild(script);
         });
@@ -1059,9 +1036,53 @@
       throw new Error(`Could not connect (${lastErr}). Paste a valid Google Sheet link.`);
     }
 
-    /**
-     * Step 3: Creates a standardized Packed Meal batch object with Default Pax & Day support.
-     */
+    async function fetchCloudQuotes(scriptUrl) {
+      const cleanUrl = String(scriptUrl || '').trim();
+      if (!cleanUrl) return [];
+      const sep = cleanUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${cleanUrl}${sep}_ts=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} reading Quotes_Log`);
+      }
+      const data = await res.json();
+      if (!data || data.ok === false) {
+        throw new Error(data?.error || 'Quotes_Log returned an error');
+      }
+      return Array.isArray(data.quotes) ? data.quotes : [];
+    }
+
+    async function postCloudQuoteAction(scriptUrl, payload) {
+      const cleanUrl = String(scriptUrl || '').trim();
+      if (!cleanUrl) return { ok: false, skipped: true };
+      const serialized = JSON.stringify(payload);
+      try {
+        const res = await fetch(cleanUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({ ok: true }));
+          if (data && data.ok === false) {
+            throw new Error(data.error || 'Apps Script rejected write');
+          }
+          return { ok: true, data };
+        }
+      } catch (err) {
+        await fetch(cleanUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized
+        });
+        return { ok: true, opaque: true };
+      }
+      return { ok: true };
+    }
+
     function createDefaultPackedBatch(indexNumber, defaultDate, mealType = 'Lunch', defaultPacks = 30, dayNum = 1, customLabel = '') {
       const mp = MEAL_PERIOD_OPTIONS.find(m => m.id === mealType) || MEAL_PERIOD_OPTIONS[2];
       return {
@@ -1080,11 +1101,20 @@
       };
     }
 
+    function createBlankWorksheet() {
+      const uid = () => `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      return {
+        extraCoverage: [],
+        tools: Array.from({ length: 5 }, () => ({ id: `tool_${uid()}`, done: false, item: '', qty: '' })),
+        prepCrew: Array.from({ length: 4 }, () => ({ id: `prep_${uid()}`, done: false, role: '', staff: '', callTime: '' })),
+        eventCrew: Array.from({ length: 5 }, () => ({ id: `ev_${uid()}`, done: false, role: '', staff: '', callTime: '' }))
+      };
+    }
+
     // =========================================================================
     // 4. MAIN APPLICATION COMPONENT
     // =========================================================================
     function App() {
-      // Recover active draft once on initial mount so refreshing never loses work
       const initialDraftRef = useRef(readActiveDraft());
       const draft = initialDraftRef.current || {};
 
@@ -1101,17 +1131,62 @@
       const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
       const [previewMode, setPreviewMode] = useState('client');
 
-      // Step 4: Team-Specific BEO State
-      const [beoTeam, setBeoTeam] = useState('all'); // 'all' | 'kitchen' | 'styling' | 'catering'
+      // Team-Specific BEO State & Self-Fillable Worksheets for Assigned Leads
+      const [beoTeam, setBeoTeam] = useState('all');
       const [beoSeparatePages, setBeoSeparatePages] = useState(true);
       const [beoTeamNotes, setBeoTeamNotes] = useState(() =>
         draft.beoTeamNotes || { kitchen: '', styling: '', catering: '' }
       );
+      const [beoWorksheets, setBeoWorksheets] = useState(() => ({
+        styling: draft.beoWorksheets?.styling || createBlankWorksheet(),
+        catering: draft.beoWorksheets?.catering || createBlankWorksheet()
+      }));
+      const [newCoverageText, setNewCoverageText] = useState({ styling: '', catering: '' });
       const [stylingSpecs, setStylingSpecs] = useState(() => ({
         ...DEFAULT_STYLING_SPECS,
         ...(draft.stylingSpecs || {})
       }));
-      const [isStylingSpecsOpen, setIsStylingSpecsOpen] = useState(false);
+      const [isStylingSpecsOpen, setIsStylingSpecsOpen] = useState(() =>
+        draft.quoteStatus === 'Confirmed' || draft.quoteStatus === 'Fully Paid'
+      );
+
+      const updateWorksheetRow = (dept, section, rowId, patch) => {
+        setBeoWorksheets(prev => ({
+          ...prev,
+          [dept]: {
+            ...prev[dept],
+            [section]: (prev[dept]?.[section] || []).map(r => (r.id === rowId ? { ...r, ...patch } : r))
+          }
+        }));
+      };
+
+      const addWorksheetRow = (dept, section) => {
+        const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+        const blank =
+          section === 'tools'
+            ? { id: `tool_${uid}`, done: false, item: '', qty: '' }
+            : { id: `${section}_${uid}`, done: false, role: '', staff: '', callTime: '' };
+        setBeoWorksheets(prev => ({
+          ...prev,
+          [dept]: {
+            ...prev[dept],
+            [section]: [...(prev[dept]?.[section] || []), blank]
+          }
+        }));
+      };
+
+      const addExtraCoverageItem = dept => {
+        const text = String(newCoverageText[dept] || '').trim();
+        if (!text) return;
+        setBeoWorksheets(prev => ({
+          ...prev,
+          [dept]: {
+            ...prev[dept],
+            extraCoverage: [...(prev[dept]?.extraCoverage || []), { id: `cov_${Date.now()}`, done: false, text }]
+          }
+        }));
+        setNewCoverageText(prev => ({ ...prev, [dept]: '' }));
+      };
 
       const [savedQuotes, setSavedQuotes] = useState(() =>
         recoverSavedJsonArray([STORAGE_KEYS.SAVED_QUOTES], [])
@@ -1139,7 +1214,7 @@
         recoverSavedJsonArray([STORAGE_KEYS.ROOM_ITEMS], DEFAULT_ROOM_CATALOG)
       );
 
-      // Google Sheet URLs
+      // Google Sheet URLs (3 Catalogs + 1 Shared Quotes & BEO Web App)
       const [menuSheetUrl, setMenuSheetUrl] = useState(() =>
         recoverSavedString(LEGACY_MENU_URL_KEYS, HARDCODED_MENU_SHEET_URL, 'menu')
       );
@@ -1149,8 +1224,12 @@
       const [roomsSheetUrl, setRoomsSheetUrl] = useState(() =>
         recoverSavedString(LEGACY_ROOM_URL_KEYS, HARDCODED_ROOMS_SHEET_URL, 'rooms')
       );
+      const [quotesSheetUrl, setQuotesSheetUrl] = useState(() =>
+        recoverSavedString(LEGACY_QUOTES_URL_KEYS, HARDCODED_QUOTES_SCRIPT_URL, 'quotes')
+      );
       const [autoSyncEnabled] = useState(true);
       const [isSyncingSheets, setIsSyncingSheets] = useState(false);
+      const [isSavingCloudQuote, setIsSavingCloudQuote] = useState(false);
       const [lastSyncTime, setLastSyncTime] = useState('');
       const [syncDiagnostics, setSyncDiagnostics] = useState({
         menu: '',
@@ -1158,16 +1237,19 @@
         services: '',
         servicesOk: false,
         rooms: '',
-        roomsOk: false
+        roomsOk: false,
+        quotes: '',
+        quotesOk: false
       });
 
       const menuSheetUrlRef = useRef(menuSheetUrl);
       const servicesSheetUrlRef = useRef(servicesSheetUrl);
       const roomsSheetUrlRef = useRef(roomsSheetUrl);
+      const quotesSheetUrlRef = useRef(quotesSheetUrl);
       const isSyncingRef = useRef(false);
       const printRef = useRef(null);
 
-      // Step 1: Booking Category & Client Details (hydrated from draft if available)
+      // Step 1: Booking Category & Client Details
       const [bookingCategory, setBookingCategory] = useState(() => draft.bookingCategory || 'celebration');
       const [docType, setDocType] = useState(() => draft.docType || 'Quotation');
       const [quoteStatus, setQuoteStatus] = useState(() => draft.quoteStatus || 'Draft');
@@ -1192,7 +1274,7 @@
       const [paxCount, setPaxCount] = useState(() => draft.paxCount || 100);
       const [eventDays, setEventDays] = useState(() => draft.eventDays || 1);
 
-      // Step 2: Rental Security Deposit & Disposition Mode ('refund' | 'deduct')
+      // Rental Security Deposit
       const [securityDeposit, setSecurityDeposit] = useState(() =>
         draft.securityDeposit !== undefined ? Number(draft.securityDeposit) : 2000
       );
@@ -1203,7 +1285,7 @@
           '1. Lessee assumes full responsibility for all rented equipment upon pick-up until return.\n2. Any lost, damaged, or stained items shall be charged at replacement/repair value.\n3. Late returns beyond the agreed Return Date incur an additional daily rental fee.'
       );
 
-      // Step 2 (Builder): Package & Built-In Buffet Menu Selection
+      // Step 2: Package & Built-In Buffet Menu Selection
       const [selectedPackageId, setSelectedPackageId] = useState(() => draft.selectedPackageId || 'pkg_essential');
       const [selectedTierPax, setSelectedTierPax] = useState(() => draft.selectedTierPax || 100);
       const [excessRatePerPax, setExcessRatePerPax] = useState(() =>
@@ -1232,7 +1314,7 @@
       const [quickDishCategory, setQuickDishCategory] = useState('Beef');
       const [quickDishPrice, setQuickDishPrice] = useState('');
 
-      // Step 3B: Redesigned Packed Meals Multi-Day & Multi-Batch State
+      // Step 3B: Packed Meals Multi-Day & Multi-Batch State
       const [packedDefaultPax, setPackedDefaultPax] = useState(() => draft.packedDefaultPax || 30);
       const [packedTotalDays, setPackedTotalDays] = useState(() => draft.packedTotalDays || 1);
       const [activePackedDay, setActivePackedDay] = useState(1);
@@ -1258,7 +1340,7 @@
       const [customServiceBilling, setCustomServiceBilling] = useState('fixed');
       const [customServicePrice, setCustomServicePrice] = useState('');
 
-      // Step 5: Hotel Rooms (with Check-In & Check-Out Dates)
+      // Step 5: Hotel Rooms
       const [roomBookingsMap, setRoomBookingsMap] = useState(() => draft.roomBookingsMap || {});
 
       // Step 6: Discounts, Taxes & Payments
@@ -1327,7 +1409,7 @@
       };
 
       // =======================================================================
-      // 6. PERSISTENCE, ACTIVE DRAFT AUTO-SAVE & 3-SHEET LIVE GOOGLE SYNC
+      // 6. PERSISTENCE, ACTIVE DRAFT AUTO-SAVE & 4-SHEET LIVE GOOGLE SYNC
       // =======================================================================
       useEffect(() => {
         menuSheetUrlRef.current = menuSheetUrl;
@@ -1345,6 +1427,11 @@
       }, [roomsSheetUrl]);
 
       useEffect(() => {
+        quotesSheetUrlRef.current = quotesSheetUrl;
+        persistSavedString(STORAGE_KEYS.QUOTES_SCRIPT_URL, LEGACY_QUOTES_URL_KEYS, quotesSheetUrl);
+      }, [quotesSheetUrl]);
+
+      useEffect(() => {
         try {
           if (serviceItems.length > 0) localStorage.setItem(STORAGE_KEYS.SERVICE_ITEMS, JSON.stringify(serviceItems));
           if (menuItems.length > 0) localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(menuItems));
@@ -1354,7 +1441,6 @@
         } catch (e) {}
       }, [serviceItems, menuItems, roomCatalog, savedQuotes, businessProfile]);
 
-      // Auto-save active quotation draft so page refresh never loses work
       useEffect(() => {
         try {
           const snapshot = {
@@ -1368,7 +1454,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, stylingSpecs
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1383,21 +1469,32 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, stylingSpecs
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs
       ]);
 
-      async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false) {
+      async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
         if (isSyncingRef.current && silent) return;
         const targetMenu = (overrideMenu !== undefined ? overrideMenu : menuSheetUrl).trim();
         const targetServices = (overrideServices !== undefined ? overrideServices : servicesSheetUrl).trim();
         const targetRooms = (overrideRooms !== undefined ? overrideRooms : roomsSheetUrl).trim();
+        const targetQuotes = (overrideQuotes !== undefined ? overrideQuotes : quotesSheetUrl).trim();
 
         isSyncingRef.current = true;
         setIsSyncingSheets(true);
-        const nextDiag = { menu: '', menuOk: false, services: '', servicesOk: false, rooms: '', roomsOk: false };
+        const nextDiag = {
+          menu: '',
+          menuOk: false,
+          services: '',
+          servicesOk: false,
+          rooms: '',
+          roomsOk: false,
+          quotes: '',
+          quotesOk: false
+        };
         let mCount = 0;
         let sCount = 0;
         let rCount = 0;
+        let qCount = 0;
 
         await Promise.all([
           (async () => {
@@ -1500,6 +1597,24 @@
             } catch (err) {
               nextDiag.rooms = err.message;
             }
+          })(),
+          (async () => {
+            if (!targetQuotes) return;
+            try {
+              const cloudList = await fetchCloudQuotes(targetQuotes);
+              qCount = cloudList.length;
+              nextDiag.quotesOk = true;
+              nextDiag.quotes = `Connected! Synced ${cloudList.length} saved quote(s) across devices.`;
+              setSavedQuotes(prevLocal => {
+                const cloudIds = new Set(cloudList.map(item => String(item.docNumber || '').trim()));
+                const localUnsynced = prevLocal.filter(
+                  item => item._pendingCloudSync && !cloudIds.has(String(item.docNumber || '').trim())
+                );
+                return [...localUnsynced, ...cloudList].slice(0, 120);
+              });
+            } catch (err) {
+              nextDiag.quotes = err.message;
+            }
           })()
         ]);
 
@@ -1509,25 +1624,34 @@
         setIsSyncingSheets(false);
 
         if (!silent) {
-          if (mCount > 0 || sCount > 0 || rCount > 0) {
-            showToast(`Synced: ${mCount} Dishes, ${sCount} Services, ${rCount} Rooms!`);
+          if (mCount > 0 || sCount > 0 || rCount > 0 || qCount > 0) {
+            showToast(`Synced: ${mCount} Dishes, ${sCount} Services, ${rCount} Rooms, ${qCount} Quotes!`);
           } else {
-            showToast(nextDiag.menu || nextDiag.services || nextDiag.rooms || 'Check your sheet links.');
+            showToast(nextDiag.menu || nextDiag.services || nextDiag.rooms || nextDiag.quotes || 'Check your sheet links.');
           }
         }
       }
 
       useEffect(() => {
-        if (menuSheetUrl || servicesSheetUrl || roomsSheetUrl) {
-          syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true);
+        if (menuSheetUrl || servicesSheetUrl || roomsSheetUrl || quotesSheetUrl) {
+          syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true, quotesSheetUrl);
         }
       }, []);
 
       useEffect(() => {
         if (!autoSyncEnabled) return;
         const run = () => {
-          if ((menuSheetUrlRef.current || servicesSheetUrlRef.current || roomsSheetUrlRef.current) && !isSyncingRef.current) {
-            syncAllSheets(menuSheetUrlRef.current, servicesSheetUrlRef.current, roomsSheetUrlRef.current, true);
+          if (
+            (menuSheetUrlRef.current || servicesSheetUrlRef.current || roomsSheetUrlRef.current || quotesSheetUrlRef.current) &&
+            !isSyncingRef.current
+          ) {
+            syncAllSheets(
+              menuSheetUrlRef.current,
+              servicesSheetUrlRef.current,
+              roomsSheetUrlRef.current,
+              true,
+              quotesSheetUrlRef.current
+            );
           }
         };
         const timer = setInterval(run, 20000);
@@ -1558,7 +1682,6 @@
         [selectedPackageId, availablePackages]
       );
 
-      // Step 1 & 2: Computed inclusions respecting Wedding Reception policy & Buffet Menu Selection
       const effectivePackageInclusions = useMemo(
         () => getFilteredPackageInclusions(selectedPackage, occasion, selectedBuffetMenuId),
         [selectedPackage, occasion, selectedBuffetMenuId]
@@ -1810,7 +1933,9 @@
         setPreviewMode('client');
         setBeoTeam('all');
         setBeoTeamNotes({ kitchen: '', styling: '', catering: '' });
+        setBeoWorksheets({ styling: createBlankWorksheet(), catering: createBlankWorksheet() });
         setStylingSpecs({ ...DEFAULT_STYLING_SPECS });
+        setIsStylingSpecsOpen(false);
         showToast('Started a fresh quotation!');
       };
 
@@ -1818,7 +1943,6 @@
         setStylingSpecs(prev => ({ ...prev, [field]: value }));
       };
 
-      // Auto-sync guest table count from remaining pax after VIP/Presidential & Couple seaters
       const handleAutoCalculateGuestTables = () => {
         const totalTargetPax =
           bookingCategory === 'seminar'
@@ -1833,7 +1957,6 @@
         showToast(`Calculated ${neededTables} guest table(s) for ${remainingGuests} regular guest seaters.`);
       };
 
-      // A La Carte Dish Handlers (with per-dish Pax count & Seminar Meal Period)
       const handleAddAlaCarteDish = dish => {
         const mealSlot = bookingCategory === 'seminar' ? activeSeminarMealSlot : '';
         const lineKey = bookingCategory === 'seminar'
@@ -1875,7 +1998,7 @@
         );
       };
 
-      const handleResetMenuLinePax = lineKey => {
+      const handleResetMenuLinePax = (lineKey) => {
         setSelectedMenuLines(prev =>
           prev.map(i => (i.key === lineKey ? { ...i, customPax: null } : i))
         );
@@ -1909,7 +2032,6 @@
         setShowQuickNewDishInStep3(false);
       };
 
-      // Step 3: Redesigned Packed Meals Handlers (Pax -> Days -> Meal Types -> Dishes)
       const getPackedDateForDay = dayNum => {
         const match = packedMealBatches.find(b => (Number(b.day) || 1) === dayNum && b.date);
         if (match) return match.date;
@@ -2084,7 +2206,6 @@
         );
       };
 
-      // Event Services & Rentals Handlers
       const handleToggleServiceItem = srv => {
         const lineKey = `${serviceDay}__${srv.id}`;
         setSelectedServiceLines(prev => {
@@ -2145,7 +2266,6 @@
         showToast(bookingCategory === 'rental' ? 'Custom rental item added.' : 'Custom service line added.');
       };
 
-      // Hotel Room Booking Handlers (with Check-In & Check-Out Dates)
       const handleUpdateRoomBooking = (roomId, patch) => {
         setRoomBookingsMap(prev => {
           const defaultCheckIn = getEventStartIso() || eventDate || new Date().toISOString().split('T')[0];
@@ -2302,7 +2422,6 @@
         [selectedRoomsList]
       );
 
-      // Step 2: Totals Engine — Rental Refundable Deposit is tracked separately so Rental Fee is never inflated
       const totals = useMemo(() => {
         const foodSubtotal = bookingCategory === 'packed_meals' ? computedPackedMealsSummary.totalAmount : computedMenuSummary.netMenuTotal;
         const subtotal = packageBreakdown.total + foodSubtotal + servicesSubtotal + roomsSubtotal;
@@ -2313,7 +2432,6 @@
         const deposit = bookingCategory === 'rental' ? Math.max(0, Number(securityDeposit) || 0) : 0;
         const depositMode = bookingCategory === 'rental' ? securityDepositMode : 'refund';
         const depositRefundExcess = depositMode === 'deduct' ? Math.max(0, deposit - netBeforeDeposit) : 0;
-        // When depositMode === 'refund', security deposit is a separate refundable bond — NOT added into the Rental Fee
         const grandTotal =
           depositMode === 'deduct'
             ? Math.max(0, netBeforeDeposit - deposit)
@@ -2360,7 +2478,6 @@
         return totals.grandTotal / Math.max(1, Number(paxCount) || 1);
       }, [bookingCategory, paxCount, computedPackedMealsSummary.totalPacks, seminarScheduleSummary.totalDayPax, totals.grandTotal]);
 
-      // Step 4: Zero-Price Operational Data for Kitchen, Styling & Catering BEO Guides
       const beoOpsData = useMemo(() => {
         const activeInclusions = showPackageStep && selectedPackage.id !== 'from_scratch' ? effectivePackageInclusions : [];
 
@@ -2382,7 +2499,6 @@
         );
         const cateringServices = computedServiceLines;
 
-        // Peak pax for tableware & seating estimates
         let peakPax = 0;
         if (bookingCategory === 'celebration') {
           peakPax = Number(paxCount) || 0;
@@ -2393,7 +2509,6 @@
           peakPax = Math.max(0, ...computedPackedMealsSummary.batches.map(b => b.packs));
         }
 
-        // Group A La Carte / Seminar dishes by Day + Meal Slot for Kitchen prep flow
         const menuGroupMap = {};
         computedMenuSummary.lines.forEach(l => {
           const dayNum = Number(l.day) || 1;
@@ -2420,7 +2535,6 @@
           return MEAL_PERIOD_ORDER.indexOf(a.slot) - MEAL_PERIOD_ORDER.indexOf(b.slot);
         });
 
-        // Bulk Dish Cooking Tally per Day for Packed Meals
         const packedDayTallies = {};
         if (bookingCategory === 'packed_meals') {
           computedPackedMealsSummary.batches.forEach(b => {
@@ -2456,7 +2570,6 @@
             ? seminarScheduleSummary.datesList.map((_, idx) => `D${idx + 1}: ${getPaxForDay(idx + 1)}p`).join(', ')
             : `${paxCount} Pax`;
 
-        // Seating & Table Breakdown from Styling Specs (for Styling & Catering BEOs)
         const coupleSeaters = Math.max(0, Number(stylingSpecs.coupleSeaters) || 0);
         const presidentialTables = Math.max(0, Number(stylingSpecs.presidentialTables) || 0);
         const presidentialSeaters = Math.max(0, Number(stylingSpecs.presidentialSeaters) || 0);
@@ -2499,12 +2612,20 @@
       ]);
 
       // =======================================================================
-      // 9. SAVED QUOTES, CHAT COPY, PAYMENTS & JPEG EXPORT
+      // 9. SAVED QUOTES (CLOUD + LOCAL), CHAT COPY, PAYMENTS & JPEG EXPORT
       // =======================================================================
-      const handleSaveCurrentQuoteToLog = () => {
+      const handleQuoteStatusChange = nextStatus => {
+        setQuoteStatus(nextStatus);
+        if ((nextStatus === 'Confirmed' || nextStatus === 'Fully Paid') && (bookingCategory === 'celebration' || bookingCategory === 'seminar')) {
+          setIsStylingSpecsOpen(true);
+          showToast(`Status set to ${nextStatus}. Styling Specs & Internal BEO worksheets are ready!`);
+        }
+      };
+
+      const handleSaveCurrentQuoteToLog = async () => {
         const record = {
           id: docNumber,
-          savedAt: new Date().toLocaleString(),
+          savedAt: new Date().toLocaleString('en-PH'),
           bookingCategory, docType, quoteStatus, quoteValidDays, docNumber,
           clientName: clientName || 'Walk-In Client',
           clientOrg, clientContact, occasion, eventMotif, specialNotes,
@@ -2517,11 +2638,55 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, stylingSpecs,
+          beoTeamNotes, beoWorksheets, stylingSpecs,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
-        setSavedQuotes(prev => [record, ...prev.filter(q => q.docNumber !== docNumber)].slice(0, 60));
-        showToast(`Saved ${docNumber} (${record.clientName}) to Quotes Log!`);
+
+        setSavedQuotes(prev => [{ ...record, _pendingCloudSync: true }, ...prev.filter(q => q.docNumber !== docNumber)].slice(0, 120));
+
+        if (!quotesSheetUrl.trim()) {
+          showToast(`Saved ${docNumber} locally!`);
+          return;
+        }
+
+        setIsSavingCloudQuote(true);
+        try {
+          await postCloudQuoteAction(quotesSheetUrl, {
+            action: 'upsert',
+            docNumber,
+            quote: record
+          });
+          setSavedQuotes(prev =>
+            prev.map(q => (q.docNumber === docNumber ? { ...record, _pendingCloudSync: false } : q))
+          );
+          setSyncDiagnostics(prev => ({
+            ...prev,
+            quotesOk: true,
+            quotes: `Connected! Last saved ${docNumber} (${record.clientName}) to Quotes_Log.`
+          }));
+          showToast(`Saved & synced ${docNumber} (${record.clientName}) to Quotes_Log!`);
+        } catch (err) {
+          showToast(`Saved ${docNumber} locally (cloud sync retry pending: ${err.message}).`);
+        } finally {
+          setIsSavingCloudQuote(false);
+        }
+      };
+
+      const handleDeleteSavedQuote = async targetDocNumber => {
+        setSavedQuotes(prev => prev.filter(x => x.docNumber !== targetDocNumber));
+        if (!quotesSheetUrl.trim()) {
+          showToast(`Deleted ${targetDocNumber}.`);
+          return;
+        }
+        try {
+          await postCloudQuoteAction(quotesSheetUrl, {
+            action: 'delete',
+            docNumber: targetDocNumber
+          });
+          showToast(`Deleted ${targetDocNumber} from Quotes_Log.`);
+        } catch (err) {
+          showToast(`Removed ${targetDocNumber} locally.`);
+        }
       };
 
       const handleLoadSavedQuote = (q, asDuplicate = false) => {
@@ -2571,7 +2736,14 @@
         setPoApprovedBudget(q.poApprovedBudget || '');
         setPoNotes(q.poNotes || '');
         setBeoTeamNotes(q.beoTeamNotes || { kitchen: '', styling: '', catering: '' });
+        setBeoWorksheets({
+          styling: q.beoWorksheets?.styling || createBlankWorksheet(),
+          catering: q.beoWorksheets?.catering || createBlankWorksheet()
+        });
         setStylingSpecs({ ...DEFAULT_STYLING_SPECS, ...(q.stylingSpecs || {}) });
+        if (!asDuplicate && (q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid')) {
+          setIsStylingSpecsOpen(true);
+        }
         setIsSavedQuotesOpen(false);
         setActiveTab('builder');
         showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : `Loaded ${q.docNumber}.`);
@@ -2738,7 +2910,7 @@
         );
       }, [savedQuotes, savedQuotesSearch, savedQuotesStatusFilter]);
 
-      const allSheetsSynced = syncDiagnostics.menuOk && syncDiagnostics.servicesOk && syncDiagnostics.roomsOk;
+      const allSheetsSynced = syncDiagnostics.menuOk && syncDiagnostics.servicesOk && syncDiagnostics.roomsOk && syncDiagnostics.quotesOk;
 
       // =======================================================================
       // 11. RENDER
@@ -2755,222 +2927,214 @@
 
       const renderServicesBody = () => (
         <>
-{showCustomServiceForm && (
-                    <form onSubmit={handleAddCustomServiceLine} className="bg-cream-50 p-3 rounded-xl border border-gold-400/60 grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <input
-                        type="text"
-                        required
-                        value={customServiceName}
-                        onChange={e => setCustomServiceName(e.target.value)}
-                        placeholder={bookingCategory === 'rental' ? 'Rental Item Name' : 'Service / Delivery Name'}
-                        className={bookingCategory === 'rental' ? 'sm:col-span-6 px-2.5 py-1.5 rounded-lg border border-cream-200 bg-white text-xs' : 'sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-cream-200 bg-white text-xs'}
-                      />
-                      {bookingCategory !== 'rental' && (
-                        <select value={customServiceCategory} onChange={e => setCustomServiceCategory(e.target.value)} className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs">
-                          <option value="Catering">Catering</option>
-                          <option value="Rental">Rental</option>
-                          <option value="Suppliers">Suppliers</option>
+          {showCustomServiceForm && (
+            <form onSubmit={handleAddCustomServiceLine} className="bg-cream-50 p-3 rounded-xl border border-gold-400/60 grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input
+                type="text"
+                required
+                value={customServiceName}
+                onChange={e => setCustomServiceName(e.target.value)}
+                placeholder={bookingCategory === 'rental' ? 'Rental Item Name' : 'Service / Delivery Name'}
+                className={bookingCategory === 'rental' ? 'sm:col-span-6 px-2.5 py-1.5 rounded-lg border border-cream-200 bg-white text-xs' : 'sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-cream-200 bg-white text-xs'}
+              />
+              {bookingCategory !== 'rental' && (
+                <select value={customServiceCategory} onChange={e => setCustomServiceCategory(e.target.value)} className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs">
+                  <option value="Catering">Catering</option>
+                  <option value="Rental">Rental</option>
+                  <option value="Suppliers">Suppliers</option>
+                </select>
+              )}
+              <select value={customServiceBilling} onChange={e => setCustomServiceBilling(e.target.value)} className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs">
+                <option value="fixed">Fixed</option>
+                <option value="per_piece">Per Piece</option>
+                <option value="per_pax">Per Pax</option>
+                <option value="per_day">Per Day</option>
+              </select>
+              <input type="number" required min="0" value={customServicePrice} onChange={e => setCustomServicePrice(e.target.value)} placeholder="₱ Rate" className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white font-mono text-xs text-right" />
+              <button type="submit" className="sm:col-span-2 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-xs font-extrabold">Add</button>
+            </form>
+          )}
+
+          {bookingCategory === 'packed_meals' && (
+            <div className="sticky top-20 z-30 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur border border-gold-400/70 shadow-md space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-espresso-950">
+                  Adding to <span className="px-2 py-0.5 rounded-lg bg-espresso-950 text-gold-300">Day {serviceDay}</span>
+                  <span className="ml-1.5 font-semibold text-espresso-800/80">{formatPrettyDate(serviceDateForDay(serviceDay))}</span>
+                </div>
+                {serviceDay > 1 && (
+                  <button type="button"
+                    onClick={copyServicesFromPreviousDay}
+                    className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-[11px] font-bold text-espresso-900">
+                    ⧉ Copy Day {serviceDay - 1} services here
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: serviceTotalDays }, (_, i) => i + 1).map(d => {
+                  const n = selectedServiceLines.filter(l => l.allDays || l.day === d).length;
+                  return (
+                    <button key={d} type="button" onClick={() => setServiceDay(d)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${serviceDay === d ? 'bg-espresso-950 text-gold-300 border-gold-500 shadow' : 'bg-white border-cream-200 text-espresso-800 hover:border-gold-400'}`}>
+                      Day {d}
+                      <span className={`ml-1.5 px-1.5 py-0.5 rounded-full font-mono text-[10px] ${serviceDay === d ? 'bg-gold-500 text-espresso-950' : 'bg-cream-100'}`}>{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {serviceItems.length === 0 ? (
+            <div className="bg-cream-50 p-5 rounded-2xl border border-dashed border-gold-500/60 text-center space-y-2.5">
+              <p className="text-xs font-bold text-espresso-950">
+                Syncing Event Services Google Sheet (#4)... or click below to check sheet status.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={() => setIsSyncModalOpen(true)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">
+                  Check Sheets Sync
+                </button>
+                <button type="button" onClick={() => setShowCustomServiceForm(true)} className="px-3.5 py-2 rounded-xl bg-white border border-cream-200 text-espresso-950 text-xs font-bold">
+                  + Add One-Off Item
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {bookingCategory !== 'rental' ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {serviceCategoryStats.map(cat => (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      onClick={() => setServiceSubcategoryFilter(cat.name)}
+                      className={`px-3 py-1 rounded-xl text-[11px] font-bold ${
+                        serviceSubcategoryFilter === cat.name ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-800'
+                      }`}
+                    >
+                      {cat.name} ({cat.count})
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-espresso-950 text-gold-300 text-[11px] font-extrabold">
+                  <i className="fa-solid fa-truck-ramp-box"></i>
+                  <span>Showing Rental Items Only ({filteredServiceItems.length})</span>
+                </span>
+              )}
+
+              <input
+                type="text"
+                value={serviceSearchQuery}
+                onChange={e => setServiceSearchQuery(e.target.value)}
+                placeholder={bookingCategory === 'rental' ? 'Search rental items...' : 'Search Event Services...'}
+                className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 focus:bg-white text-xs"
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto custom-scroll pr-1">
+                {filteredServiceItems.map(srv => {
+                  const existing = selectedServiceLines.find(l => l.key === `${serviceDay}__${srv.id}`);
+                  const badge = getServiceSubcategoryBadgeStyle(srv.subcategory);
+                  return (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      onClick={() => handleToggleServiceItem(srv)}
+                      className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 ${
+                        existing ? 'bg-espresso-950 text-cream-50 border-gold-500' : 'bg-cream-50 hover:bg-white text-espresso-950 border-cream-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${existing ? 'bg-espresso-800 text-gold-300 border-gold-500/40' : badge.pill}`}>
+                          {srv.subcategory}
+                        </span>
+                        <span className="ml-1.5 text-[10px] opacity-75">{billingBadgeLabel(srv.billingType)}</span>
+                        <div className="font-bold text-xs mt-1">{srv.name}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-extrabold text-xs">{formatWholeCurrency(srv.price)}</div>
+                        <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${existing ? 'bg-gold-500 text-espresso-950' : 'bg-white border border-cream-200 text-espresso-800'}`}>
+                          {existing ? (isMultiDay ? `✔ ${monthDayShort(serviceDateForDay(serviceDay))}` : 'Selected') : (isMultiDay ? `+ ${monthDayShort(serviceDateForDay(serviceDay))}` : '+ Add')}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {computedServiceLines.length > 0 && (
+            <div className="bg-cream-50 p-3.5 rounded-2xl border border-gold-400/60 space-y-2">
+              <div className="flex items-center justify-between border-b border-cream-200 pb-2">
+                <span className="text-xs font-extrabold uppercase text-espresso-950">
+                  Selected {bookingCategory === 'rental' ? 'Rentals' : 'Services'} ({computedServiceLines.length})
+                </span>
+                <button type="button" onClick={() => setSelectedServiceLines([])} className="text-[11px] font-bold text-red-600 hover:underline">
+                  Clear
+                </button>
+              </div>
+              {(isMultiDay ? [...computedServiceLines].sort((a, b) => a.day - b.day) : computedServiceLines).map((line, li, arr) => (
+                <React.Fragment key={line.key}>
+                  {isMultiDay && (li === 0 || arr[li - 1].day !== line.day) && (
+                    <div className="flex items-center justify-between pt-1.5 text-[11px] font-extrabold uppercase tracking-wider text-espresso-950">
+                      <span>{weekdayShort(serviceDateForDay(line.day))}, {monthDayShort(serviceDateForDay(line.day))} &middot; Day {line.day}</span>
+                      <span className="font-mono">{formatWholeCurrency(arr.filter(x => x.day === line.day).reduce((t, x) => t + x.lineTotal, 0))}</span>
+                    </div>
+                  )}
+                  <div className="bg-white p-2.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-espresso-950">{line.name}</div>
+                      <div className="text-[11px] text-espresso-800/75 font-mono">
+                        {formatWholeCurrency(line.price)} ({billingBadgeLabel(line.billingType)}) × {line.qty}
+                        {line.billingType === 'per_pax' ? ` × ${line.dayPax}p` : ''}
+                        {bookingCategory === 'rental' && line.billingType === 'per_day' ? ` × ${rentalDurationDays}d` : ''}
+                        {isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed' ? ` × ${line.activeDays}d` : ''} ={' '}
+                        <strong className="text-espresso-950">{formatWholeCurrency(line.lineTotal)}</strong>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {isMultiDay && serviceTotalDays > 1 && !line.allDays && (
+                        <select
+                          value={line.day}
+                          onChange={e => handleMoveServiceLine(line.key, Number(e.target.value))}
+                          title="Move this service to another date"
+                          className="px-1.5 py-1 rounded-lg border border-cream-200 bg-white text-[10px] font-bold"
+                        >
+                          {Array.from({ length: serviceTotalDays }, (_, i) => i + 1).map(d => (
+                            <option key={d} value={d}>{weekdayShort(serviceDateForDay(d))} {monthDayShort(serviceDateForDay(d))} · Day {d}</option>
+                          ))}
                         </select>
                       )}
-                      <select value={customServiceBilling} onChange={e => setCustomServiceBilling(e.target.value)} className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs">
-                        <option value="fixed">Fixed</option>
-                        <option value="per_piece">Per Piece</option>
-                        <option value="per_pax">Per Pax</option>
-                        <option value="per_day">Per Day</option>
-                      </select>
-                      <input type="number" required min="0" value={customServicePrice} onChange={e => setCustomServicePrice(e.target.value)} placeholder="₱ Rate" className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white font-mono text-xs text-right" />
-                      <button type="submit" className="sm:col-span-2 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-xs font-extrabold">Add</button>
-                    </form>
-                  )}
-
-                  {bookingCategory === 'packed_meals' && (
-                    <div className="sticky top-20 z-30 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur border border-gold-400/70 shadow-md space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-extrabold text-espresso-950">
-                          Adding to <span className="px-2 py-0.5 rounded-lg bg-espresso-950 text-gold-300">Day {serviceDay}</span>
-                          <span className="ml-1.5 font-semibold text-espresso-800/80">{formatPrettyDate(serviceDateForDay(serviceDay))}</span>
-                        </div>
-                        {serviceDay > 1 && (
-                          <button type="button"
-                            onClick={() => setSelectedServiceLines(prev => {
-                              const have = new Set(prev.map(l => l.key));
-                              const copies = prev
-                                .filter(l => l.day === serviceDay - 1 && !l.allDays)
-                                .map(l => ({ ...l, day: serviceDay, key: `${serviceDay}__${String(l.key).split('__').slice(1).join('__')}` }))
-                                .filter(l => !have.has(l.key));
-                              return [...prev, ...copies];
-                            })}
-                            className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-[11px] font-bold text-espresso-900">
-                            ⧉ Copy Day {serviceDay - 1} services here
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {Array.from({ length: serviceTotalDays }, (_, i) => i + 1).map(d => {
-                          const n = selectedServiceLines.filter(l => l.allDays || l.day === d).length;
-                          return (
-                            <button key={d} type="button" onClick={() => setServiceDay(d)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${serviceDay === d ? 'bg-espresso-950 text-gold-300 border-gold-500 shadow' : 'bg-white border-cream-200 text-espresso-800 hover:border-gold-400'}`}>
-                              Day {d}
-                              <span className={`ml-1.5 px-1.5 py-0.5 rounded-full font-mono text-[10px] ${serviceDay === d ? 'bg-gold-500 text-espresso-950' : 'bg-cream-100'}`}>{n}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {serviceItems.length === 0 ? (
-                    <div className="bg-cream-50 p-5 rounded-2xl border border-dashed border-gold-500/60 text-center space-y-2.5">
-                      <p className="text-xs font-bold text-espresso-950">
-                        Syncing Event Services Google Sheet (#4)... or click below to check sheet status.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        <button type="button" onClick={() => setIsSyncModalOpen(true)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">
-                          Check Sheets Sync
+                      {isMultiDay && serviceTotalDays > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleServiceLineAllDays(line.key)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-bold ${
+                            line.allDays ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100'
+                          }`}
+                        >
+                          {line.allDays ? `All ${serviceTotalDays}d` : '1 Day'}
                         </button>
-                        <button type="button" onClick={() => setShowCustomServiceForm(true)} className="px-3.5 py-2 rounded-xl bg-white border border-cream-200 text-espresso-950 text-xs font-bold">
-                          + Add One-Off Item
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      {bookingCategory !== 'rental' ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {serviceCategoryStats.map(cat => (
-                            <button
-                              key={cat.name}
-                              type="button"
-                              onClick={() => setServiceSubcategoryFilter(cat.name)}
-                              className={`px-3 py-1 rounded-xl text-[11px] font-bold ${
-                                serviceSubcategoryFilter === cat.name ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-800'
-                              }`}
-                            >
-                              {cat.name} ({cat.count})
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-espresso-950 text-gold-300 text-[11px] font-extrabold">
-                          <i className="fa-solid fa-truck-ramp-box"></i>
-                          <span>Showing Rental Items Only ({filteredServiceItems.length})</span>
-                        </span>
                       )}
-
-                      <input
-                        type="text"
-                        value={serviceSearchQuery}
-                        onChange={e => setServiceSearchQuery(e.target.value)}
-                        placeholder={bookingCategory === 'rental' ? 'Search rental items...' : 'Search Event Services...'}
-                        className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 focus:bg-white text-xs"
+                      <button type="button" onClick={() => handleUpdateServiceLineQty(line.key, line.qty - 1)} className="w-7 h-7 rounded-lg bg-cream-100 font-bold text-xs">
+                        −
+                      </button>
+                      <SmoothNumberInput
+                        value={line.qty}
+                        min={1}
+                        onValueChange={val => handleUpdateServiceLineQty(line.key, val)}
+                        className="w-12 text-center font-mono text-xs font-extrabold border border-cream-200 rounded-lg py-1"
                       />
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto custom-scroll pr-1">
-                        {filteredServiceItems.map(srv => {
-                          const existing = selectedServiceLines.find(l => l.key === `${serviceDay}__${srv.id}`);
-                          const badge = getServiceSubcategoryBadgeStyle(srv.subcategory);
-                          return (
-                            <button
-                              key={srv.id}
-                              type="button"
-                              onClick={() => handleToggleServiceItem(srv)}
-                              className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 ${
-                                existing ? 'bg-espresso-950 text-cream-50 border-gold-500' : 'bg-cream-50 hover:bg-white text-espresso-950 border-cream-200'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${existing ? 'bg-espresso-800 text-gold-300 border-gold-500/40' : badge.pill}`}>
-                                  {srv.subcategory}
-                                </span>
-                                <span className="ml-1.5 text-[10px] opacity-75">{billingBadgeLabel(srv.billingType)}</span>
-                                <div className="font-bold text-xs mt-1">{srv.name}</div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <div className="font-mono font-extrabold text-xs">{formatWholeCurrency(srv.price)}</div>
-                                <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${existing ? 'bg-gold-500 text-espresso-950' : 'bg-white border border-cream-200 text-espresso-800'}`}>
-                                  {existing ? (isMultiDay ? `✔ ${monthDayShort(serviceDateForDay(serviceDay))}` : 'Selected') : (isMultiDay ? `+ ${monthDayShort(serviceDateForDay(serviceDay))}` : '+ Add')}
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-
-                  {computedServiceLines.length > 0 && (
-                    <div className="bg-cream-50 p-3.5 rounded-2xl border border-gold-400/60 space-y-2">
-                      <div className="flex items-center justify-between border-b border-cream-200 pb-2">
-                        <span className="text-xs font-extrabold uppercase text-espresso-950">
-                          Selected {bookingCategory === 'rental' ? 'Rentals' : 'Services'} ({computedServiceLines.length})
-                        </span>
-                        <button type="button" onClick={() => setSelectedServiceLines([])} className="text-[11px] font-bold text-red-600 hover:underline">
-                          Clear
-                        </button>
-                      </div>
-                      {(isMultiDay ? [...computedServiceLines].sort((a, b) => a.day - b.day) : computedServiceLines).map((line, li, arr) => (
-                        <React.Fragment key={line.key}>
-                        {isMultiDay && (li === 0 || arr[li - 1].day !== line.day) && (
-                          <div className="flex items-center justify-between pt-1.5 text-[11px] font-extrabold uppercase tracking-wider text-espresso-950">
-                            <span>{weekdayShort(serviceDateForDay(line.day))}, {monthDayShort(serviceDateForDay(line.day))} &middot; Day {line.day}</span>
-                            <span className="font-mono">{formatWholeCurrency(arr.filter(x => x.day === line.day).reduce((t, x) => t + x.lineTotal, 0))}</span>
-                          </div>
-                        )}
-                        <div className="bg-white p-2.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-espresso-950">{line.name}</div>
-                            <div className="text-[11px] text-espresso-800/75 font-mono">
-                              {formatWholeCurrency(line.price)} ({billingBadgeLabel(line.billingType)}) × {line.qty}
-                              {line.billingType === 'per_pax' ? ` × ${line.dayPax}p` : ''}
-                              {bookingCategory === 'rental' && line.billingType === 'per_day' ? ` × ${rentalDurationDays}d` : ''}
-                              {isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed' ? ` × ${line.activeDays}d` : ''} ={' '}
-                              <strong className="text-espresso-950">{formatWholeCurrency(line.lineTotal)}</strong>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {isMultiDay && serviceTotalDays > 1 && !line.allDays && (
-                              <select
-                                value={line.day}
-                                onChange={e => handleMoveServiceLine(line.key, Number(e.target.value))}
-                                title="Move this service to another date"
-                                className="px-1.5 py-1 rounded-lg border border-cream-200 bg-white text-[10px] font-bold"
-                              >
-                                {Array.from({ length: serviceTotalDays }, (_, i) => i + 1).map(d => (
-                                  <option key={d} value={d}>{weekdayShort(serviceDateForDay(d))} {monthDayShort(serviceDateForDay(d))} · Day {d}</option>
-                                ))}
-                              </select>
-                            )}
-                            {isMultiDay && serviceTotalDays > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleToggleServiceLineAllDays(line.key)}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold ${
-                                  line.allDays ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100'
-                                }`}
-                              >
-                                {line.allDays ? `All ${serviceTotalDays}d` : '1 Day'}
-                              </button>
-                            )}
-                            <button type="button" onClick={() => handleUpdateServiceLineQty(line.key, line.qty - 1)} className="w-7 h-7 rounded-lg bg-cream-100 font-bold text-xs">
-                              −
-                            </button>
-                            <SmoothNumberInput
-                              value={line.qty}
-                              min={1}
-                              onValueChange={val => handleUpdateServiceLineQty(line.key, val)}
-                              className="w-12 text-center font-mono text-xs font-extrabold border border-cream-200 rounded-lg py-1"
-                            />
-                            <button type="button" onClick={() => handleUpdateServiceLineQty(line.key, line.qty + 1)} className="w-7 h-7 rounded-lg bg-cream-100 font-bold text-xs">
-                              +
-                            </button>
-                          </div>
-                        </div>
-                        </React.Fragment>
-                      ))}
+                      <button type="button" onClick={() => handleUpdateServiceLineQty(line.key, line.qty + 1)} className="w-7 h-7 rounded-lg bg-cream-100 font-bold text-xs">
+                        +
+                      </button>
                     </div>
-                  )}
-
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </>
       );
 
@@ -3032,7 +3196,16 @@
                   <i className="fa-solid fa-file-circle-plus text-gold-400"></i>
                   <span className="hidden md:inline">New Quote</span>
                 </button>
-                <button type="button" onClick={() => setIsSavedQuotesOpen(true)} className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSavedQuotesOpen(true);
+                    if (quotesSheetUrl) {
+                      syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true, quotesSheetUrl);
+                    }
+                  }}
+                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
+                >
                   <i className="fa-solid fa-folder-open text-gold-400"></i>
                   <span className="hidden md:inline">Saved ({savedQuotes.length})</span>
                 </button>
@@ -3042,7 +3215,7 @@
                 </button>
                 <button type="button" onClick={() => setIsSyncModalOpen(true)} className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-gold-300 border border-gold-500/30 text-xs font-bold flex items-center gap-1.5">
                   <i className={`fa-solid fa-rotate ${isSyncingSheets ? 'animate-spin' : ''}`}></i>
-                  <span>{allSheetsSynced ? '3 Sheets Live' : 'Sheets Sync'}</span>
+                  <span>{allSheetsSynced ? '4 Sheets Live' : 'Sheets Sync'}</span>
                   <span className={`w-2 h-2 rounded-full ${allSheetsSynced ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
                 </button>
                 <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shadow">
@@ -3105,7 +3278,7 @@
                   </div>
                   <div className="bg-espresso-900/90 rounded-xl p-2.5 border border-espresso-800 flex flex-col justify-between">
                     <label className="text-[10px] font-bold uppercase text-cream-200/70">Deal Status</label>
-                    <select value={quoteStatus} onChange={e => setQuoteStatus(e.target.value)} className="mt-0.5 bg-espresso-950 text-gold-300 border border-gold-500/30 rounded-lg px-2 py-1 text-xs font-extrabold">
+                    <select value={quoteStatus} onChange={e => handleQuoteStatusChange(e.target.value)} className="mt-0.5 bg-espresso-950 text-gold-300 border border-gold-500/30 rounded-lg px-2 py-1 text-xs font-extrabold">
                       <option value="Draft">Draft</option>
                       <option value="Sent">Sent to Client</option>
                       <option value="Confirmed">Confirmed</option>
@@ -3124,9 +3297,14 @@
                       <span>Booking Category &amp; Client Details</span>
                     </h2>
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={handleSaveCurrentQuoteToLog} className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[11px] font-bold flex items-center gap-1">
-                        <i className="fa-solid fa-floppy-disk text-gold-600"></i>
-                        <span>Save Quote</span>
+                      <button
+                        type="button"
+                        disabled={isSavingCloudQuote}
+                        onClick={handleSaveCurrentQuoteToLog}
+                        className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[11px] font-bold flex items-center gap-1 disabled:opacity-60"
+                      >
+                        <i className={`fa-solid ${isSavingCloudQuote ? 'fa-spinner animate-spin' : 'fa-cloud-arrow-up'} text-gold-600`}></i>
+                        <span>{isSavingCloudQuote ? 'Saving...' : 'Save to Cloud'}</span>
                       </button>
                       <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-cream-100 text-espresso-900">{docNumber}</span>
                     </div>
@@ -3580,7 +3758,9 @@
                           <span>Event Styling &amp; Seating Specs (For Styling &amp; Catering BEO)</span>
                         </h2>
                         <p className="text-[11px] text-espresso-800/75 mt-0.5">
-                          Presidential/VIP seaters, guest table layout, chair/linen specs &amp; zone details discussed with the client (prints on Internal BEO only).
+                          {quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid'
+                            ? 'Confirmed event — review seating, zone details & print Internal BEO worksheets for your team leads.'
+                            : 'Optional during quoting — auto-expands once Deal Status is marked Confirmed.'}
                         </p>
                       </div>
                       <button
@@ -3745,7 +3925,7 @@
                   </section>
                 )}
 
-                {/* STEP 3A: REDESIGNED PACKED MEALS FLOW (PAX -> DAYS -> MEAL TYPES -> DISHES) */}
+                {/* STEP 3A: PACKED MEALS FLOW */}
                 {showMenuStep && bookingCategory === 'packed_meals' && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -3765,7 +3945,6 @@
                       </span>
                     </div>
 
-                    {/* DELIVERY SCHEDULE (date-first) */}
                     <div className="bg-cream-50 p-4 rounded-2xl border border-gold-400/50 space-y-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -3827,7 +4006,7 @@
                           <div className="flex flex-wrap items-center gap-2">
                             <input type="date" value={getPackedDateForDay(activePackedDay)} onChange={e => handleUpdatePackedDayDate(activePackedDay, e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-bold" />
                             {packedTotalDays > 1 && (
-                              <button type="button" onClick={() => handleCopyPackedDayToAllDays(activePackedDay)} title="Copies this day's meals, dishes, times & packaging to all days while keeping each day's date" className="px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-[11px] font-bold text-espresso-950">⧉ Copy to all days</button>
+                              <button type="button" onClick={() => handleCopyPackedDayToAllDays(activePackedDay)} className="px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-[11px] font-bold text-espresso-950">⧉ Copy to all days</button>
                             )}
                           </div>
                         </div>
@@ -3857,7 +4036,6 @@
                       </div>
                     </div>
 
-                    {/* STAGE 4: SELECT MEAL TO CUSTOMIZE DISHES */}
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap gap-1.5">
@@ -3891,7 +4069,6 @@
                             type="button"
                             onClick={() => handleAddPackedMealVariant(activePackedDay, activePackedBatch.mealType || 'Lunch')}
                             className="px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[11px] font-bold"
-                            title="Add a second menu set for this meal (e.g., VIP or Vegetarian packs)"
                           >
                             + Add {activePackedBatch.mealType || 'Meal'} Set
                           </button>
@@ -3923,7 +4100,6 @@
                             )}
                           </div>
 
-                          {/* Compact Per-Meal Settings */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                             <div>
                               <label className="block text-[11px] font-bold mb-1">Set Label</label>
@@ -4030,7 +4206,6 @@
                             </div>
                           </div>
 
-                          {/* Selected Dishes Chips for Quick Review */}
                           {(activePackedBatch.dishes || []).length > 0 && (
                             <div className="bg-white p-2.5 rounded-xl border border-cream-200 space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
@@ -4066,7 +4241,6 @@
                             </div>
                           )}
 
-                          {/* Dish Catalog Picker */}
                           <div className="space-y-2 pt-2 border-t border-cream-200">
                             <div className="flex flex-wrap gap-1">
                               {menuCategoryStats.map(cat => (
@@ -4115,7 +4289,6 @@
                       )}
                     </div>
 
-                    {/* COMPACT ALL-DAYS SUMMARY LIST */}
                     {computedPackedMealsSummary.batches.length > 1 && (
                       <div className="bg-cream-50 p-3 rounded-2xl border border-cream-200 space-y-1.5">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider text-espresso-950">
@@ -4153,7 +4326,7 @@
                   </section>
                 )}
 
-                {/* STEP 3B: STANDARD A LA CARTE MENU SELECTION (SEMINAR MEALS & CELEBRATION ADD-ONS) */}
+                {/* STEP 3B: STANDARD A LA CARTE MENU SELECTION (SEMINAR & CELEBRATION ADD-ONS) */}
                 {showMenuStep && bookingCategory !== 'packed_meals' && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -4189,7 +4362,6 @@
                       </div>
                     </div>
 
-                    {/* UNIFIED MULTI-DAY & MEAL PERIOD SELECTOR FOR SEMINARS */}
                     {bookingCategory === 'seminar' && (
                       <div className="bg-cream-50 p-4 rounded-2xl border border-gold-400/60 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-cream-200">
@@ -4214,7 +4386,6 @@
                           </div>
                         </div>
 
-                        {/* Per-Day Custom Date & Pax */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white p-3 rounded-xl border border-cream-200">
                           <div>
                             <label className="block text-[11px] font-bold text-espresso-900 mb-1">
@@ -4297,7 +4468,6 @@
                               <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-black/10 font-mono text-[10px]">{selectedServiceLines.filter(l => l.allDays || l.day === activeScheduleDay).length}</span>
                             </button>
                           </div>
-                          <p className="text-[10px] text-espresso-800/70">Tap a meal to add its dishes. A dashed &ldquo;+&rdquo; meal isn&rsquo;t served this day yet &mdash; tap it to include it.</p>
                         </div>
 
                         {activeSeminarMealSlot !== 'Services' ? (
@@ -4333,156 +4503,153 @@
                     )}
 
                     {(bookingCategory !== 'seminar' || activeSeminarMealSlot !== 'Services') && (
-                    <>
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap gap-1.5">
-                        {menuCategoryStats.map(cat => (
-                          <button
-                            key={cat.name}
-                            type="button"
-                            onClick={() => setMenuCategoryFilter(cat.name)}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 ${
-                              menuCategoryFilter === cat.name ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
-                            }`}
-                          >
-                            {cat.name !== 'All' && <i className={`fa-solid ${getCategoryIcon(cat.name)} text-[10px]`}></i>}
-                            <span>{cat.name}</span>
-                            <span className="font-mono text-[10px] opacity-75">({cat.count})</span>
-                          </button>
-                        ))}
-                      </div>
-                      <input type="text" value={menuSearchQuery} onChange={e => setMenuSearchQuery(e.target.value)} placeholder="Search dishes..." className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 focus:bg-white text-xs" />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto custom-scroll pr-1">
-                      {filteredMenuItems.map(dish => {
-                        const activeKey = bookingCategory === 'seminar'
-                          ? `${effectiveDayForBuilder}__${activeSeminarMealSlot}__${dish.id}`
-                          : `${effectiveDayForBuilder}__${dish.id}`;
-                        const existingLine = selectedMenuLines.find(l => l.key === activeKey);
-                        return (
-                          <button
-                            key={dish.id}
-                            type="button"
-                            onClick={() => handleAddAlaCarteDish(dish)}
-                            className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 ${
-                              existingLine ? 'bg-espresso-950 text-cream-50 border-gold-500' : 'bg-cream-50 hover:bg-white text-espresso-950 border-cream-200'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <span className={`text-[10px] font-extrabold uppercase ${existingLine ? 'text-gold-400' : 'text-gold-600'}`}>{dish.category}</span>
-                              <div className="font-bold text-xs mt-0.5 leading-snug">{dish.name}</div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className="font-mono font-extrabold text-xs">₱{dish.price}/pax</div>
-                              {existingLine ? (
-                                <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-gold-500 text-espresso-950 text-[10px] font-extrabold">
-                                  {bookingCategory === 'seminar' ? `In D${activeScheduleDay} ${activeSeminarMealSlot}` : 'Added'}
-                                </span>
-                              ) : (
-                                <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-white border border-cream-200 text-espresso-800 text-[10px] font-bold">
-                                  + {bookingCategory === 'seminar' ? `D${activeScheduleDay} ${activeSeminarMealSlot}` : 'Add'}
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {computedMenuSummary.lines.length > 0 && (
-                      <div className="bg-cream-50 p-3.5 rounded-2xl border border-gold-400/60 space-y-2">
-                        <div className="flex items-center justify-between border-b border-cream-200 pb-2">
-                          <span className="text-xs font-extrabold uppercase text-espresso-950">
-                            Chosen Dishes ({computedMenuSummary.lines.length}) — Adjust Pax per Dish
-                          </span>
-                          <button type="button" onClick={() => setSelectedMenuLines([])} className="text-[11px] font-bold text-red-600 hover:underline">
-                            Clear All
-                          </button>
-                        </div>
-                        {computedMenuSummary.lines.map(line => (
-                          <div key={line.key} className="bg-white p-2.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-espresso-950 flex flex-wrap items-center gap-1.5">
-                                {bookingCategory === 'seminar' && (
-                                  <span className="px-1.5 py-0.5 rounded bg-espresso-950 text-gold-300 text-[10px] font-mono">
-                                    D{line.day} • {line.mealSlot || 'Lunch'}
-                                  </span>
-                                )}
-                                <span>{line.name}</span>
-                                {line.isCustomVipPax && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">
-                                    VIP / Custom Pax
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-espresso-800/75 font-mono mt-0.5">
-                                ₱{line.price}/pax × {line.effectivePax} pax
-                                {line.activeDays > 1 ? ` × ${line.activeDays} days` : ''} ={' '}
-                                <strong className="text-espresso-950">{formatWholeCurrency(line.lineTotal)}</strong>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              {line.isCustomVipPax && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetMenuLinePax(line.key)}
-                                  className="px-2 py-1 rounded-lg bg-cream-100 hover:bg-cream-200 text-espresso-800 text-[10px] font-bold"
-                                  title="Match total event pax"
-                                >
-                                  Reset ({line.baseDayPax}p)
-                                </button>
-                              )}
-                              {bookingCategory === 'seminar' && eventDays > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleMenuLineAllDays(line.key)}
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold ${
-                                    line.allDays ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100'
-                                  }`}
-                                >
-                                  {line.allDays ? `All ${serviceTotalDays}d` : '1 Day'}
-                                </button>
-                              )}
-                              <div className="flex items-center bg-cream-100 rounded-xl p-0.5 border border-cream-200">
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateMenuLinePax(line.key, line.effectivePax - 5)}
-                                  className="px-2 h-7 rounded-lg hover:bg-white font-mono font-bold text-[11px]"
-                                  title="Decrease by 5 pax"
-                                >
-                                  −5
-                                </button>
-                                <SmoothNumberInput
-                                  value={line.effectivePax}
-                                  min={1}
-                                  onValueChange={val => handleUpdateMenuLinePax(line.key, val)}
-                                  className="w-12 text-center bg-white rounded-lg py-1 font-mono text-xs font-extrabold border border-cream-200"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateMenuLinePax(line.key, line.effectivePax + 5)}
-                                  className="px-2 h-7 rounded-lg hover:bg-white font-mono font-bold text-[11px]"
-                                  title="Increase by 5 pax"
-                                >
-                                  +5
-                                </button>
-                              </div>
+                      <>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {menuCategoryStats.map(cat => (
                               <button
+                                key={cat.name}
                                 type="button"
-                                onClick={() => handleRemoveMenuLine(line.key)}
-                                className="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold"
-                                title="Remove dish"
+                                onClick={() => setMenuCategoryFilter(cat.name)}
+                                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 ${
+                                  menuCategoryFilter === cat.name ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
+                                }`}
                               >
-                                <i className="fa-solid fa-trash-can text-[11px]"></i>
+                                {cat.name !== 'All' && <i className={`fa-solid ${getCategoryIcon(cat.name)} text-[10px]`}></i>}
+                                <span>{cat.name}</span>
+                                <span className="font-mono text-[10px] opacity-75">({cat.count})</span>
+                              </button>
+                            ))}
+                          </div>
+                          <input type="text" value={menuSearchQuery} onChange={e => setMenuSearchQuery(e.target.value)} placeholder="Search dishes..." className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 focus:bg-white text-xs" />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto custom-scroll pr-1">
+                          {filteredMenuItems.map(dish => {
+                            const activeKey = bookingCategory === 'seminar'
+                              ? `${effectiveDayForBuilder}__${activeSeminarMealSlot}__${dish.id}`
+                              : `${effectiveDayForBuilder}__${dish.id}`;
+                            const existingLine = selectedMenuLines.find(l => l.key === activeKey);
+                            return (
+                              <button
+                                key={dish.id}
+                                type="button"
+                                onClick={() => handleAddAlaCarteDish(dish)}
+                                className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 ${
+                                  existingLine ? 'bg-espresso-950 text-cream-50 border-gold-500' : 'bg-cream-50 hover:bg-white text-espresso-950 border-cream-200'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <span className={`text-[10px] font-extrabold uppercase ${existingLine ? 'text-gold-400' : 'text-gold-600'}`}>{dish.category}</span>
+                                  <div className="font-bold text-xs mt-0.5 leading-snug">{dish.name}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="font-mono font-extrabold text-xs">₱{dish.price}/pax</div>
+                                  {existingLine ? (
+                                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-gold-500 text-espresso-950 text-[10px] font-extrabold">
+                                      {bookingCategory === 'seminar' ? `In D${activeScheduleDay} ${activeSeminarMealSlot}` : 'Added'}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-white border border-cream-200 text-espresso-800 text-[10px] font-bold">
+                                      + {bookingCategory === 'seminar' ? `D${activeScheduleDay} ${activeSeminarMealSlot}` : 'Add'}
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {computedMenuSummary.lines.length > 0 && (
+                          <div className="bg-cream-50 p-3.5 rounded-2xl border border-gold-400/60 space-y-2">
+                            <div className="flex items-center justify-between border-b border-cream-200 pb-2">
+                              <span className="text-xs font-extrabold uppercase text-espresso-950">
+                                Chosen Dishes ({computedMenuSummary.lines.length}) — Adjust Pax per Dish
+                              </span>
+                              <button type="button" onClick={() => setSelectedMenuLines([])} className="text-[11px] font-bold text-red-600 hover:underline">
+                                Clear All
                               </button>
                             </div>
+                            {computedMenuSummary.lines.map(line => (
+                              <div key={line.key} className="bg-white p-2.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-espresso-950 flex flex-wrap items-center gap-1.5">
+                                    {bookingCategory === 'seminar' && (
+                                      <span className="px-1.5 py-0.5 rounded bg-espresso-950 text-gold-300 text-[10px] font-mono">
+                                        D{line.day} • {line.mealSlot || 'Lunch'}
+                                      </span>
+                                    )}
+                                    <span>{line.name}</span>
+                                    {line.isCustomVipPax && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">
+                                        VIP / Custom Pax
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-espresso-800/75 font-mono mt-0.5">
+                                    ₱{line.price}/pax × {line.effectivePax} pax
+                                    {line.activeDays > 1 ? ` × ${line.activeDays} days` : ''} ={' '}
+                                    <strong className="text-espresso-950">{formatWholeCurrency(line.lineTotal)}</strong>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  {line.isCustomVipPax && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleResetMenuLinePax(line.key)}
+                                      className="px-2 py-1 rounded-lg bg-cream-100 hover:bg-cream-200 text-espresso-800 text-[10px] font-bold"
+                                      title="Match total event pax"
+                                    >
+                                      Reset ({line.baseDayPax}p)
+                                    </button>
+                                  )}
+                                  {bookingCategory === 'seminar' && eventDays > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleMenuLineAllDays(line.key)}
+                                      className={`px-2 py-1 rounded-lg text-[10px] font-bold ${
+                                        line.allDays ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100'
+                                      }`}
+                                    >
+                                      {line.allDays ? `All ${serviceTotalDays}d` : '1 Day'}
+                                    </button>
+                                  )}
+                                  <div className="flex items-center bg-cream-100 rounded-xl p-0.5 border border-cream-200">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateMenuLinePax(line.key, line.effectivePax - 5)}
+                                      className="px-2 h-7 rounded-lg hover:bg-white font-mono font-bold text-[11px]"
+                                    >
+                                      −5
+                                    </button>
+                                    <SmoothNumberInput
+                                      value={line.effectivePax}
+                                      min={1}
+                                      onValueChange={val => handleUpdateMenuLinePax(line.key, val)}
+                                      className="w-12 text-center bg-white rounded-lg py-1 font-mono text-xs font-extrabold border border-cream-200"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateMenuLinePax(line.key, line.effectivePax + 5)}
+                                      className="px-2 h-7 rounded-lg hover:bg-white font-mono font-bold text-[11px]"
+                                    >
+                                      +5
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveMenuLine(line.key)}
+                                    className="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold"
+                                  >
+                                    <i className="fa-solid fa-trash-can text-[11px]"></i>
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </>
+                        )}
+                      </>
                     )}
 
                     {bookingCategory === 'seminar' && activeSeminarMealSlot === 'Services' && renderServicesBody()}
@@ -4491,37 +4658,37 @@
 
                 {/* STEP 4: EVENT SERVICES / RENTALS */}
                 {bookingCategory !== 'seminar' && (
-<section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
-                    <div>
-                      <h2 className="font-serif text-lg font-bold text-espresso-950 flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-espresso-950 text-gold-400 text-xs font-sans font-extrabold flex items-center justify-center">
-                          {stepNumbers.services}
+                  <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
+                      <div>
+                        <h2 className="font-serif text-lg font-bold text-espresso-950 flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-lg bg-espresso-950 text-gold-400 text-xs font-sans font-extrabold flex items-center justify-center">
+                            {stepNumbers.services}
+                          </span>
+                          <span>
+                            {bookingCategory === 'rental'
+                              ? 'Rental Equipment & Items (Rental Only)'
+                              : bookingCategory === 'packed_meals'
+                              ? 'Packaging, Delivery & Add-Ons'
+                              : 'Event Services, Rentals & Suppliers'}
+                          </span>
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => setShowCustomServiceForm(v => !v)} className="px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-xs font-bold">
+                          + {bookingCategory === 'rental' ? 'Custom Rental' : 'Custom Line'}
+                        </button>
+                        <span className="font-mono text-sm font-extrabold text-espresso-950 bg-cream-100 px-2.5 py-1 rounded-xl">
+                          {formatCurrency(servicesSubtotal)}
                         </span>
-                        <span>
-                          {bookingCategory === 'rental'
-                            ? 'Rental Equipment & Items (Rental Only)'
-                            : bookingCategory === 'packed_meals'
-                            ? 'Packaging, Delivery & Add-Ons'
-                            : 'Event Services, Rentals & Suppliers'}
-                        </span>
-                      </h2>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => setShowCustomServiceForm(v => !v)} className="px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-xs font-bold">
-                        + {bookingCategory === 'rental' ? 'Custom Rental' : 'Custom Line'}
-                      </button>
-                      <span className="font-mono text-sm font-extrabold text-espresso-950 bg-cream-100 px-2.5 py-1 rounded-xl">
-                        {formatCurrency(servicesSubtotal)}
-                      </span>
-                    </div>
-                  </div>
 
-                  {renderServicesBody()}
-                </section>
+                    {renderServicesBody()}
+                  </section>
                 )}
 
-                {/* STEP 5: HOTEL ROOMS (WITH BOOKED CHECK-IN & CHECK-OUT DATES) */}
+                {/* STEP 5: HOTEL ROOMS */}
                 {showRoomsStep && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -4619,7 +4786,7 @@
                                   <button type="button" onClick={() => handleUpdateRoomBooking(room.id, { nights: Math.max(0, room.nights - 1) })} className="w-6 h-6 rounded-lg bg-cream-100 font-bold">−</button>
                                   <span className="w-5 text-center font-mono font-bold">{room.nights}</span>
                                   <button type="button" onClick={() => handleUpdateRoomBooking(room.id, { nights: room.nights + 1 })} className="w-6 h-6 rounded-lg bg-gold-500 text-espresso-950 font-bold">+</button>
-                                  <button type="button" onClick={() => handleUpdateRoomBooking(room.id, { nights: 0 })} className="ml-1 w-6 h-6 rounded-lg bg-red-50 text-red-600 font-bold" title="Remove booking">×</button>
+                                  <button type="button" onClick={() => handleUpdateRoomBooking(room.id, { nights: 0 })} className="ml-1 w-6 h-6 rounded-lg bg-red-50 text-red-600 font-bold">×</button>
                                 </div>
                                 <div className="sm:col-span-12 flex flex-wrap items-center gap-2">
                                   <input type="text" value={room.notes || ''} onChange={e => handleUpdateRoomBooking(room.id, { notes: e.target.value })} placeholder="Guest name / remarks for this booking (optional)" className="flex-1 min-w-[200px] px-2 py-1 rounded-lg border border-cream-200 text-[11px]" />
@@ -4700,7 +4867,7 @@
                   ))}
                 </section>
 
-                {/* FINAL SECTION: TERMS, RENTAL DEPOSIT (REFUNDABLE VS DEDUCTIBLE) & PO / LGU REFERENCE */}
+                {/* FINAL SECTION: TERMS, RENTAL DEPOSIT & PO / LGU REFERENCE */}
                 <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
                   <div className="flex items-center justify-between border-b border-cream-200 pb-3">
                     <h2 className="font-serif text-base font-bold text-espresso-950 flex items-center gap-2">
@@ -4884,7 +5051,6 @@
                         )}
                       </div>
 
-                      {/* Quick Department Instructions (Optional, Printed Only on Each Team's Guide) */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {(beoTeam === 'all' || beoTeam === 'kitchen') && (
                           <input
@@ -4921,7 +5087,6 @@
                 {previewMode === 'client' ? (
                   <div ref={printRef} className="a4-sheet p-8 flex flex-col justify-between">
                     <div>
-                      {/* Letterhead with Logo */}
                       <div className="flex items-start justify-between border-b-2 border-espresso-950 pb-4 gap-4">
                         <div className="flex items-center gap-3.5">
                           {!logoBroken ? (
@@ -4956,7 +5121,6 @@
                         </div>
                       </div>
 
-                      {/* Client & Event Details Grid */}
                       <div className="grid grid-cols-2 gap-4 py-4 border-b border-cream-200 text-xs">
                         <div className="space-y-1">
                           <div><strong>{bookingCategory === 'rental' ? 'Lessee: ' : 'Prepared For: '}</strong>{clientName || 'Valued Client'}</div>
@@ -5002,7 +5166,6 @@
                         </div>
                       </div>
 
-                      {/* Detailed Itemized Table */}
                       <table className="w-full mt-4 text-xs border-collapse">
                         <thead>
                           <tr className="bg-espresso-950 text-gold-300 text-left">
@@ -5054,43 +5217,43 @@
                           {bookingCategory === 'packed_meals' &&
                             [...computedPackedMealsSummary.batches].sort((x, y) => String(x.date).localeCompare(String(y.date)) || (Number(x.day) || 1) - (Number(y.day) || 1)).map((batch, bi, arr) => (
                               <React.Fragment key={batch.id}>
-                              {(bi === 0 || arr[bi - 1].date !== batch.date) && (
+                                {(bi === 0 || arr[bi - 1].date !== batch.date) && (
+                                  <tr style={{ breakInside: 'avoid' }}>
+                                    <td colSpan={4} className="py-1.5 px-3 bg-espresso-950 text-gold-300 text-[11px] font-extrabold uppercase tracking-widest">
+                                      {fullDateLabel(batch.date)}{packedTotalDays > 1 && batch.day ? ` · Day ${batch.day}` : ''}
+                                    </td>
+                                  </tr>
+                                )}
                                 <tr style={{ breakInside: 'avoid' }}>
-                                  <td colSpan={4} className="py-1.5 px-3 bg-espresso-950 text-gold-300 text-[11px] font-extrabold uppercase tracking-widest">
-                                    {fullDateLabel(batch.date)}{packedTotalDays > 1 && batch.day ? ` · Day ${batch.day}` : ''}
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-espresso-950">{String(batch.displayTitle || '').replace(/^Day \d+\s*[—-]\s*/, '')}</div>
+                                    <div className="text-[10px] text-espresso-800">
+                                      Delivery time: <strong>{batch.time || 'TBD'}</strong>
+                                    </div>
+                                    {batch.dishes && batch.dishes.length > 0 && (
+                                      <ul className="mt-1 text-[10px] text-espresso-900 list-disc pl-4 space-y-0.5">
+                                        {batch.dishes.map((d, idx) => (
+                                          <li key={idx}>
+                                            <strong>[{d.category}]</strong> {d.name} (₱{d.price}/pack)
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                    {batch.boxInclusions && (
+                                      <div className="text-[10px] text-espresso-800/80 mt-0.5">
+                                        <strong>Packaging:</strong> {batch.boxInclusions}
+                                      </div>
+                                    )}
+                                    {batch.notes && (
+                                      <div className="text-[10px] text-amber-900 font-semibold mt-0.5">
+                                        <strong>Note:</strong> {batch.notes}
+                                      </div>
+                                    )}
                                   </td>
+                                  <td className="py-2.5 px-3 text-right font-mono align-top">{batch.packs} packs</td>
+                                  <td className="py-2.5 px-3 text-right font-mono align-top">{formatCurrency(batch.effectiveRatePerPack)}</td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold align-top">{formatCurrency(batch.batchTotal)}</td>
                                 </tr>
-                              )}
-                              <tr style={{ breakInside: 'avoid' }}>
-                                <td className="py-2.5 px-3">
-                                  <div className="font-bold text-espresso-950">{String(batch.displayTitle || '').replace(/^Day \d+\s*[—-]\s*/, '')}</div>
-                                  <div className="text-[10px] text-espresso-800">
-                                    Delivery time: <strong>{batch.time || 'TBD'}</strong>
-                                  </div>
-                                  {batch.dishes && batch.dishes.length > 0 && (
-                                    <ul className="mt-1 text-[10px] text-espresso-900 list-disc pl-4 space-y-0.5">
-                                      {batch.dishes.map((d, idx) => (
-                                        <li key={idx}>
-                                          <strong>[{d.category}]</strong> {d.name} (₱{d.price}/pack)
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                  {batch.boxInclusions && (
-                                    <div className="text-[10px] text-espresso-800/80 mt-0.5">
-                                      <strong>Packaging:</strong> {batch.boxInclusions}
-                                    </div>
-                                  )}
-                                  {batch.notes && (
-                                    <div className="text-[10px] text-amber-900 font-semibold mt-0.5">
-                                      <strong>Note:</strong> {batch.notes}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono align-top">{batch.packs} packs</td>
-                                <td className="py-2.5 px-3 text-right font-mono align-top">{formatCurrency(batch.effectiveRatePerPack)}</td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold align-top">{formatCurrency(batch.batchTotal)}</td>
-                              </tr>
                               </React.Fragment>
                             ))}
 
@@ -5173,60 +5336,56 @@
                             })()}
 
                           {bookingCategory !== 'packed_meals' && bookingCategory !== 'seminar' &&
-                            computedMenuSummary.lines.map(line => {
-                              const slotTime = '';
-                              const seminarDayDateStr = '';
-                              return (
-                                <tr key={line.key}>
-                                  <td className="py-2 px-3">
-                                    <div className="font-bold text-espresso-950">{line.name}</div>
-                                    <div className="text-[10px] text-espresso-800/75">
-                                      {line.category}
-                                      {line.isCustomVipPax ? ` • Custom VIP Allocation (${line.effectivePax} pax)` : ''}
-                                      {line.activeDays > 1 ? ` • Repeats All ${line.activeDays} Days` : ''}
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-3 text-right font-mono">
-                                    {line.effectivePax} pax{line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}
-                                  </td>
-                                  <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                                  <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
-                                </tr>
-                              );
-                            })}
+                            computedMenuSummary.lines.map(line => (
+                              <tr key={line.key}>
+                                <td className="py-2 px-3">
+                                  <div className="font-bold text-espresso-950">{line.name}</div>
+                                  <div className="text-[10px] text-espresso-800/75">
+                                    {line.category}
+                                    {line.isCustomVipPax ? ` • Custom VIP Allocation (${line.effectivePax} pax)` : ''}
+                                    {line.activeDays > 1 ? ` • Repeats All ${line.activeDays} Days` : ''}
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono">
+                                  {line.effectivePax} pax{line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
+                              </tr>
+                            ))}
 
                           {(bookingCategory === 'seminar' ? [] : isMultiDay ? [...computedServiceLines].sort((a, b) => a.day - b.day) : computedServiceLines).map((line, li, arr) => (
                             <React.Fragment key={line.key}>
-                            {isMultiDay && (li === 0 || arr[li - 1].day !== line.day) && (
-                              <tr style={{ breakInside: 'avoid' }}>
-                                <td colSpan={4} className="py-1.5 px-3 bg-espresso-950 text-gold-300 text-[11px] font-extrabold uppercase tracking-widest">
-                                  {fullDateLabel(serviceDateForDay(line.day))}{serviceTotalDays > 1 ? ` · Day ${line.day}` : ''} &mdash; Add-Ons &amp; Services
+                              {isMultiDay && (li === 0 || arr[li - 1].day !== line.day) && (
+                                <tr style={{ breakInside: 'avoid' }}>
+                                  <td colSpan={4} className="py-1.5 px-3 bg-espresso-950 text-gold-300 text-[11px] font-extrabold uppercase tracking-widest">
+                                    {fullDateLabel(serviceDateForDay(line.day))}{serviceTotalDays > 1 ? ` · Day ${line.day}` : ''} &mdash; Add-Ons &amp; Services
+                                  </td>
+                                </tr>
+                              )}
+                              <tr style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
+                                <td className={isMultiDay ? 'py-1.5 pl-6 pr-3' : 'py-2 px-3'}>
+                                  <div className="font-bold text-espresso-950">
+                                    {line.name}
+                                  </div>
+                                  <div className="text-[10px] text-espresso-800/75">
+                                    {line.subcategory} • {billingBadgeLabel(line.billingType)}
+                                    {bookingCategory === 'rental' && line.billingType === 'per_day' ? ` × ${rentalDurationDays} rental day(s)` : ''}
+                                    {isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed' ? ` × ${line.activeDays} days` : ''}
+                                  </div>
                                 </td>
+                                <td className="py-2 px-3 text-right font-mono">
+                                  {line.billingType === 'per_pax'
+                                    ? `${line.dayPax} × ${line.qty}${line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}`
+                                    : bookingCategory === 'rental' && line.billingType === 'per_day'
+                                    ? `${line.qty} × ${rentalDurationDays}d`
+                                    : isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed'
+                                    ? `${line.qty} × ${line.activeDays}d`
+                                    : line.qty}
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
                               </tr>
-                            )}
-                            <tr style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
-                              <td className={isMultiDay ? 'py-1.5 pl-6 pr-3' : 'py-2 px-3'}>
-                                <div className="font-bold text-espresso-950">
-                                  {line.name}
-                                </div>
-                                <div className="text-[10px] text-espresso-800/75">
-                                  {line.subcategory} • {billingBadgeLabel(line.billingType)}
-                                  {bookingCategory === 'rental' && line.billingType === 'per_day' ? ` × ${rentalDurationDays} rental day(s)` : ''}
-                                  {isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed' ? ` × ${line.activeDays} days` : ''}
-                                </div>
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono">
-                                {line.billingType === 'per_pax'
-                                  ? `${line.dayPax} × ${line.qty}${line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}`
-                                  : bookingCategory === 'rental' && line.billingType === 'per_day'
-                                  ? `${line.qty} × ${rentalDurationDays}d`
-                                  : isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed'
-                                  ? `${line.qty} × ${line.activeDays}d`
-                                  : line.qty}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                              <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
-                            </tr>
                             </React.Fragment>
                           ))}
 
@@ -5342,7 +5501,6 @@
                             )
                           )}
 
-                          {/* Separate Refundable Security Bond Box (Never mixed into Rental Fee) */}
                           {bookingCategory === 'rental' && totals.deposit > 0 && totals.depositMode === 'refund' && (
                             <div className="mt-2.5 p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-950 space-y-1">
                               <div className="flex justify-between items-center text-[11px] font-extrabold">
@@ -5374,7 +5532,7 @@
                     </div>
                   </div>
                 ) : (
-                  /* INTERNAL BEO — TEAM-SPECIFIC ZERO-PRICE OPERATIONAL GUIDES (KITCHEN / STYLING / CATERING) */
+                  /* INTERNAL BEO — TEAM-SPECIFIC ZERO-PRICE OPERATIONAL GUIDES & SELF-FILLABLE WORKSHEETS */
                   <div ref={printRef} className={beoTeam === 'all' && beoSeparatePages ? 'space-y-6' : ''}>
                     {(() => {
                       const teamsToRender =
@@ -5578,7 +5736,6 @@
                             </div>
                           )}
 
-                          {/* Kitchen Pre-Service QA Checklist */}
                           {bookingCategory !== 'rental' && (
                             <div className="bg-cream-50 p-3 rounded-xl border border-cream-200 text-[11px] print-avoid-break">
                               <div className="font-extrabold uppercase text-espresso-950 mb-1.5">Kitchen Dispatch &amp; Quality Checklist</div>
@@ -5644,10 +5801,10 @@
                                 </div>
                               </div>
 
-                              {/* 2. Detailed Seating & Table Allocation Matrix (Presidential/VIP + Guests) */}
+                              {/* 2. Seating & Table Allocation Matrix */}
                               <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                                 <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
-                                  <span>Seating &amp; Table Setup Allocation (Discussed w/ Client)</span>
+                                  <span>A. Seating &amp; Event Styling Coverage (Auto-Synced)</span>
                                   <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${beoOpsData.seatingDelta < 0 ? 'bg-red-100 text-red-800' : 'bg-espresso-950 text-gold-300'}`}>
                                     Total Seated: {beoOpsData.totalConfiguredSeaters} / {beoOpsData.peakPax} Pax
                                     {beoOpsData.seatingDelta < 0 ? ` (Short ${Math.abs(beoOpsData.seatingDelta)})` : ''}
@@ -5763,16 +5920,160 @@
                             </div>
                           )}
 
+                          {/* Manager / Stylist Self-Fillable Styling Worksheets */}
                           {bookingCategory !== 'packed_meals' && bookingCategory !== 'rental' && (
-                            <div className="bg-cream-50 p-3 rounded-xl border border-cream-200 text-[11px] print-avoid-break">
-                              <div className="font-extrabold uppercase text-espresso-950 mb-1.5">Styling Ingress, Setup &amp; Egress Checklist</div>
-                              <div className="grid grid-cols-2 gap-1.5 text-espresso-900">
-                                <span>☐ Stage backdrop, drapes &amp; monogram secured</span>
-                                <span>☐ Entrance / ceiling / floral accents installed</span>
-                                <span>☐ Guest tables, linens, runners &amp; centerpieces dressed</span>
-                                <span>☐ Cake, souvenir &amp; specialty tables styled</span>
-                                <span>☐ Lighting focus &amp; photo-angle check done</span>
-                                <span>☐ Post-event egress &amp; prop return verified</span>
+                            <div className="space-y-2.5">
+                              {/* Extra Coverage Items */}
+                              <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
+                                <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                  <span>Additional Styling Coverage (Manager / Lead Stylist Notes)</span>
+                                </div>
+                                <div className="divide-y divide-cream-200">
+                                  {(beoWorksheets.styling?.extraCoverage || []).map(item => (
+                                    <div key={item.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                                      <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                          type="checkbox"
+                                          checked={item.done}
+                                          onChange={e => updateWorksheetRow('styling', 'extraCoverage', item.id, { done: e.target.checked })}
+                                          className="accent-espresso-950"
+                                        />
+                                        <span className={item.done ? 'line-through opacity-60' : ''}>{item.text}</span>
+                                      </label>
+                                    </div>
+                                  ))}
+                                  <div className="no-print px-3 py-1.5 bg-cream-50 flex gap-2">
+                                    <input
+                                      type="text"
+                                      value={newCoverageText.styling}
+                                      onChange={e => setNewCoverageText(p => ({ ...p, styling: e.target.value }))}
+                                      placeholder="Add extra styling coverage item..."
+                                      className="flex-1 px-2 py-1 rounded border border-cream-200 bg-white text-[11px]"
+                                    />
+                                    <button type="button" onClick={() => addExtraCoverageItem('styling')} className="px-2.5 py-1 rounded bg-espresso-950 text-gold-300 text-[10px] font-bold">
+                                      + Add
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Self-Fillable Styling Tools & Equipment */}
+                              <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
+                                <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                  <span>B. Styling Tools &amp; Equipment Needed (To Be Filled by Lead Stylist / Manager)</span>
+                                  <button type="button" onClick={() => addWorksheetRow('styling', 'tools')} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
+                                    + Row
+                                  </button>
+                                </div>
+                                <table className="w-full text-[11px] border-collapse">
+                                  <thead>
+                                    <tr className="bg-cream-50 border-b border-cream-200 text-left">
+                                      <th className="py-1 px-2 w-8 text-center">✓</th>
+                                      <th className="py-1 px-2">Tool / Hardware / Equipment</th>
+                                      <th className="py-1 px-2 w-24 text-center">Qty / Specs</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-cream-200">
+                                    {(beoWorksheets.styling?.tools || []).map(row => (
+                                      <tr key={row.id}>
+                                        <td className="py-1.5 px-2 text-center">
+                                          <input
+                                            type="checkbox"
+                                            checked={row.done}
+                                            onChange={e => updateWorksheetRow('styling', 'tools', row.id, { done: e.target.checked })}
+                                            className="accent-espresso-950"
+                                          />
+                                        </td>
+                                        <td className="py-1.5 px-2">
+                                          <input
+                                            type="text"
+                                            value={row.item}
+                                            onChange={e => updateWorksheetRow('styling', 'tools', row.id, { item: e.target.value })}
+                                            placeholder="________________________________________"
+                                            className="w-full bg-transparent focus:outline-none text-[11px]"
+                                          />
+                                        </td>
+                                        <td className="py-1.5 px-2 text-center">
+                                          <input
+                                            type="text"
+                                            value={row.qty}
+                                            onChange={e => updateWorksheetRow('styling', 'tools', row.id, { qty: e.target.value })}
+                                            placeholder="________"
+                                            className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                          />
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+
+                              {/* Self-Fillable Styling Preparation & Event Proper Manpower */}
+                              <div className="grid grid-cols-1 gap-2.5 print-avoid-break">
+                                {[
+                                  { key: 'prepCrew', title: 'C. Styling Preparation Manpower (Pre-Event / Workshop — Self-Fillable)' },
+                                  { key: 'eventCrew', title: 'D. Event Proper Manpower (Ingress, Setup & Egress — Self-Fillable)' }
+                                ].map(sec => (
+                                  <div key={sec.key} className="border border-cream-200 rounded-xl overflow-hidden text-xs">
+                                    <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                      <span>{sec.title}</span>
+                                      <button type="button" onClick={() => addWorksheetRow('styling', sec.key)} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
+                                        + Row
+                                      </button>
+                                    </div>
+                                    <table className="w-full text-[11px] border-collapse">
+                                      <thead>
+                                        <tr className="bg-cream-50 border-b border-cream-200 text-left">
+                                          <th className="py-1 px-2 w-8 text-center">✓</th>
+                                          <th className="py-1 px-2">Role / Task</th>
+                                          <th className="py-1 px-2">Assigned Staff Name(s)</th>
+                                          <th className="py-1 px-2 w-24 text-center">Call Time</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-cream-200">
+                                        {(beoWorksheets.styling?.[sec.key] || []).map(row => (
+                                          <tr key={row.id}>
+                                            <td className="py-1.5 px-2 text-center">
+                                              <input
+                                                type="checkbox"
+                                                checked={row.done}
+                                                onChange={e => updateWorksheetRow('styling', sec.key, row.id, { done: e.target.checked })}
+                                                className="accent-espresso-950"
+                                              />
+                                            </td>
+                                            <td className="py-1.5 px-2">
+                                              <input
+                                                type="text"
+                                                value={row.role}
+                                                onChange={e => updateWorksheetRow('styling', sec.key, row.id, { role: e.target.value })}
+                                                placeholder="____________________"
+                                                className="w-full bg-transparent focus:outline-none text-[11px]"
+                                              />
+                                            </td>
+                                            <td className="py-1.5 px-2">
+                                              <input
+                                                type="text"
+                                                value={row.staff}
+                                                onChange={e => updateWorksheetRow('styling', sec.key, row.id, { staff: e.target.value })}
+                                                placeholder="__________________________"
+                                                className="w-full bg-transparent focus:outline-none text-[11px]"
+                                              />
+                                            </td>
+                                            <td className="py-1.5 px-2 text-center">
+                                              <input
+                                                type="text"
+                                                value={row.callTime}
+                                                onChange={e => updateWorksheetRow('styling', sec.key, row.id, { callTime: e.target.value })}
+                                                placeholder="________"
+                                                className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                              />
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           )}
@@ -5800,7 +6101,6 @@
                             </div>
                           )}
 
-                          {/* Estimated Tableware & Buffet Count Guide */}
                           {bookingCategory !== 'rental' && bookingCategory !== 'packed_meals' && beoOpsData.peakPax > 0 && (
                             <div className="grid grid-cols-4 gap-2 text-xs print-avoid-break">
                               <div className="bg-cream-50 p-2.5 rounded-xl border border-cream-200 text-center">
@@ -5826,11 +6126,10 @@
                             </div>
                           )}
 
-                          {/* Catering / Venue / AV Package Scope */}
                           {beoOpsData.cateringInclusions.length > 0 && (
                             <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                               <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950">
-                                Package Venue, Staffing &amp; Service Inclusions ({selectedPackage.name})
+                                A. Package Venue, Staffing &amp; Service Coverage ({selectedPackage.name})
                               </div>
                               <div className="divide-y divide-cream-200">
                                 {beoOpsData.cateringInclusions.map((inc, idx) => (
@@ -5843,7 +6142,6 @@
                             </div>
                           )}
 
-                          {/* Packed Meals Delivery Schedule for Dispatch Team */}
                           {bookingCategory === 'packed_meals' && computedPackedMealsSummary.batches.length > 0 && (
                             <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                               <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950">
@@ -5860,7 +6158,6 @@
                             </div>
                           )}
 
-                          {/* Equipment, Services & Rental Dispatch List */}
                           {beoOpsData.cateringServices.length > 0 && (
                             <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                               <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950">
@@ -5886,7 +6183,6 @@
                             </div>
                           )}
 
-                          {/* Hotel Rooming List */}
                           {selectedRoomsList.length > 0 && (
                             <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                               <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950">
@@ -5897,7 +6193,8 @@
                                   <div key={r.id} className="bg-cream-50 px-2.5 py-1.5 rounded-lg border border-cream-200 flex justify-between items-center">
                                     <div>
                                       <div className="font-bold">☐ {r.roomNo} — {r.type}</div>
-                                      <div className="text-[10px] text-espresso-800">{weekdayShort(r.checkIn)}, {formatPrettyDate(r.checkIn)} → {weekdayShort(r.checkOut)}, {formatPrettyDate(r.checkOut)}</div>{r.notes && <div className="text-[10px] text-amber-900 font-semibold">{r.notes}</div>}
+                                      <div className="text-[10px] text-espresso-800">{weekdayShort(r.checkIn)}, {formatPrettyDate(r.checkIn)} → {weekdayShort(r.checkOut)}, {formatPrettyDate(r.checkOut)}</div>
+                                      {r.notes && <div className="text-[10px] text-amber-900 font-semibold">{r.notes}</div>}
                                     </div>
                                     <span className="font-mono font-bold">{r.nights} nt(s)</span>
                                   </div>
@@ -5906,28 +6203,159 @@
                             </div>
                           )}
 
-                          {/* Catering Floor & Service Checklist */}
-                          <div className="bg-cream-50 p-3 rounded-xl border border-cream-200 text-[11px] print-avoid-break">
-                            <div className="font-extrabold uppercase text-espresso-950 mb-1.5">
-                              {bookingCategory === 'rental' ? 'Dispatch & Return Verification' : 'Catering Floor & Service Checklist'}
+                          {/* Self-Fillable Catering Tools & Manpower Worksheets */}
+                          <div className="space-y-2.5">
+                            <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
+                              <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950">
+                                Additional Catering / Logistics Coverage (Captain / Manager Notes)
+                              </div>
+                              <div className="divide-y divide-cream-200">
+                                {(beoWorksheets.catering?.extraCoverage || []).map(item => (
+                                  <div key={item.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={item.done}
+                                        onChange={e => updateWorksheetRow('catering', 'extraCoverage', item.id, { done: e.target.checked })}
+                                        className="accent-espresso-950"
+                                      />
+                                      <span className={item.done ? 'line-through opacity-60' : ''}>{item.text}</span>
+                                    </label>
+                                  </div>
+                                ))}
+                                <div className="no-print px-3 py-1.5 bg-cream-50 flex gap-2">
+                                  <input
+                                    type="text"
+                                    value={newCoverageText.catering}
+                                    onChange={e => setNewCoverageText(p => ({ ...p, catering: e.target.value }))}
+                                    placeholder="Add extra catering / logistics coverage item..."
+                                    className="flex-1 px-2 py-1 rounded border border-cream-200 bg-white text-[11px]"
+                                  />
+                                  <button type="button" onClick={() => addExtraCoverageItem('catering')} className="px-2.5 py-1 rounded bg-espresso-950 text-gold-300 text-[10px] font-bold">
+                                    + Add
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                            {bookingCategory === 'rental' ? (
-                              <div className="grid grid-cols-2 gap-1.5 text-espresso-900">
-                                <span>☐ All rental quantities counted on release</span>
-                                <span>☐ Condition inspected with Lessee pre-release</span>
-                                <span>☐ Return count verified on {formatPrettyDate(rentalReturnDate)}</span>
-                                <span>☐ Missing / damaged items logged (if any)</span>
+
+                            {/* Self-Fillable Catering Tools & Equipment */}
+                            <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
+                              <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                <span>B. Catering Tools, Serviceware &amp; Equipment Needed (Self-Fillable by Assigned Lead)</span>
+                                <button type="button" onClick={() => addWorksheetRow('catering', 'tools')} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
+                                  + Row
+                                </button>
                               </div>
-                            ) : (
-                              <div className="grid grid-cols-2 gap-1.5 text-espresso-900">
-                                <span>☐ Venue AC / fans, power &amp; sound system tested</span>
-                                <span>☐ Buffet line skirting, warmers &amp; signage set</span>
-                                <span>☐ Plates, utensils, napkins &amp; glassware stocked</span>
-                                <span>☐ Ice, water &amp; beverage station replenished</span>
-                                <span>☐ Waitstaff briefed on VIP service &amp; cue times</span>
-                                <span>☐ Clearing, leftover packing &amp; equipment count done</span>
-                              </div>
-                            )}
+                              <table className="w-full text-[11px] border-collapse">
+                                <thead>
+                                  <tr className="bg-cream-50 border-b border-cream-200 text-left">
+                                    <th className="py-1 px-2 w-8 text-center">✓</th>
+                                    <th className="py-1 px-2">Equipment / Serviceware / Tool</th>
+                                    <th className="py-1 px-2 w-24 text-center">Qty / Specs</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-cream-200">
+                                  {(beoWorksheets.catering?.tools || []).map(row => (
+                                    <tr key={row.id}>
+                                      <td className="py-1.5 px-2 text-center">
+                                        <input
+                                          type="checkbox"
+                                          checked={row.done}
+                                          onChange={e => updateWorksheetRow('catering', 'tools', row.id, { done: e.target.checked })}
+                                          className="accent-espresso-950"
+                                        />
+                                      </td>
+                                      <td className="py-1.5 px-2">
+                                        <input
+                                          type="text"
+                                          value={row.item}
+                                          onChange={e => updateWorksheetRow('catering', 'tools', row.id, { item: e.target.value })}
+                                          placeholder="________________________________________"
+                                          className="w-full bg-transparent focus:outline-none text-[11px]"
+                                        />
+                                      </td>
+                                      <td className="py-1.5 px-2 text-center">
+                                        <input
+                                          type="text"
+                                          value={row.qty}
+                                          onChange={e => updateWorksheetRow('catering', 'tools', row.id, { qty: e.target.value })}
+                                          placeholder="________"
+                                          className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                        />
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* Self-Fillable Catering Preparation & Event Proper Manpower */}
+                            <div className="grid grid-cols-1 gap-2.5 print-avoid-break">
+                              {[
+                                { key: 'prepCrew', title: 'C. Catering Preparation Manpower (Pre-Event Staging & Loading — Self-Fillable)' },
+                                { key: 'eventCrew', title: 'D. Event Proper Manpower (Floor Service, Buffet & Egress — Self-Fillable)' }
+                              ].map(sec => (
+                                <div key={sec.key} className="border border-cream-200 rounded-xl overflow-hidden text-xs">
+                                  <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                    <span>{sec.title}</span>
+                                    <button type="button" onClick={() => addWorksheetRow('catering', sec.key)} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
+                                      + Row
+                                    </button>
+                                  </div>
+                                  <table className="w-full text-[11px] border-collapse">
+                                    <thead>
+                                      <tr className="bg-cream-50 border-b border-cream-200 text-left">
+                                        <th className="py-1 px-2 w-8 text-center">✓</th>
+                                        <th className="py-1 px-2">Role / Station</th>
+                                        <th className="py-1 px-2">Assigned Staff Name(s)</th>
+                                        <th className="py-1 px-2 w-24 text-center">Call Time</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-cream-200">
+                                      {(beoWorksheets.catering?.[sec.key] || []).map(row => (
+                                        <tr key={row.id}>
+                                          <td className="py-1.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              checked={row.done}
+                                              onChange={e => updateWorksheetRow('catering', sec.key, row.id, { done: e.target.checked })}
+                                              className="accent-espresso-950"
+                                            />
+                                          </td>
+                                          <td className="py-1.5 px-2">
+                                            <input
+                                              type="text"
+                                              value={row.role}
+                                              onChange={e => updateWorksheetRow('catering', sec.key, row.id, { role: e.target.value })}
+                                              placeholder="____________________"
+                                              className="w-full bg-transparent focus:outline-none text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="py-1.5 px-2">
+                                            <input
+                                              type="text"
+                                              value={row.staff}
+                                              onChange={e => updateWorksheetRow('catering', sec.key, row.id, { staff: e.target.value })}
+                                              placeholder="__________________________"
+                                              className="w-full bg-transparent focus:outline-none text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="py-1.5 px-2 text-center">
+                                            <input
+                                              type="text"
+                                              value={row.callTime}
+                                              onChange={e => updateWorksheetRow('catering', sec.key, row.id, { callTime: e.target.value })}
+                                              placeholder="________"
+                                              className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                            />
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       );
@@ -6084,12 +6512,17 @@
             </main>
           )}
 
-          {/* MODAL: SAVED QUOTES & PIPELINE */}
+          {/* MODAL: SHARED QUOTES & BEO LOG */}
           {isSavedQuotesOpen && (
             <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl max-w-3xl w-full p-6 border border-cream-200 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto">
                 <div className="flex items-center justify-between border-b border-cream-200 pb-3">
-                  <h3 className="font-serif text-xl font-bold text-espresso-950">Saved Quotes &amp; Pipeline ({savedQuotes.length})</h3>
+                  <div>
+                    <h3 className="font-serif text-xl font-bold text-espresso-950">Shared Quotes &amp; BEO Log ({savedQuotes.length})</h3>
+                    <p className="text-[11px] text-espresso-800/75">
+                      Synced across all EYNS devices via <strong>Quotes_Log</strong> • Sales saves quotes here; Event Manager opens Confirmed bookings for BEO prep.
+                    </p>
+                  </div>
                   <button type="button" onClick={() => setIsSavedQuotesOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
                 </div>
 
@@ -6109,7 +6542,25 @@
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button type="button" onClick={handleSaveCurrentQuoteToLog} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">+ Save Active Quote ({docNumber})</button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isSavingCloudQuote}
+                      onClick={handleSaveCurrentQuoteToLog}
+                      className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-60"
+                    >
+                      {isSavingCloudQuote ? 'Syncing...' : `+ Save Active Quote (${docNumber})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSyncingSheets}
+                      onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)}
+                      className="px-3 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-950 text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <i className={`fa-solid fa-rotate ${isSyncingSheets ? 'animate-spin' : ''}`}></i>
+                      <span>Refresh Cloud</span>
+                    </button>
+                  </div>
                   <div className="flex gap-2">
                     <input type="text" value={savedQuotesSearch} onChange={e => setSavedQuotesSearch(e.target.value)} placeholder="Search client or ref..." className="px-3 py-1.5 rounded-xl border border-cream-200 text-xs" />
                     <select value={savedQuotesStatusFilter} onChange={e => setSavedQuotesStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-bold">
@@ -6129,14 +6580,25 @@
                     {filteredSavedQuotes.map(q => (
                       <div key={q.docNumber} className="bg-cream-50 p-3 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div>
-                          <div className="font-bold text-espresso-950">{q.clientName} <span className="font-mono text-[10px] text-gold-600">({q.docNumber})</span></div>
-                          <div className="text-[11px] text-espresso-800/75">{q.occasion} • {formatPrettyDate(q.eventDate)} • {q.quoteStatus}</div>
+                          <div className="font-bold text-espresso-950 flex flex-wrap items-center gap-1.5">
+                            <span>{q.clientName}</span>
+                            <span className="font-mono text-[10px] text-gold-600">({q.docNumber})</span>
+                            {q._pendingCloudSync && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9.5px] font-bold">Local Cache</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-espresso-800/75">
+                            {q.occasion} • {formatPrettyDate(q.eventDate)} •{' '}
+                            <strong className={q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid' ? 'text-emerald-700' : ''}>
+                              {q.quoteStatus}
+                            </strong>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-extrabold">{formatCurrency(q.grandTotal)}</span>
                           <button type="button" onClick={() => handleLoadSavedQuote(q, false)} className="px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-bold">Open</button>
                           <button type="button" onClick={() => handleLoadSavedQuote(q, true)} className="px-2.5 py-1 rounded-lg bg-white border border-cream-200 font-bold">Duplicate</button>
-                          <button type="button" onClick={() => setSavedQuotes(p => p.filter(x => x.docNumber !== q.docNumber))} className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold">×</button>
+                          <button type="button" onClick={() => handleDeleteSavedQuote(q.docNumber)} className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold" title="Delete quote">×</button>
                         </div>
                       </div>
                     ))}
@@ -6202,14 +6664,14 @@
             </div>
           )}
 
-          {/* MODAL: 3 GOOGLE SHEETS LIVE SYNC */}
+          {/* MODAL: 4 GOOGLE SHEETS LIVE SYNC */}
           {isSyncModalOpen && (
             <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl max-w-2xl w-full p-6 border border-cream-200 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-xs">
                 <div className="flex items-center justify-between border-b border-cream-200 pb-3">
                   <div>
-                    <h3 className="font-serif text-xl font-bold text-espresso-950">Live Google Sheets Connection (3 Catalogs)</h3>
-                    <p className="text-espresso-800/80">All 3 sheets are permanently built in and auto-sync every 20 seconds across all devices.</p>
+                    <h3 className="font-serif text-xl font-bold text-espresso-950">Live Google Sheets Connection (4 Sheets)</h3>
+                    <p className="text-espresso-800/80">All 4 sheets (3 Rate Catalogs + Shared Quotes_Log) are built in and auto-sync across all devices.</p>
                   </div>
                   <button type="button" onClick={() => setIsSyncModalOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
                 </div>
@@ -6222,7 +6684,7 @@
                   </div>
                   <div className="flex gap-2">
                     <input type="text" value={menuSheetUrl} onChange={e => setMenuSheetUrl(e.target.value)} className="flex-1 px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
-                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
+                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
                   </div>
                   {syncDiagnostics.menu && (
                     <div className={`p-2 rounded-lg border ${syncDiagnostics.menuOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
@@ -6239,7 +6701,7 @@
                   </div>
                   <div className="flex gap-2">
                     <input type="text" value={servicesSheetUrl} onChange={e => setServicesSheetUrl(e.target.value)} className="flex-1 px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
-                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
+                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
                   </div>
                   {syncDiagnostics.services && (
                     <div className={`p-2 rounded-lg border ${syncDiagnostics.servicesOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
@@ -6270,11 +6732,28 @@
                   </div>
                   <div className="flex gap-2">
                     <input type="text" value={roomsSheetUrl} onChange={e => setRoomsSheetUrl(e.target.value)} className="flex-1 px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
-                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
+                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
                   </div>
                   {syncDiagnostics.rooms && (
                     <div className={`p-2 rounded-lg border ${syncDiagnostics.roomsOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
                       {syncDiagnostics.roomsOk ? '✅ ' : '⚠️ '}{syncDiagnostics.rooms}
+                    </div>
+                  )}
+                </div>
+
+                {/* Sheet #6: Shared Quotes & BEO Log Web App */}
+                <div className="bg-cream-50 p-3.5 rounded-2xl border border-cream-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold text-sm">6. Shared Quotes &amp; BEO Log Web App (#6)</span>
+                    <span className="text-[10px] font-bold uppercase text-gold-600">2-Way Cloud Sync</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input type="text" value={quotesSheetUrl} onChange={e => setQuotesSheetUrl(e.target.value)} className="flex-1 px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
+                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">Sync</button>
+                  </div>
+                  {syncDiagnostics.quotes && (
+                    <div className={`p-2 rounded-lg border ${syncDiagnostics.quotesOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
+                      {syncDiagnostics.quotesOk ? '✅ ' : '⚠️ '}{syncDiagnostics.quotes}
                     </div>
                   )}
                 </div>
@@ -6284,8 +6763,8 @@
                     {lastSyncTime ? `Last synced at ${lastSyncTime}` : 'Auto-sync active every 20 seconds'}
                   </span>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">
-                      Sync All 3 Sheets
+                    <button type="button" onClick={() => syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, false, quotesSheetUrl)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 font-extrabold">
+                      Sync All 4 Sheets
                     </button>
                     <button type="button" onClick={() => setIsSyncModalOpen(false)} className="px-4 py-2 rounded-xl bg-cream-100 text-espresso-900 font-bold">
                       Done
