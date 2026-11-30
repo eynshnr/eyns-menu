@@ -49,6 +49,20 @@
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
+  <div id="auth-overlay" class="hidden fixed inset-0 z-[300] bg-emerald-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="auth-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3" autocomplete="off">
+      <h2 id="auth-title" class="text-lg font-extrabold text-emerald-950">Sign in</h2>
+      <p id="auth-note" class="text-xs text-slate-600">Enter your name and PIN.</p>
+      <div id="auth-name-wrap"><label class="block text-[11px] font-bold mb-1">Name</label><input id="auth-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
+      <div><label id="auth-pin-label" class="block text-[11px] font-bold mb-1">PIN</label><input id="auth-pin" type="password" inputmode="numeric" required class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" id="auth-cancel" class="hidden px-3 py-2 rounded-xl bg-stone-100 text-xs font-bold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Continue</button>
+      </div>
+    </form>
+  </div>
+  <div id="outbox-pill" class="hidden fixed bottom-3 left-3 z-[250] px-3 py-1.5 rounded-full bg-amber-500 text-emerald-950 text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
+
 
   <!-- Toast Notification Banner -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
@@ -1629,7 +1643,7 @@
 
       try {
         const sep = url.includes('?') ? '&' : '?';
-        const response = await fetch(`${url}${sep}action=bootstrap&_t=${Date.now()}`, {
+        const response = await fetch(`${url}${sep}action=bootstrap${authTokenParam()}&_t=${Date.now()}`, {
           method: 'GET',
           redirect: 'follow'
         });
@@ -1639,6 +1653,11 @@
         }
 
         const payload = await response.json();
+        if (payload && payload.ok === false && payload.code === 'LOGIN_REQUIRED') {
+          authSession.clear();
+          await requireSignIn();
+          return syncFromGoogleSheets(showToastOnComplete);
+        }
         if (!payload || !payload.ok) {
           throw new Error(payload?.error || 'Invalid JSON response from Apps Script');
         }
@@ -1858,23 +1877,146 @@
       }
     }
 
-    async function pushToGoogleSheets(sheetName, payloadObj) {
-      try {
-        await fetch(DEFAULT_WEBHOOK_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            sheet: sheetName,
-            timestamp: new Date().toISOString(),
-            actor: (typeof appState !== 'undefined' && appState.cashier) || '',
-            data: payloadObj
-          })
-        });
-      } catch (err) {
-        console.warn('Webhook background sync queued locally:', err);
+    // ---- Sign-in session (kept for this browser tab only) ----
+    const authSession = {
+      key: 'eyns_pos_session_v1',
+      get() { try { const v = JSON.parse(sessionStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {} return null; },
+      set(v) { try { sessionStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {} },
+      clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} }
+    };
+    function authTokenParam() { const v = authSession.get(); return v ? `&token=${encodeURIComponent(v.token)}` : ''; }
+
+    // Generic name/PIN prompt. Resolves with {name, pin} or null when cancelled.
+    function askCredentials({ title, note, needName = true, pinLabel = 'PIN', cancelable = false }) {
+      return new Promise(resolve => {
+        const ov = document.getElementById('auth-overlay');
+        const f = document.getElementById('auth-form');
+        document.getElementById('auth-title').textContent = title;
+        document.getElementById('auth-note').textContent = note || '';
+        document.getElementById('auth-pin-label').textContent = pinLabel;
+        document.getElementById('auth-name-wrap').style.display = needName ? '' : 'none';
+        document.getElementById('auth-name').required = needName;
+        const cancel = document.getElementById('auth-cancel');
+        cancel.classList.toggle('hidden', !cancelable);
+        document.getElementById('auth-pin').value = '';
+        ov.classList.remove('hidden');
+        setTimeout(() => document.getElementById(needName ? 'auth-name' : 'auth-pin').focus(), 50);
+        const done = v => { ov.classList.add('hidden'); f.onsubmit = null; cancel.onclick = null; resolve(v); };
+        f.onsubmit = e => { e.preventDefault(); done({ name: document.getElementById('auth-name').value.trim(), pin: document.getElementById('auth-pin').value }); };
+        cancel.onclick = () => done(null);
+      });
+    }
+
+    function applySignedInUser(user) {
+      const sel = document.getElementById('cashier-select');
+      if (sel && user) {
+        sel.innerHTML = '';
+        const o = document.createElement('option');
+        o.value = user.name; o.textContent = `${user.name} (${user.role})`; o.className = 'text-slate-900';
+        sel.appendChild(o);
+        sel.disabled = true;
+        appState.cashier = user.name;
+        saveAppState();
       }
     }
+
+    let authFlow = null;
+    async function requireSignIn() {
+      if (authFlow) return authFlow;
+      authFlow = (async () => {
+        let info;
+        try {
+          const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`);
+          info = await r.json();
+        } catch (e) { return true; } // offline: work locally, the outbox will retry
+        if (!info || !info.authRequired) return true;
+        const have = authSession.get();
+        if (have) { applySignedInUser(have.user); return true; }
+        let note = 'Enter your name and PIN to open the POS.';
+        for (;;) {
+          const v = await askCredentials({ title: 'Sign in', note });
+          try {
+            const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
+            const out = await r.json();
+            if (!out.ok) { note = out.error || 'Could not sign in.'; continue; }
+            if (out.user.role === 'sales') { note = 'Sales accounts use the Quotation Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
+            authSession.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
+            applySignedInUser(out.user);
+            showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
+            return true;
+          } catch (e) { note = 'Cannot reach the server. Check the connection.'; }
+        }
+      })();
+      try { return await authFlow; } finally { authFlow = null; }
+    }
+
+    // ---- Outbox: every write is saved on this device first, then sent. Nothing is lost if the connection drops. ----
+    const OUTBOX_KEY = 'eyns_pos_outbox_v1';
+    const SNAPSHOT_SHEETS = ['Parked_Tabs_Sync', 'Rooms_Master'];
+    function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
+    function writeOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (e) {} updateOutboxPill(); }
+    function updateOutboxPill() {
+      const pill = document.getElementById('outbox-pill');
+      if (!pill) return;
+      const n = readOutbox().length;
+      pill.classList.toggle('hidden', n === 0);
+      pill.textContent = n ? `${n} change${n > 1 ? 's' : ''} not yet saved to the sheet — tap to retry` : '';
+    }
+    function enqueue(sheetName, payloadObj) {
+      let list = readOutbox();
+      if (SNAPSHOT_SHEETS.includes(sheetName)) list = list.filter(x => x.sheet !== sheetName);
+      list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString() });
+      writeOutbox(list);
+    }
+
+    let flushing = false;
+    async function sendOne(item, approval) {
+      const sess = authSession.get();
+      const data = approval ? { ...item.data, approval } : item.data;
+      const r = await fetch(DEFAULT_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet: item.sheet, timestamp: item.ts, token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || ''), data })
+      });
+      return r.json();
+    }
+
+    async function flushOutbox(manual) {
+      if (flushing) return;
+      flushing = true;
+      try {
+        for (;;) {
+          const list = readOutbox();
+          if (!list.length) break;
+          const item = list[0];
+          let out;
+          try { out = await sendOne(item); }
+          catch (e) { if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
+          if (out && out.ok !== false) { writeOutbox(readOutbox().slice(1)); continue; }
+          const code = out && out.code;
+          if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
+          if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
+            if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
+            const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: the owner enters their name and PIN to approve this one action.`, cancelable: true });
+            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); continue; }
+            let o2; try { o2 = await sendOne(item, ap); } catch (e) { break; }
+            if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
+            showToast((o2 && o2.error) || 'Approval failed.', 'error');
+            continue; // ask again for the same item
+          }
+          // The server understood and refused (validation, role). Retrying will not help.
+          writeOutbox(readOutbox().slice(1));
+          showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
+        }
+      } finally { flushing = false; }
+    }
+
+    async function pushToGoogleSheets(sheetName, payloadObj) {
+      enqueue(sheetName, payloadObj);
+      return flushOutbox(false);
+    }
+    setInterval(() => { if (readOutbox().length) flushOutbox(false); }, 20000);
+    window.addEventListener('online', () => flushOutbox(false));
 
     // =========================================================================
     // 4. UTILITY FORMATTERS, TOASTS & DIALOGS
@@ -5000,7 +5142,8 @@
     window.onload = function () {
       startLiveClock();
       refreshAllViews();
-      syncFromGoogleSheets(false);
+      updateOutboxPill();
+      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false); });
     };
   </script>
 </body>
