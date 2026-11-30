@@ -1056,13 +1056,24 @@
       return data;
     }
 
+    const POS_ACTOR_KEY = 'eyns_actor_v1';
+    function getPosActor() {
+      let a = '';
+      try { a = localStorage.getItem(POS_ACTOR_KEY) || ''; } catch (e) {}
+      if (!a) {
+        a = (window.prompt('Your name (recorded on every change you make, for the audit trail):') || '').trim();
+        if (a) { try { localStorage.setItem(POS_ACTOR_KEY, a); } catch (e) {} }
+      }
+      return a || 'Unknown';
+    }
+
     async function postPosAction(baseUrl, apiKey, sheet, data) {
       const clean = String(baseUrl || '').trim();
       if (!clean) throw new Error('POS Web App URL is not set.');
       const res = await fetch(clean, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ sheet, data, key: apiKey || undefined, timestamp: new Date().toISOString() })
+        body: JSON.stringify({ sheet, data, key: apiKey || undefined, actor: getPosActor(), timestamp: new Date().toISOString() })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const out = await res.json();
@@ -1085,23 +1096,25 @@
     function buildPosLedger(pos) {
       const norm = s => String(s || '').trim().toLowerCase();
       const num = v => Number(v) || 0;
-      const order = { Charge: 0, 'Deposit applied': 1, Payment: 2 };
+      const order = { Charge: 0, 'Deposit applied': 1, Payment: 2, Refund: 3, Reversal: 3, 'Deposit released': 3, Transfer: 3 };
+      const kindOf = m => /deposit applied/i.test(m) ? 'Deposit applied' : /deposit released/i.test(m) ? 'Deposit released' : /^refund/i.test(m) ? 'Refund' : /^reversal/i.test(m) ? 'Reversal' : /^transfer/i.test(m) ? 'Transfer' : 'Payment';
       const map = new Map();
       const ensure = (name, extra) => {
         const display = String(name || '').trim() || '(No account name)';
         const key = norm(display);
-        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
+        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', active: true, charges: [], entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
         const c = map.get(key);
         if (extra) {
           if (extra.id && !c.id) c.id = extra.id;
           if (extra.contact && !c.contact) c.contact = extra.contact;
           if (extra.phone && !c.phone) c.phone = extra.phone;
           if (extra.terms && !c.terms) c.terms = extra.terms;
+          if (extra.active === false) c.active = false;
         }
         return c;
       };
 
-      (pos.clientAccounts || []).forEach(a => ensure(a.name, { id: a.id, contact: a.contactPerson, phone: a.phone, terms: a.terms }));
+      (pos.clientAccounts || []).forEach(a => ensure(a.name, { id: a.id, contact: a.contactPerson, phone: a.phone, terms: a.terms, active: a.active !== false, type: a.type }));
 
       const payments = pos.arPayments || [];
       (pos.arLedger || []).forEach(r => {
@@ -1111,16 +1124,23 @@
         const chargeDate = posDateStr(r.business_date);
         c.entries.push({ date: chargeDate, doc: txn, type: 'Charge', desc: `Charge to A/R${r.description ? ` — ${r.description}` : ''}`, debit: num(r.amount_due), credit: 0, ref: '', method: '' });
         let paidSum = 0;
+        let realPaid = 0;
         payments.filter(p => String(p.txn_id) === txn).forEach(p => {
           const amt = num(p.amount);
           paidSum += amt;
-          const isDep = /deposit applied/i.test(String(p.method || ''));
+          const kind = kindOf(String(p.method || ''));
+          if (kind !== 'Deposit applied' && kind !== 'Deposit released') realPaid += amt;
+          const note = p.notes ? ` (${p.notes})` : '';
+          const desc = kind === 'Deposit applied' ? `Deposit applied${note}`
+            : kind === 'Deposit released' ? `Deposit released back to held${note}`
+            : kind === 'Payment' ? `Payment${p.method ? ` — ${p.method}` : ''}`
+            : `${p.method}${note}`;
           c.entries.push({
-            date: posDateStr(p.business_date), doc: txn, type: isDep ? 'Deposit applied' : 'Payment',
-            desc: isDep ? `Deposit applied${p.notes ? ` (${p.notes})` : ''}` : `Payment${p.method ? ` — ${p.method}` : ''}`,
-            debit: 0, credit: amt, ref: p.cr_number || '', method: p.method || ''
+            date: posDateStr(p.business_date) || posDateStr(p.timestamp), doc: txn, type: kind, desc,
+            debit: 0, credit: amt, ref: p.cr_number || '', method: p.method || '', pid: String(p.payment_id || '')
           });
         });
+        c.charges.push({ doc: txn, date: chargeDate, due: num(r.amount_due), paid: num(r.amount_paid), balance: num(r.balance), status: String(r.status || ''), realPaid: realPaid + Math.max(0, num(r.amount_paid) - paidSum) });
         const legacy = num(r.amount_paid) - paidSum;
         if (legacy > 0.004) {
           c.entries.push({ date: posDateStr(r.collection_date) || chargeDate, doc: txn, type: 'Payment', desc: 'Payment', debit: 0, credit: legacy, ref: r.cr_number || '', method: '' });
@@ -1133,7 +1153,7 @@
         c.held.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Deposit', amount: num(col.amount_collected), target: posDateStr(col.target_date), notes: col.notes || '' });
       });
 
-      const list = Array.from(map.values()).filter(c => c.entries.length > 0 || c.held.length > 0);
+      const list = Array.from(map.values()).map(c => { c.hasActivity = c.entries.length > 0 || c.held.length > 0; return c; });
       list.forEach(c => {
         c.entries.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || order[a.type] - order[b.type] || String(a.doc).localeCompare(String(b.doc)));
         let bal = 0;
@@ -1144,6 +1164,7 @@
         c.heldTotal = c.held.reduce((t, h) => t + h.amount, 0);
       });
       list.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+      list.forEach(c => { c.credit = c.charges.reduce((t, x) => t + Math.max(0, -x.balance), 0); });
       return list;
     }
 
@@ -2789,11 +2810,12 @@
             syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           });
           const supports = Array.isArray(d.arPayments);
+          const v3 = Number(d.scriptVersion) >= 3;
           setPosStatus({
-            ok: supports, supports, loading: false,
+            ok: supports, supports, v3, loading: false,
             msg: supports
               ? `Connected to “${d.spreadsheet || 'POS sheet'}” — ${(d.clientAccounts || []).length} client account(s).`
-              : `Connected to “${d.spreadsheet || 'POS sheet'}”, but its script is the OLD version. Install the updated POS script (pos_bridge_updated.gs) before posting events.`
+              : `Connected to “${d.spreadsheet || 'POS sheet'}”, but its script is the OLD version. Install the updated POS script (pos_bridge_v3.gs) before posting events.`
           });
         } catch (err) {
           setPosStatus({ ok: false, loading: false, msg: err.message || 'Could not reach the POS sheet.' });
@@ -2886,15 +2908,108 @@
         }
       };
 
+      // ---- Phase 1: corrections, refunds, carry-overs, client accounts (all go through the POS script) ----
+      const [ledgerShowAll, setLedgerShowAll] = useState(false);
+      const [clientForm, setClientForm] = useState(null);
+      const [isActing, setIsActing] = useState(false);
+      const newId = p => `${p}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+
+      const needV3 = () => {
+        if (!posStatus.v3) { showToast('Install the latest POS script (pos_bridge_v3.gs) first, then press Refresh.'); return true; }
+        return false;
+      };
+
+      const runPosAction = async (sheet, data, okMsg) => {
+        if (needV3()) return false;
+        setIsActing(true);
+        try {
+          const out = await postPosAction(posUrl, posKey, sheet, data);
+          showToast(out.duplicate ? 'Already recorded earlier — nothing changed.' : okMsg);
+          await refreshPosData(true);
+          return out;
+        } catch (err) {
+          showToast(err.message || 'The POS sheet rejected that.');
+          return false;
+        } finally {
+          setIsActing(false);
+        }
+      };
+
+      const askReason = label => {
+        const r = (window.prompt(`${label}\n\nReason (required, kept in the audit log):`) || '').trim();
+        if (!r) showToast('Cancelled — a reason is required.');
+        return r;
+      };
+
+      const handleVoidEventPosting = async () => {
+        const reason = askReason(`VOID ${docNumber}. This cancels the sale/charge and releases any deposits back to "held". It cannot be done if payments were received.`);
+        if (!reason) return;
+        const out = await runPosAction('Void_Charge', { txn_id: docNumber, reason }, `${docNumber} voided.`);
+        if (out) setEventPosting(null);
+        if (out) showToast(`${docNumber} voided. To bill this event again, save it as a copy (new document number) and post that.`);
+      };
+
+      const handleVoidCharge = ch => {
+        const reason = askReason(`VOID charge ${ch.doc} (${formatCurrency(ch.due)}).`);
+        if (reason) runPosAction('Void_Charge', { txn_id: ch.doc, reason }, `${ch.doc} voided.`);
+      };
+
+      const handleReversePayment = e => {
+        const reason = askReason(`REVERSE payment ${formatCurrency(e.credit)} on ${e.doc}${e.ref ? ` (OR ${e.ref})` : ''} (e.g. bounced check, wrong amount).`);
+        if (reason) runPosAction('AR_Payment_Reverse', { payment_id: e.pid, reason, date: todayIsoDate }, 'Payment reversed. The balance is open again.');
+      };
+
+      const handleRefund = ch => {
+        const credit = Math.max(0, -ch.balance);
+        const amt = Number(window.prompt(`Refund how much of the ${formatCurrency(credit)} overpayment on ${ch.doc}?`, String(credit)));
+        if (!(amt > 0)) return;
+        const reason = askReason(`REFUND ${formatCurrency(amt)} on ${ch.doc}.`);
+        if (reason) runPosAction('AR_Refund', { refund_id: newId('RF'), txn_id: ch.doc, amount: amt, reason, date: todayIsoDate }, `Refund of ${formatCurrency(amt)} recorded (also in Cash Out).`);
+      };
+
+      const handleCarryOver = (ch, c) => {
+        const targets = c.charges.filter(x => x.doc !== ch.doc && x.balance > 0.004 && !/void/i.test(x.status));
+        if (targets.length === 0) { showToast('This client has no other open charge to carry the credit to.'); return; }
+        const credit = Math.max(0, -ch.balance);
+        const pick = window.prompt(`Carry the overpayment of ${formatCurrency(credit)} to which charge?\n\n${targets.map((x, i) => `${i + 1}. ${x.doc} — owes ${formatCurrency(x.balance)}`).join('\n')}\n\nType the number:`);
+        const t = targets[Number(pick) - 1];
+        if (!t) return;
+        const amt = Number(window.prompt(`How much to carry to ${t.doc}? (max ${formatCurrency(credit)})`, String(Math.min(credit, t.balance))));
+        if (!(amt > 0)) return;
+        const reason = askReason(`CARRY ${formatCurrency(amt)} from ${ch.doc} to ${t.doc}.`);
+        if (reason) runPosAction('AR_Transfer', { transfer_id: newId('TR'), from_txn: ch.doc, to_txn: t.doc, amount: amt, reason, date: todayIsoDate }, `Carried ${formatCurrency(amt)} to ${t.doc}.`);
+      };
+
+      const handleSaveClient = async e => {
+        e.preventDefault();
+        const f = clientForm;
+        if (!f || !String(f.name || '').trim()) return;
+        const out = await runPosAction('Client_Save', { client_id: f.id || undefined, name: f.name, type: f.type, contactPerson: f.contactPerson, phone: f.phone, terms: f.terms }, f.id ? 'Client updated.' : 'Client added.');
+        if (out && out.ok) setClientForm(null);
+      };
+
+      const handleHideClient = c => {
+        if (!c.id) return;
+        const hide = c.active !== false;
+        if (hide && c.balance > 0.004) { showToast(`${c.name} still owes ${formatCurrency(c.balance)}. Settle it before hiding.`); return; }
+        runPosAction('Client_Hide', { client_id: c.id, hidden: hide }, hide ? `${c.name} hidden from pickers (history kept).` : `${c.name} is active again.`);
+      };
+
+      const handleDeleteClient = c => {
+        if (!window.confirm(`Delete "${c.name}"? Only possible because it has no transactions.`)) return;
+        runPosAction('Client_Delete', { client_id: c.id }, `${c.name} deleted.`);
+      };
+
       const posLedger = useMemo(() => buildPosLedger(posData), [posData]);
       const visibleLedger = useMemo(() => {
         const q = ledgerSearch.trim().toLowerCase();
         return posLedger.filter(c => {
+          if (!ledgerShowAll && (!c.hasActivity || c.active === false)) return false;
           if (ledgerOnlyOutstanding && c.balance <= 0.004) return false;
           if (!q) return true;
           return c.name.toLowerCase().includes(q) || c.contact.toLowerCase().includes(q) || c.entries.some(e => String(e.doc).toLowerCase().includes(q) || String(e.ref).toLowerCase().includes(q));
         });
-      }, [posLedger, ledgerSearch, ledgerOnlyOutstanding]);
+      }, [posLedger, ledgerSearch, ledgerOnlyOutstanding, ledgerShowAll]);
       const ledgerTotals = useMemo(
         () => visibleLedger.reduce((t, c) => ({ charged: t.charged + c.charged, paid: t.paid + c.paid, bal: t.bal + c.balance, held: t.held + c.heldTotal }), { charged: 0, paid: 0, bal: 0, held: 0 }),
         [visibleLedger]
@@ -3749,7 +3864,7 @@
                     >
                       <option value="">— Walk-in / not a listed account —</option>
                       {posAccountId && !(posData.clientAccounts || []).some(a => String(a.id) === posAccountId) && <option value={posAccountId}>{posAccountName}</option>}
-                      {(posData.clientAccounts || []).map(a => (
+                      {(posData.clientAccounts || []).filter(a => a.active !== false).map(a => (
                         <option key={a.id} value={String(a.id)}>{a.name}{a.type ? ` · ${a.type}` : ''}</option>
                       ))}
                     </select>
@@ -5276,6 +5391,7 @@
                         <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
                         <div className="flex flex-wrap gap-3">
                           <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
+                          <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
                           <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
                         </div>
                       </div>
@@ -7132,6 +7248,8 @@
                 <div className="flex flex-wrap items-center gap-2">
                   <input type="text" value={ledgerSearch} onChange={e => setLedgerSearch(e.target.value)} placeholder="Search account, contact, charge no. or OR no." className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-cream-200 text-xs" />
                   <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerOnlyOutstanding} onChange={e => setLedgerOnlyOutstanding(e.target.checked)} className="accent-espresso-950" /> With balance only</label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerShowAll} onChange={e => setLedgerShowAll(e.target.checked)} className="accent-espresso-950" /> Show hidden / no-activity</label>
+                  <button type="button" onClick={() => setClientForm({ id: '', name: '', type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days' })} className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">+ Client</button>
                   <button type="button" onClick={handleExportLedgerCsv} className="px-3 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Export CSV</button>
                 </div>
 
@@ -7148,13 +7266,14 @@
                       <div key={c.key} className="rounded-xl border border-cream-200 overflow-hidden">
                         <button type="button" onClick={() => setLedgerExpanded(open ? null : c.key)} className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-cream-50 hover:bg-cream-100 text-left">
                           <div>
-                            <div className="text-sm font-extrabold text-espresso-950">{open ? '▾' : '▸'} {c.name}</div>
+                            <div className="text-sm font-extrabold text-espresso-950">{open ? '▾' : '▸'} {c.name}{c.active === false && <span className="ml-1 text-[10px] font-semibold text-espresso-800/70">(hidden)</span>}</div>
                             <div className="text-[10px] text-espresso-800/70">{[c.id, c.contact, c.phone, c.terms && `Terms: ${c.terms}`].filter(Boolean).join(' · ')}</div>
                           </div>
                           <div className="flex items-center gap-4 font-mono text-[11px]">
                             <span>Charges <strong>{formatCurrency(c.charged)}</strong></span>
                             <span className="text-emerald-700">Credits <strong>{formatCurrency(c.paid)}</strong></span>
                             {c.heldTotal > 0 && <span className="text-amber-700">Held <strong>{formatCurrency(c.heldTotal)}</strong></span>}
+                            {c.credit > 0.004 && <span className="text-sky-700">Credit <strong>{formatCurrency(c.credit)}</strong></span>}
                             <span className={`text-xs font-extrabold ${c.balance > 0.004 ? 'text-red-700' : 'text-emerald-700'}`}>Bal {formatCurrency(c.balance)}</span>
                           </div>
                         </button>
@@ -7164,7 +7283,7 @@
                               <thead>
                                 <tr className="text-left text-[9px] uppercase tracking-wider text-espresso-800/70 border-b border-cream-200">
                                   <th className="py-1 px-1.5">Date</th><th className="py-1 px-1.5">Doc No.</th><th className="py-1 px-1.5">Particulars</th>
-                                  <th className="py-1 px-1.5 text-right">Charges</th><th className="py-1 px-1.5 text-right">Credits</th><th className="py-1 px-1.5 text-right">Balance</th>
+                                  <th className="py-1 px-1.5 text-right">Charges</th><th className="py-1 px-1.5 text-right">Credits</th><th className="py-1 px-1.5 text-right">Balance</th><th></th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -7176,10 +7295,26 @@
                                     <td className="py-1 px-1.5 text-right font-mono">{e.debit ? formatCurrency(e.debit) : ''}</td>
                                     <td className="py-1 px-1.5 text-right font-mono text-emerald-700">{e.credit ? formatCurrency(e.credit) : ''}</td>
                                     <td className="py-1 px-1.5 text-right font-mono font-bold">{formatCurrency(e.balance)}</td>
+                                    <td className="py-1 px-1.5 no-print">{e.type === 'Payment' && e.credit > 0 && e.pid && !String(e.pid).startsWith('OPEN-') ? <button type="button" disabled={isActing} onClick={() => handleReversePayment(e)} className="text-[10px] font-bold text-red-700 underline disabled:opacity-50">Reverse</button> : null}</td>
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
+                            {c.charges.some(x => !/void/i.test(x.status) && (x.balance < -0.004 || Math.abs(x.realPaid) < 0.004)) && (
+                              <div className="p-2 rounded-lg bg-cream-50 border border-cream-200 text-[11px] space-y-1">
+                                <div className="font-extrabold text-espresso-950">Corrections</div>
+                                {c.charges.filter(x => !/void/i.test(x.status)).map(x => (
+                                  <div key={x.doc} className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-mono">{x.doc} &middot; bill {formatCurrency(x.due)} &middot; {x.balance < -0.004 ? `overpaid ${formatCurrency(-x.balance)}` : `balance ${formatCurrency(x.balance)}`}</span>
+                                    <span className="flex gap-3">
+                                      {x.balance < -0.004 && <button type="button" disabled={isActing} onClick={() => handleRefund(x)} className="font-bold text-sky-800 underline disabled:opacity-50">Refund excess</button>}
+                                      {x.balance < -0.004 && <button type="button" disabled={isActing} onClick={() => handleCarryOver(x, c)} className="font-bold text-sky-800 underline disabled:opacity-50">Carry to another bill</button>}
+                                      {Math.abs(x.realPaid) < 0.004 && <button type="button" disabled={isActing} onClick={() => handleVoidCharge(x)} className="font-bold text-red-700 underline disabled:opacity-50">Void charge</button>}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {c.held.length > 0 && (
                               <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-0.5">
                                 <div className="font-extrabold">Deposits held &mdash; not yet applied to a billing ({formatCurrency(c.heldTotal)})</div>
@@ -7188,7 +7323,10 @@
                                 ))}
                               </div>
                             )}
-                            <div className="flex justify-end">
+                            <div className="flex flex-wrap justify-end gap-2">
+                              {c.id && <button type="button" onClick={() => setClientForm({ id: c.id, name: c.name, type: c.type || 'Corporate / Business', contactPerson: c.contact, phone: c.phone, terms: c.terms || '15 Days' })} className="px-3 py-1.5 rounded-lg bg-cream-100 text-[11px] font-bold">Edit client</button>}
+                              {c.id && <button type="button" disabled={isActing} onClick={() => handleHideClient(c)} className="px-3 py-1.5 rounded-lg bg-cream-100 text-[11px] font-bold disabled:opacity-50">{c.active === false ? 'Unhide' : 'Hide'}</button>}
+                              {c.id && !c.hasActivity && <button type="button" disabled={isActing} onClick={() => handleDeleteClient(c)} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-[11px] font-bold disabled:opacity-50">Delete</button>}
                               <button type="button" onClick={() => handlePrintClientSoa(c)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Print SOA</button>
                             </div>
                           </div>
@@ -7198,6 +7336,31 @@
                   })}
                 </div>
               </div>
+            </div>
+          )}
+
+          {clientForm && (
+            <div className="no-print fixed inset-0 z-[60] bg-espresso-950/70 flex items-center justify-center p-4">
+              <form onSubmit={handleSaveClient} className="bg-white rounded-2xl max-w-md w-full p-5 border border-cream-200 shadow-2xl space-y-3">
+                <h3 className="font-serif text-lg font-bold text-espresso-950">{clientForm.id ? `Edit client ${clientForm.id}` : 'Add client account'}</h3>
+                {[['name', 'Client / company / office name *'], ['contactPerson', 'Contact person'], ['phone', 'Phone'], ['terms', 'Payment terms']].map(([k, label]) => (
+                  <div key={k}>
+                    <label className="block text-[11px] font-bold text-espresso-900 mb-1">{label}</label>
+                    <input type="text" required={k === 'name'} value={clientForm[k] || ''} onChange={e => setClientForm(f => ({ ...f, [k]: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-xs" />
+                  </div>
+                ))}
+                <div>
+                  <label className="block text-[11px] font-bold text-espresso-900 mb-1">Account type</label>
+                  <select value={clientForm.type} onChange={e => setClientForm(f => ({ ...f, type: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-xs">
+                    {['Corporate / Business', 'Government / LGU / DepEd', 'VIP / Regular Guest', 'Event / Catering Client'].map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                {clientForm.id && <p className="text-[10px] text-espresso-800/70">Changing the name updates it on every past charge and payment of this client.</p>}
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setClientForm(null)} className="px-3 py-2 rounded-xl bg-cream-100 text-xs font-bold">Cancel</button>
+                  <button type="submit" disabled={isActing} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">{isActing ? 'Saving…' : 'Save'}</button>
+                </div>
+              </form>
             </div>
           )}
 
