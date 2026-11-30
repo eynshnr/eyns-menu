@@ -1286,7 +1286,7 @@
       <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
         <!-- Add New Client Account Form -->
         <form id="new-client-form" onsubmit="submitNewClientAccount(event)" class="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3">
-          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Create New Client Account</h4>
+          <h4 id="ca-form-title" class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Create New Client Account</h4>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
             <div class="sm:col-span-2">
               <label class="block font-bold text-slate-700 mb-1">Client / Company / Office Name *</label>
@@ -1315,9 +1315,12 @@
               <label class="block font-bold text-slate-700 mb-1">Mobile / Phone #</label>
               <input type="text" id="ca-new-phone" placeholder="09XX-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" />
             </div>
-            <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">
-              + Save Client Account
-            </button>
+            <div class="flex gap-2">
+              <button type="submit" id="ca-form-submit" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">
+                + Save Client Account
+              </button>
+              <button type="button" id="ca-form-cancel" onclick="cancelClientEdit()" class="hidden py-2.5 px-3 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold transition">Cancel</button>
+            </div>
           </div>
         </form>
 
@@ -1657,7 +1660,9 @@
               status: String(ar.status || 'Unpaid'),
               account_name: String(ar.account_name || ''),
               collection_date: ar.collection_date ? formatAnyDate(ar.collection_date) : '',
-              cr_number: String(ar.cr_number || '')
+              cr_number: String(ar.cr_number || ''),
+              amount_paid: Number(ar.amount_paid) || 0,
+              balance: Number(ar.balance) || 0
             };
           }
         });
@@ -1694,10 +1699,11 @@
               refNumber: String(t.reference_no || ''),
               arAccount: isCharge ? (arInfo?.account_name || String(t.customer_name || '')) : '',
               arStatus: isCharge ? (arInfo?.status || String(t.status || 'Unpaid')) : String(t.status || 'Paid'),
-              voided: /void|cancelled/i.test(String(t.status || '')),
+              voided: /void|cancelled/i.test(String(t.status || '')) || arInfo?.status === 'Voided',
+              arPaid: arInfo ? arInfo.amount_paid : 0,
               voidReason: '',
               collectedDate: arInfo?.collection_date || '',
-              collectedMethod: arInfo?.status === 'Paid' ? 'Cash' : '',
+              collectedMethod: (arInfo?.status === 'Paid' || arInfo?.status === 'Overpaid') ? 'Cash' : '',
               cashier: String(t.cashier || appState.cashier)
             };
           });
@@ -1818,7 +1824,8 @@
             type: String(c.type || c.account_type || 'Corporate / Business').trim(),
             contactPerson: String(c.contactPerson || c.contact_person || '').trim(),
             phone: String(c.phone || '').trim(),
-            terms: String(c.terms || c.credit_terms || '15 Days').trim()
+            terms: String(c.terms || c.credit_terms || '15 Days').trim(),
+            active: c.active !== false
           })).filter(c => c.name);
         }
 
@@ -1860,6 +1867,7 @@
           body: JSON.stringify({
             sheet: sheetName,
             timestamp: new Date().toISOString(),
+            actor: (typeof appState !== 'undefined' && appState.cashier) || '',
             data: payloadObj
           })
         });
@@ -2932,6 +2940,25 @@
     // =========================================================================
     // 6B. CLIENT ACCOUNTS & CONSOLIDATED A/R MANAGEMENT
     // =========================================================================
+    function nextClientId() {
+      let max = 0;
+      (appState.clientAccounts || []).forEach(c => {
+        const m = /(\d+)\s*$/.exec(String(c.id || ''));
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return `CLI-${String(max + 1).padStart(3, '0')}`;
+    }
+
+    // Amount still owed on an A/R charge (never below zero) and any credit sitting on it
+    function arRemaining(t) {
+      if (t.arStatus === 'Voided' || t.voided) return 0;
+      if (t.arStatus === 'Paid' || t.arStatus === 'Overpaid') return 0;
+      return Math.max(0, (Number(t.netAmount) || 0) - (Number(t.arPaid) || 0));
+    }
+    function arCredit(t) {
+      return Math.max(0, (Number(t.arPaid) || 0) - (Number(t.netAmount) || 0));
+    }
+
     function ensureClientAccountsFromTransactions() {
       if (!Array.isArray(appState.clientAccounts)) appState.clientAccounts = [];
       const existingNames = new Set(appState.clientAccounts.map(c => c.name.toLowerCase().trim()));
@@ -2943,12 +2970,13 @@
           if (rawName && !existingNames.has(rawName.toLowerCase())) {
             existingNames.add(rawName.toLowerCase());
             appState.clientAccounts.push({
-              id: `CLI-${String(appState.clientAccounts.length + 1).padStart(3, '0')}`,
+              id: nextClientId(),
               name: rawName,
               type: 'Corporate / Business',
               contactPerson: '',
               phone: '',
-              terms: '15 Days'
+              terms: '15 Days',
+              active: true
             });
           }
         });
@@ -2956,7 +2984,7 @@
 
     function renderClientAccountDropdowns() {
       ensureClientAccountsFromTransactions();
-      const accounts = appState.clientAccounts || [];
+      const accounts = (appState.clientAccounts || []).filter(c => c.active !== false);
       const optionsHtml = accounts.length === 0
         ? `<option value="">-- No Client Accounts (Click + New) --</option>`
         : `<option value="">-- Select Client Account --</option>` +
@@ -2987,46 +3015,98 @@
       openModal('client-accounts-modal');
     }
 
+    let editingClientId = null;
+
     function submitNewClientAccount(event) {
       event.preventDefault();
-      const name = document.getElementById('ca-new-name').value.trim();
+      const name = document.getElementById('ca-new-name').value.trim().replace(/\s+/g, ' ');
       const type = document.getElementById('ca-new-type').value;
       const contactPerson = document.getElementById('ca-new-contact-person').value.trim();
       const phone = document.getElementById('ca-new-phone').value.trim();
       const terms = document.getElementById('ca-new-terms').value.trim() || '15 Days';
-
       if (!name) return;
-      if ((appState.clientAccounts || []).some(c => c.name.toLowerCase() === name.toLowerCase())) {
-        showToast(`Client account "${name}" already exists.`, 'warning');
-        inspectClientStatement(name);
+
+      const clash = (appState.clientAccounts || []).find(c => c.name.toLowerCase() === name.toLowerCase() && c.id !== editingClientId);
+      if (clash) {
+        showToast(`Client account "${clash.name}" already exists.`, 'warning');
+        inspectClientStatement(clash.name);
         return;
       }
 
-      const newAcc = {
-        id: `CLI-${String((appState.clientAccounts || []).length + 1).padStart(3, '0')}`,
-        name,
-        type,
-        contactPerson,
-        phone,
-        terms
-      };
+      if (editingClientId) {
+        const acc = appState.clientAccounts.find(c => c.id === editingClientId);
+        if (acc) {
+          const oldName = acc.name;
+          Object.assign(acc, { name, type, contactPerson, phone, terms });
+          if (oldName !== name) {
+            appState.transactions.forEach(t => {
+              if (String(t.arAccount || '') === oldName) t.arAccount = name;
+              if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === oldName) t.detail = name;
+            });
+            if (selectedClientAccountName === oldName) selectedClientAccountName = name;
+          }
+          saveAppState();
+          pushToGoogleSheets('Client_Save', { client_id: acc.id, name, type, contactPerson, phone, terms });
+          showToast(`Client "${name}" updated${oldName !== name ? ' (name changed everywhere)' : ''}.`);
+        }
+        cancelClientEdit();
+      } else {
+        const newAcc = { id: nextClientId(), name, type, contactPerson, phone, terms, active: true };
+        appState.clientAccounts.push(newAcc);
+        saveAppState();
+        pushToGoogleSheets('Client_Save', { name, type, contactPerson, phone, terms });
+        document.getElementById('new-client-form').reset();
+        showToast(`Client Account "${name}" created!`);
+      }
 
-      appState.clientAccounts.push(newAcc);
-      saveAppState();
-      pushToGoogleSheets('Client_Accounts', newAcc);
-
-      document.getElementById('new-client-form').reset();
       renderClientAccountDropdowns();
       renderClientAccountsDirectory();
       renderSalesSummary();
       inspectClientStatement(name);
-
       const posSel = document.getElementById('ar-account-select');
       if (posSel) posSel.value = name;
       const folioSel = document.getElementById('folio-ar-select');
       if (folioSel) folioSel.value = name;
+    }
 
-      showToast(`Client Account "${name}" created!`);
+    function startClientEdit(id) {
+      const acc = (appState.clientAccounts || []).find(c => c.id === id);
+      if (!acc) return;
+      editingClientId = id;
+      document.getElementById('ca-new-name').value = acc.name;
+      document.getElementById('ca-new-type').value = acc.type;
+      document.getElementById('ca-new-terms').value = acc.terms || '';
+      document.getElementById('ca-new-contact-person').value = acc.contactPerson || '';
+      document.getElementById('ca-new-phone').value = acc.phone || '';
+      document.getElementById('ca-form-title').textContent = `Edit Client Account — ${acc.id}`;
+      document.getElementById('ca-form-submit').textContent = 'Save Changes';
+      document.getElementById('ca-form-cancel').classList.remove('hidden');
+      document.getElementById('ca-new-name').focus();
+    }
+
+    function cancelClientEdit() {
+      editingClientId = null;
+      document.getElementById('new-client-form').reset();
+      document.getElementById('ca-form-title').textContent = 'Create New Client Account';
+      document.getElementById('ca-form-submit').textContent = '+ Save Client Account';
+      document.getElementById('ca-form-cancel').classList.add('hidden');
+    }
+
+    function toggleClientHidden(id) {
+      const acc = (appState.clientAccounts || []).find(c => c.id === id);
+      if (!acc) return;
+      const hide = acc.active !== false;
+      const open = getClientConsolidatedSummary(acc.name).openBalance;
+      if (hide && open > 0) {
+        showToast(`${acc.name} still owes ${formatPHP(open)}. Settle it before hiding.`, 'warning');
+        return;
+      }
+      acc.active = !hide;
+      saveAppState();
+      pushToGoogleSheets('Client_Hide', { client_id: acc.id, hidden: hide });
+      renderClientAccountDropdowns();
+      renderClientAccountsDirectory();
+      showToast(hide ? `${acc.name} hidden from pickers. Its history is kept.` : `${acc.name} is active again.`);
     }
 
     function getClientConsolidatedSummary(clientName) {
@@ -3035,9 +3115,10 @@
         t => !t.voided && t.paymentMethod === 'Charge / A/R' && String(t.arAccount || t.detail || '').toLowerCase().trim() === target
       );
       const totalBilled = txs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0);
-      const unpaidTxs = txs.filter(t => t.arStatus === 'Unpaid');
-      const openBalance = unpaidTxs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0);
-      return { txs, unpaidTxs, totalBilled, openBalance };
+      const unpaidTxs = txs.filter(t => arRemaining(t) > 0.004);
+      const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
+      const creditTotal = txs.reduce((s, t) => s + arCredit(t), 0);
+      return { txs, unpaidTxs, totalBilled, openBalance, creditTotal };
     }
 
     function renderClientAccountsDirectory() {
@@ -3053,9 +3134,9 @@
         const safeName = acc.name.replace(/'/g, "\\'");
         const isSelected = selectedClientAccountName.toLowerCase() === acc.name.toLowerCase();
         return `
-          <tr class="${isSelected ? 'bg-amber-50' : 'hover:bg-stone-50'}">
+          <tr class="${isSelected ? 'bg-amber-50' : 'hover:bg-stone-50'} ${acc.active === false ? 'opacity-50' : ''}">
             <td class="py-2.5 px-3">
-              <p class="font-bold text-slate-900">${acc.name}</p>
+              <p class="font-bold text-slate-900">${acc.name}${acc.active === false ? ' <span class="text-[10px] font-semibold text-slate-500">(hidden)</span>' : ''}</p>
               <span class="text-[10px] text-slate-500">${acc.id} • ${acc.type}</span>
             </td>
             <td class="py-2.5 px-3 text-[11px] text-slate-600">
@@ -3064,12 +3145,14 @@
             </td>
             <td class="py-2.5 px-3 text-right font-mono font-extrabold ${stats.openBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}">
               ${formatPHP(stats.openBalance)}
-              <span class="block text-[10px] font-normal text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} total</span>
+              <span class="block text-[10px] font-normal text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} total${stats.creditTotal > 0 ? ` • credit ${formatPHP(stats.creditTotal)}` : ''}</span>
             </td>
             <td class="py-2.5 px-3 text-center">
               <button type="button" onclick="inspectClientStatement('${safeName}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[11px] transition">
                 Statement
               </button>
+              <button type="button" onclick="startClientEdit('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">Edit</button>
+              <button type="button" onclick="toggleClientHidden('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">${acc.active === false ? 'Unhide' : 'Hide'}</button>
             </td>
           </tr>
         `;
@@ -3105,11 +3188,13 @@
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
             <td class="py-2 px-2.5 text-center">
               ${
-                t.arStatus === 'Unpaid'
-                  ? `<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
-                      Pay This
+                arRemaining(t) > 0.004
+                  ? `${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
+                      ${(Number(t.arPaid) || 0) > 0 ? 'Pay Balance' : 'Pay This'}
                     </button>`
-                  : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Paid</span>`
+                  : arCredit(t) > 0.004
+                    ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">Overpaid ${formatPHP(arCredit(t))}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Paid</span>`
               }
             </td>
           </tr>
@@ -3133,14 +3218,21 @@
           const timeNow = getCurrentTimeStr();
           const crId = `CR-CONS-${Date.now().toString().slice(-4)}`;
 
+          const owedMap = {};
           stats.unpaidTxs.forEach(tx => {
+            const owed = arRemaining(tx);
+            owedMap[tx.id] = owed;
+            tx.arPaid = (Number(tx.arPaid) || 0) + owed;
             tx.arStatus = 'Paid';
             tx.collectedMethod = 'Cash';
             tx.collectedDate = today;
-            pushToGoogleSheets('AR_Ledger_Update', {
+            pushToGoogleSheets('AR_Payment', {
+              payment_id: `PAY-${crId}-${tx.id}`,
               txn_id: tx.id,
-              amount_paid: tx.netAmount,
-              collection_date: today,
+              date: today,
+              account_name: selectedClientAccountName,
+              amount: owed,
+              method: 'Cash',
               cr_number: crId
             });
           });
@@ -3153,7 +3245,7 @@
             subType: 'Consolidated A/R Payment',
             salesClassification: 'A/R Payment Received',
             detail: `Consolidated A/R Settlement — ${selectedClientAccountName} (${stats.unpaidTxs.map(u => u.id).join(', ')})`,
-            items: stats.unpaidTxs.map(u => ({ name: `A/R Invoice ${u.id} (${u.date})`, qty: 1, price: u.netAmount })),
+            items: stats.unpaidTxs.map(u => ({ name: `A/R Invoice ${u.id} (${u.date})`, qty: 1, price: owedMap[u.id] })),
             grossAmount: stats.openBalance,
             vatLess: 0,
             scDiscount: 0,
@@ -4230,7 +4322,7 @@
       }
 
       const arTxs = appState.transactions.filter(t => !t.voided && t.paymentMethod === 'Charge / A/R');
-      const openArTotal = arTxs.filter(t => t.arStatus === 'Unpaid').reduce((s, t) => s + t.netAmount, 0);
+      const openArTotal = arTxs.reduce((s, t) => s + arRemaining(t), 0);
 
       document.getElementById('sec5-open-ar-badge').textContent = `Open: ${formatPHP(openArTotal)}`;
       const arTbody = document.getElementById('sec5-ar-tbody');
@@ -4534,31 +4626,34 @@
 
     function collectArAccount(txId, refreshModal = false) {
       const tx = appState.transactions.find(t => t.id === txId);
-      if (!tx || tx.arStatus === 'Paid') return;
+      if (!tx || arRemaining(tx) <= 0.004) return;
+      const dueNow = arRemaining(tx);
 
       showConfirmDialog(
         `Record A/R Payment (${tx.id})`,
-        `Mark ${formatPHP(tx.netAmount)} for "${tx.arAccount || tx.detail}" as Paid in Cash today?`,
+        `Record ${formatPHP(dueNow)} Cash payment for "${tx.arAccount || tx.detail}" today? ${(Number(tx.arPaid) || 0) > 0 ? '(Remaining balance after earlier payments.)' : ''}`,
         () => {
           const today = getTodayDateStr();
+          tx.arPaid = (Number(tx.arPaid) || 0) + dueNow;
           tx.arStatus = 'Paid';
           tx.collectedMethod = 'Cash';
           tx.collectedDate = today;
+          const payStamp = Date.now().toString(36).toUpperCase();
 
           const colRecord = {
-            id: `CR-${tx.id}`,
+            id: `CR-${tx.id}-${payStamp.slice(-4)}`,
             date: today,
             time: getCurrentTimeStr(),
             source: 'A/R Collection',
             subType: 'A/R Payment',
             salesClassification: 'A/R Payment Received',
             detail: `A/R Payment for ${tx.id} (${tx.arAccount || tx.detail})`,
-            items: [{ name: `A/R Settlement (${tx.id})`, qty: 1, price: tx.netAmount }],
-            grossAmount: tx.netAmount,
+            items: [{ name: `A/R Settlement (${tx.id})`, qty: 1, price: dueNow }],
+            grossAmount: dueNow,
             vatLess: 0,
             scDiscount: 0,
             discountAmount: 0,
-            netAmount: tx.netAmount,
+            netAmount: dueNow,
             paymentMethod: 'Cash',
             cashier: appState.cashier
           };
@@ -4566,17 +4661,20 @@
           appState.transactions.push(colRecord);
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
-          pushToGoogleSheets('AR_Ledger_Update', {
+          pushToGoogleSheets('AR_Payment', {
+            payment_id: `PAY-${colRecord.id}`,
             txn_id: tx.id,
-            amount_paid: tx.netAmount,
-            collection_date: today,
+            date: today,
+            account_name: tx.arAccount || tx.detail || '',
+            amount: dueNow,
+            method: 'Cash',
             cr_number: colRecord.id
           });
           if (refreshModal && selectedClientAccountName) {
             inspectClientStatement(selectedClientAccountName);
           }
           renderSalesSummary();
-          showToast(`Recorded ${formatPHP(tx.netAmount)} A/R Payment into Cash Box!`);
+          showToast(`Recorded ${formatPHP(dueNow)} A/R Payment into Cash Box!`);
         }
       );
     }
