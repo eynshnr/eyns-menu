@@ -3071,7 +3071,11 @@
         const f = clientForm;
         if (!f || !String(f.name || '').trim()) return;
         const out = await runPosAction('Client_Save', { client_id: f.id || undefined, name: f.name, type: f.type, contactPerson: f.contactPerson, phone: f.phone, terms: f.terms }, f.id ? 'Client updated.' : 'Client added.');
-        if (out && out.ok) setClientForm(null);
+        if (out && out.ok) {
+          setClientForm(null);
+          setLedgerShowAll(true);
+          setLedgerExpanded(String(f.name).trim().replace(/\s+/g, ' ').toLowerCase());
+        }
       };
 
       const handleHideClient = c => {
@@ -3844,6 +3848,14 @@
                 >
                   <span aria-hidden="true">📒</span>
                   <span className="hidden md:inline">Client Ledger</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setLedgerShowAll(true); setIsLedgerOpen(true); refreshPosData(true); }}
+                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <span aria-hidden="true">👥</span>
+                  <span className="hidden md:inline">Clients</span>
                 </button>
                 <button
                   type="button"
@@ -7422,7 +7434,7 @@
                   <input type="text" value={ledgerSearch} onChange={e => setLedgerSearch(e.target.value)} placeholder="Search account, contact, charge no. or OR no." className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-cream-200 text-xs" />
                   <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerOnlyOutstanding} onChange={e => setLedgerOnlyOutstanding(e.target.checked)} className="accent-espresso-950" /> With balance only</label>
                   <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerShowAll} onChange={e => setLedgerShowAll(e.target.checked)} className="accent-espresso-950" /> Show hidden / no-activity</label>
-                  <button type="button" onClick={() => setClientForm({ id: '', name: '', type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days' })} className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">+ Client</button>
+                  <button type="button" onClick={() => setClientForm({ id: '', name: '', type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days' })} className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">+ Add Client</button>
                   <button type="button" onClick={handleExportLedgerCsv} className="px-3 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Export CSV</button>
                 </div>
 
