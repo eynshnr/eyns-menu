@@ -2996,6 +2996,8 @@
 
       // ---- Phase 1: corrections, refunds, carry-overs, client accounts (all go through the POS script) ----
       const [ledgerShowAll, setLedgerShowAll] = useState(false);
+      const [ledgerView, setLedgerView] = useState('directory');
+      const [dirSort, setDirSort] = useState('balance');
       const [clientForm, setClientForm] = useState(null);
       const [isActing, setIsActing] = useState(false);
       const newId = p => `${p}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
@@ -3140,6 +3142,25 @@
       const ledgerEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const ledgerDate = d => (d ? formatPrettyDate(d) : '—');
       const auditAging = useMemo(() => buildAging(posLedger, todayIsoDate), [posLedger, todayIsoDate]);
+      const dirRows = useMemo(() => {
+        const rows = visibleLedger.map(c => {
+          const open = c.charges.filter(x => !/void/i.test(x.status) && x.balance > 0.004);
+          const late = auditAging.rows.filter(r => r.client === c.name);
+          const dates = c.entries.map(e => e.date).filter(Boolean).sort();
+          return {
+            c, open: open.length, charges: c.charges.filter(x => !/void/i.test(x.status)).length,
+            maxLate: late.reduce((m, r) => Math.max(m, r.late), 0),
+            last: dates.length ? dates[dates.length - 1] : ''
+          };
+        });
+        const by = {
+          balance: (a, b) => b.c.balance - a.c.balance,
+          name: (a, b) => a.c.name.localeCompare(b.c.name),
+          late: (a, b) => b.maxLate - a.maxLate,
+          last: (a, b) => String(b.last).localeCompare(String(a.last))
+        }[dirSort];
+        return rows.sort(by);
+      }, [visibleLedger, auditAging, dirSort]);
       const auditDaily = useMemo(() => buildDaily(posData, repFrom, repTo), [posData, repFrom, repTo]);
       const fmtTs = v => { const d = new Date(v); return isNaN(d.getTime()) ? String(v || '') : d.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }); };
       const auditTable = useMemo(() => {
@@ -3843,7 +3864,7 @@
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }}
+                  onClick={() => { setLedgerView('ledger'); setIsLedgerOpen(true); refreshPosData(true); }}
                   className="px-2.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 border border-gold-600 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <span aria-hidden="true">📒</span>
@@ -3851,7 +3872,7 @@
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setLedgerShowAll(true); setIsLedgerOpen(true); refreshPosData(true); }}
+                  onClick={() => { setLedgerShowAll(true); setLedgerView('directory'); setIsLedgerOpen(true); refreshPosData(true); }}
                   className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
                 >
                   <span aria-hidden="true">👥</span>
@@ -7430,12 +7451,26 @@
                   ))}
                 </div>
 
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[['directory', 'Client List'], ['ledger', 'Ledger (statements)']].map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => setLedgerView(k)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${ledgerView === k ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-900'}`}>{label}</button>
+                  ))}
+                  {ledgerView === 'directory' && (
+                    <select value={dirSort} onChange={e => setDirSort(e.target.value)} className="ml-auto px-2 py-1.5 rounded-lg border border-cream-200 text-xs">
+                      <option value="balance">Sort: highest balance</option>
+                      <option value="late">Sort: most overdue</option>
+                      <option value="last">Sort: latest activity</option>
+                      <option value="name">Sort: name A–Z</option>
+                    </select>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <input type="text" value={ledgerSearch} onChange={e => setLedgerSearch(e.target.value)} placeholder="Search account, contact, charge no. or OR no." className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-cream-200 text-xs" />
                   <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerOnlyOutstanding} onChange={e => setLedgerOnlyOutstanding(e.target.checked)} className="accent-espresso-950" /> With balance only</label>
                   <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerShowAll} onChange={e => setLedgerShowAll(e.target.checked)} className="accent-espresso-950" /> Show hidden / no-activity</label>
                   <button type="button" onClick={() => setClientForm({ id: '', name: '', type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days' })} className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">+ Add Client</button>
-                  <button type="button" onClick={handleExportLedgerCsv} className="px-3 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Export CSV</button>
+                  <button type="button" onClick={ledgerView === 'directory' ? () => { downloadCsvRows(`EYNS_Client_List_${todayIsoDate}.csv`, [['Client ID', 'Client', 'Type', 'Terms', 'Contact', 'Phone', 'Status', 'Billed', 'Paid', 'Balance', 'Open charges', 'Days overdue', 'Deposit held', 'Last activity'], ...dirRows.map(({ c, open, maxLate, last }) => [c.id, c.name, c.type, c.terms, c.contact, c.phone, c.active === false ? 'Hidden' : 'Active', c.charged, c.paid, c.balance, open, maxLate, c.heldTotal, last])]); showToast('Client list exported.'); } : handleExportLedgerCsv} className="px-3 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">{ledgerView === 'directory' ? 'Export client list' : 'Export CSV'}</button>
                 </div>
 
                 {visibleLedger.length === 0 && (
@@ -7444,7 +7479,51 @@
                   </div>
                 )}
 
-                <div className="space-y-2">
+                {ledgerView === 'directory' && (
+                  <div className="overflow-x-auto rounded-xl border border-cream-200">
+                    <table className="w-full text-[11px] border-collapse">
+                      <thead>
+                        <tr className="bg-cream-50 text-left text-[9px] uppercase tracking-wider text-espresso-800/70">
+                          <th className="py-1.5 px-2">Client</th><th className="py-1.5 px-2">Type / Terms</th><th className="py-1.5 px-2">Contact</th>
+                          <th className="py-1.5 px-2 text-right">Billed</th><th className="py-1.5 px-2 text-right">Paid</th><th className="py-1.5 px-2 text-right">Balance</th>
+                          <th className="py-1.5 px-2 text-center">Open</th><th className="py-1.5 px-2">Overdue</th><th className="py-1.5 px-2 text-right">Deposit held</th><th className="py-1.5 px-2">Last activity</th><th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dirRows.length === 0 && <tr><td colSpan={11} className="py-6 text-center text-espresso-800/70">No clients to show. Press <strong>+ Add Client</strong>, or tick "Show hidden / no-activity".</td></tr>}
+                        {dirRows.map(({ c, open, charges, maxLate, last }) => (
+                          <tr key={c.key} onClick={() => { setLedgerExpanded(c.key); setLedgerView('ledger'); }} className={`border-t border-cream-200 cursor-pointer hover:bg-cream-50 ${c.active === false ? 'opacity-50' : ''}`}>
+                            <td className="py-1.5 px-2"><div className="font-extrabold text-espresso-950">{c.name}{c.active === false && <span className="ml-1 text-[10px] font-semibold">(hidden)</span>}</div><div className="font-mono text-[10px] text-espresso-800/60">{c.id || 'no ID yet'}</div></td>
+                            <td className="py-1.5 px-2">{c.type || '—'}<div className="text-[10px] text-espresso-800/70">{c.terms || '—'}</div></td>
+                            <td className="py-1.5 px-2">{c.contact || '—'}<div className="font-mono text-[10px] text-espresso-800/70">{c.phone}</div></td>
+                            <td className="py-1.5 px-2 text-right font-mono">{formatCurrency(c.charged)}<div className="text-[10px] text-espresso-800/60">{charges} charge(s)</div></td>
+                            <td className="py-1.5 px-2 text-right font-mono text-emerald-700">{formatCurrency(c.paid)}</td>
+                            <td className={`py-1.5 px-2 text-right font-mono font-extrabold ${c.balance > 0.004 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(c.balance)}{c.credit > 0.004 && <div className="text-[10px] text-sky-700 font-semibold">credit {formatCurrency(c.credit)}</div>}</td>
+                            <td className="py-1.5 px-2 text-center font-mono">{open || ''}</td>
+                            <td className="py-1.5 px-2">{maxLate > 0 ? <span className={`font-bold ${maxLate > 60 ? 'text-red-700' : 'text-amber-700'}`}>{maxLate}d late</span> : (open ? <span className="text-emerald-700">On time</span> : '')}</td>
+                            <td className="py-1.5 px-2 text-right font-mono text-amber-700">{c.heldTotal > 0 ? formatCurrency(c.heldTotal) : ''}</td>
+                            <td className="py-1.5 px-2 whitespace-nowrap">{last ? ledgerDate(last) : '—'}</td>
+                            <td className="py-1.5 px-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                              {c.id && <button type="button" onClick={() => setClientForm({ id: c.id, name: c.name, type: c.type || 'Corporate / Business', contactPerson: c.contact, phone: c.phone, terms: c.terms || '15 Days' })} className="font-bold text-espresso-900 underline">Edit</button>}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t-2 border-espresso-950 font-extrabold bg-cream-50">
+                          <td className="py-1.5 px-2" colSpan={3}>{dirRows.length} client(s)</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{formatCurrency(ledgerTotals.charged)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{formatCurrency(ledgerTotals.paid)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono text-red-700">{formatCurrency(ledgerTotals.bal)}</td>
+                          <td></td><td></td><td className="py-1.5 px-2 text-right font-mono text-amber-700">{formatCurrency(ledgerTotals.held)}</td><td colSpan={2}></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                    <p className="px-3 py-2 text-[10px] text-espresso-800/70">Click a client to open their full statement, with corrections, SOA printing, hide and delete.</p>
+                  </div>
+                )}
+
+                <div className={`space-y-2 ${ledgerView === 'directory' ? 'hidden' : ''}`}>
                   {visibleLedger.map(c => {
                     const open = ledgerExpanded === c.key;
                     return (
