@@ -1104,10 +1104,11 @@
     function createBlankWorksheet() {
       const uid = () => `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       return {
+        checkedItems: {},
         extraCoverage: [],
         tools: Array.from({ length: 5 }, () => ({ id: `tool_${uid()}`, done: false, item: '', qty: '' })),
         prepCrew: Array.from({ length: 4 }, () => ({ id: `prep_${uid()}`, done: false, role: '', staff: '', callTime: '' })),
-        eventCrew: Array.from({ length: 5 }, () => ({ id: `ev_${uid()}`, done: false, role: '', staff: '', callTime: '' }))
+        eventCrew: Array.from({ length: 4 }, () => ({ id: `ev_${uid()}`, done: false, role: '', staff: '', callTime: '' }))
       };
     }
 
@@ -1149,6 +1150,22 @@
       const [isStylingSpecsOpen, setIsStylingSpecsOpen] = useState(() =>
         draft.quoteStatus === 'Confirmed' || draft.quoteStatus === 'Fully Paid'
       );
+
+      const toggleCoverageItemCheck = (dept, itemKey) => {
+        setBeoWorksheets(prev => {
+          const currentMap = prev[dept]?.checkedItems || {};
+          return {
+            ...prev,
+            [dept]: {
+              ...prev[dept],
+              checkedItems: {
+                ...currentMap,
+                [itemKey]: !currentMap[itemKey]
+              }
+            }
+          };
+        });
+      };
 
       const updateWorksheetRow = (dept, section, rowId, patch) => {
         setBeoWorksheets(prev => ({
@@ -2689,6 +2706,41 @@
         }
       };
 
+      const handlePushAllLocalQuotesToCloud = async () => {
+        if (!quotesSheetUrl.trim()) {
+          showToast('Please configure the Quotes_Log Web App URL in Sheets Sync first.');
+          return;
+        }
+        if (savedQuotes.length === 0) {
+          showToast('No local saved quotes to upload.');
+          return;
+        }
+        setIsSavingCloudQuote(true);
+        let uploadedCount = 0;
+        try {
+          for (const item of savedQuotes) {
+            const cleanRecord = { ...item, _pendingCloudSync: false };
+            await postCloudQuoteAction(quotesSheetUrl, {
+              action: 'upsert',
+              docNumber: item.docNumber,
+              quote: cleanRecord
+            });
+            uploadedCount++;
+          }
+          setSavedQuotes(prev => prev.map(q => ({ ...q, _pendingCloudSync: false })));
+          setSyncDiagnostics(prev => ({
+            ...prev,
+            quotesOk: true,
+            quotes: `Connected! Uploaded ${uploadedCount} local quote(s) to Quotes_Log.`
+          }));
+          showToast(`Uploaded ${uploadedCount} quote(s) to shared Quotes_Log sheet!`);
+        } catch (err) {
+          showToast(`Uploaded ${uploadedCount} quote(s) before error: ${err.message}`);
+        } finally {
+          setIsSavingCloudQuote(false);
+        }
+      };
+
       const handleLoadSavedQuote = (q, asDuplicate = false) => {
         setBookingCategory(q.bookingCategory || 'celebration');
         setDocType(q.docType || 'Quotation');
@@ -3759,18 +3811,33 @@
                         </h2>
                         <p className="text-[11px] text-espresso-800/75 mt-0.5">
                           {quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid'
-                            ? 'Confirmed event — review seating, zone details & print Internal BEO worksheets for your team leads.'
+                            ? 'Confirmed event — review seating, zone details & open Internal BEO worksheets for your team leads.'
                             : 'Optional during quoting — auto-expands once Deal Status is marked Confirmed.'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsStylingSpecsOpen(v => !v)}
-                        className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold flex items-center gap-1.5"
-                      >
-                        <i className={`fa-solid ${isStylingSpecsOpen ? 'fa-chevron-up' : 'fa-sliders'}`}></i>
-                        <span>{isStylingSpecsOpen ? 'Hide Specs' : 'Edit Styling Specs'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewMode('beo');
+                              setBeoTeam('all');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
+                          >
+                            <i className="fa-solid fa-clipboard-check"></i>
+                            <span>Open Internal BEO →</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsStylingSpecsOpen(v => !v)}
+                          className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold flex items-center gap-1.5"
+                        >
+                          <i className={`fa-solid ${isStylingSpecsOpen ? 'fa-chevron-up' : 'fa-sliders'}`}></i>
+                          <span>{isStylingSpecsOpen ? 'Hide Specs' : 'Edit Styling Specs'}</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Quick Seating Summary Pill Bar */}
@@ -5821,23 +5888,62 @@
                                   </thead>
                                   <tbody className="divide-y divide-cream-200">
                                     {(beoOpsData.coupleSeaters > 0 || (stylingSpecs.coupleTableSpec || '').trim()) && (
-                                      <tr>
-                                        <td className="py-1.5 px-3 font-bold text-espresso-950">☐ Couple / Celebrant</td>
+                                      <tr
+                                        onClick={() => toggleCoverageItemCheck('styling', 'seat_couple')}
+                                        className="cursor-pointer hover:bg-cream-50/80"
+                                      >
+                                        <td className="py-1.5 px-3 font-bold text-espresso-950">
+                                          <span className="inline-flex items-center gap-1.5">
+                                            <input
+                                              type="checkbox"
+                                              checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_couple)}
+                                              onChange={() => {}}
+                                              className="accent-espresso-950"
+                                            />
+                                            <span className={beoWorksheets.styling?.checkedItems?.seat_couple ? 'line-through opacity-60' : ''}>Couple / Celebrant</span>
+                                          </span>
+                                        </td>
                                         <td className="py-1.5 px-2 text-center font-mono">1</td>
                                         <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.coupleSeaters}</td>
                                         <td className="py-1.5 px-3 text-espresso-900">{stylingSpecs.coupleTableSpec || 'Sweetheart Table'}</td>
                                       </tr>
                                     )}
                                     {(beoOpsData.presidentialTables > 0 || beoOpsData.presidentialSeaters > 0) && (
-                                      <tr className="bg-amber-50/40">
-                                        <td className="py-1.5 px-3 font-bold text-espresso-950">☐ Presidential / VIP</td>
+                                      <tr
+                                        onClick={() => toggleCoverageItemCheck('styling', 'seat_vip')}
+                                        className="bg-amber-50/40 cursor-pointer hover:bg-amber-50"
+                                      >
+                                        <td className="py-1.5 px-3 font-bold text-espresso-950">
+                                          <span className="inline-flex items-center gap-1.5">
+                                            <input
+                                              type="checkbox"
+                                              checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_vip)}
+                                              onChange={() => {}}
+                                              className="accent-espresso-950"
+                                            />
+                                            <span className={beoWorksheets.styling?.checkedItems?.seat_vip ? 'line-through opacity-60' : ''}>Presidential / VIP</span>
+                                          </span>
+                                        </td>
                                         <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.presidentialTables}</td>
                                         <td className="py-1.5 px-2 text-center font-mono font-extrabold text-espresso-950">{beoOpsData.presidentialSeaters} VIP</td>
                                         <td className="py-1.5 px-3 text-espresso-900">{stylingSpecs.presidentialTableStyle || 'VIP Table Setup'}</td>
                                       </tr>
                                     )}
-                                    <tr>
-                                      <td className="py-1.5 px-3 font-bold text-espresso-950">☐ Regular Guests</td>
+                                    <tr
+                                      onClick={() => toggleCoverageItemCheck('styling', 'seat_guests')}
+                                      className="cursor-pointer hover:bg-cream-50/80"
+                                    >
+                                      <td className="py-1.5 px-3 font-bold text-espresso-950">
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_guests)}
+                                            onChange={() => {}}
+                                            className="accent-espresso-950"
+                                          />
+                                          <span className={beoWorksheets.styling?.checkedItems?.seat_guests ? 'line-through opacity-60' : ''}>Regular Guests</span>
+                                        </span>
+                                      </td>
                                       <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.guestTableCount}</td>
                                       <td className="py-1.5 px-2 text-center font-mono font-extrabold text-espresso-950">
                                         {beoOpsData.totalGuestSeaters} ({beoOpsData.paxPerGuestTable}/tbl)
@@ -5864,21 +5970,34 @@
                                   </div>
                                   <div className="divide-y divide-cream-200 text-[11px]">
                                     {stylingSpecs.stageBackdropDetails && (
-                                      <div className="px-3 py-1.5">☐ <strong>Stage &amp; Backdrop:</strong> {stylingSpecs.stageBackdropDetails}</div>
+                                      <label className="px-3 py-1.5 flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={Boolean(beoWorksheets.styling?.checkedItems?.zone_stage)} onChange={() => toggleCoverageItemCheck('styling', 'zone_stage')} className="accent-espresso-950" />
+                                        <span className={beoWorksheets.styling?.checkedItems?.zone_stage ? 'line-through opacity-60' : ''}><strong>Stage &amp; Backdrop:</strong> {stylingSpecs.stageBackdropDetails}</span>
+                                      </label>
                                     )}
                                     {stylingSpecs.entranceTunnelDetails && (
-                                      <div className="px-3 py-1.5">☐ <strong>Entrance / Welcome Area:</strong> {stylingSpecs.entranceTunnelDetails}</div>
+                                      <label className="px-3 py-1.5 flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={Boolean(beoWorksheets.styling?.checkedItems?.zone_entrance)} onChange={() => toggleCoverageItemCheck('styling', 'zone_entrance')} className="accent-espresso-950" />
+                                        <span className={beoWorksheets.styling?.checkedItems?.zone_entrance ? 'line-through opacity-60' : ''}><strong>Entrance / Welcome Area:</strong> {stylingSpecs.entranceTunnelDetails}</span>
+                                      </label>
                                     )}
                                     {stylingSpecs.ceilingDetails && (
-                                      <div className="px-3 py-1.5">☐ <strong>Ceiling Treatment:</strong> {stylingSpecs.ceilingDetails}</div>
+                                      <label className="px-3 py-1.5 flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={Boolean(beoWorksheets.styling?.checkedItems?.zone_ceiling)} onChange={() => toggleCoverageItemCheck('styling', 'zone_ceiling')} className="accent-espresso-950" />
+                                        <span className={beoWorksheets.styling?.checkedItems?.zone_ceiling ? 'line-through opacity-60' : ''}><strong>Ceiling Treatment:</strong> {stylingSpecs.ceilingDetails}</span>
+                                      </label>
                                     )}
                                     {stylingSpecs.specialtyTablesDetails && (
-                                      <div className="px-3 py-1.5">☐ <strong>Specialty Tables:</strong> {stylingSpecs.specialtyTablesDetails}</div>
+                                      <label className="px-3 py-1.5 flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={Boolean(beoWorksheets.styling?.checkedItems?.zone_specialty)} onChange={() => toggleCoverageItemCheck('styling', 'zone_specialty')} className="accent-espresso-950" />
+                                        <span className={beoWorksheets.styling?.checkedItems?.zone_specialty ? 'line-through opacity-60' : ''}><strong>Specialty Tables:</strong> {stylingSpecs.specialtyTablesDetails}</span>
+                                      </label>
                                     )}
                                     {stylingSpecs.clientSuppliedItems && (
-                                      <div className="px-3 py-1.5 bg-amber-50/70 text-amber-950">
-                                        ☐ <strong>Client-Supplied Props (Handle w/ Care):</strong> {stylingSpecs.clientSuppliedItems}
-                                      </div>
+                                      <label className="px-3 py-1.5 bg-amber-50/70 text-amber-950 flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={Boolean(beoWorksheets.styling?.checkedItems?.zone_client)} onChange={() => toggleCoverageItemCheck('styling', 'zone_client')} className="accent-espresso-950" />
+                                        <span className={beoWorksheets.styling?.checkedItems?.zone_client ? 'line-through opacity-60' : ''}><strong>Client-Supplied Props (Handle w/ Care):</strong> {stylingSpecs.clientSuppliedItems}</span>
+                                      </label>
                                     )}
                                   </div>
                                 </div>
@@ -5891,12 +6010,19 @@
                                     Package Styling &amp; Decor Scope ({selectedPackage.name})
                                   </div>
                                   <div className="divide-y divide-cream-200">
-                                    {beoOpsData.stylingInclusions.map((inc, idx) => (
-                                      <div key={idx} className="px-3 py-1.5 flex items-center justify-between">
-                                        <span>☐ {inc}</span>
-                                        <span className="text-[10px] font-bold uppercase text-espresso-800/75">Included</span>
-                                      </div>
-                                    ))}
+                                    {beoOpsData.stylingInclusions.map((inc, idx) => {
+                                      const cKey = `pkg_sty_${idx}`;
+                                      const isChecked = Boolean(beoWorksheets.styling?.checkedItems?.[cKey]);
+                                      return (
+                                        <label key={idx} className="px-3 py-1.5 flex items-center justify-between cursor-pointer hover:bg-cream-50/70">
+                                          <span className="flex items-center gap-2">
+                                            <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('styling', cKey)} className="accent-espresso-950" />
+                                            <span className={isChecked ? 'line-through opacity-60' : ''}>{inc}</span>
+                                          </span>
+                                          <span className="text-[10px] font-bold uppercase text-espresso-800/75">Included</span>
+                                        </label>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
@@ -5910,12 +6036,19 @@
                                 Additional Styling, Props &amp; Supplier Items
                               </div>
                               <div className="divide-y divide-cream-200">
-                                {beoOpsData.stylingServices.map(l => (
-                                  <div key={l.key} className="px-3 py-1.5 flex items-center justify-between">
-                                    <span>☐ <strong>[{l.subcategory}]</strong> {l.name}</span>
-                                    <span className="font-mono font-bold">Qty: {l.qty}</span>
-                                  </div>
-                                ))}
+                                {beoOpsData.stylingServices.map(l => {
+                                  const cKey = `srv_sty_${l.key}`;
+                                  const isChecked = Boolean(beoWorksheets.styling?.checkedItems?.[cKey]);
+                                  return (
+                                    <label key={l.key} className="px-3 py-1.5 flex items-center justify-between cursor-pointer hover:bg-cream-50/70">
+                                      <span className="flex items-center gap-2">
+                                        <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('styling', cKey)} className="accent-espresso-950" />
+                                        <span className={isChecked ? 'line-through opacity-60' : ''}><strong>[{l.subcategory}]</strong> {l.name}</span>
+                                      </span>
+                                      <span className="font-mono font-bold">Qty: {l.qty}</span>
+                                    </label>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -5947,11 +6080,12 @@
                                       type="text"
                                       value={newCoverageText.styling}
                                       onChange={e => setNewCoverageText(p => ({ ...p, styling: e.target.value }))}
+                                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addExtraCoverageItem('styling'); } }}
                                       placeholder="Add extra styling coverage item..."
                                       className="flex-1 px-2 py-1 rounded border border-cream-200 bg-white text-[11px]"
                                     />
                                     <button type="button" onClick={() => addExtraCoverageItem('styling')} className="px-2.5 py-1 rounded bg-espresso-950 text-gold-300 text-[10px] font-bold">
-                                      + Add
+                                      + Add Coverage Item
                                     </button>
                                   </div>
                                 </div>
@@ -5962,7 +6096,7 @@
                                 <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
                                   <span>B. Styling Tools &amp; Equipment Needed (To Be Filled by Lead Stylist / Manager)</span>
                                   <button type="button" onClick={() => addWorksheetRow('styling', 'tools')} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
-                                    + Row
+                                    + Add Tool Row
                                   </button>
                                 </div>
                                 <table className="w-full text-[11px] border-collapse">
@@ -5970,13 +6104,13 @@
                                     <tr className="bg-cream-50 border-b border-cream-200 text-left">
                                       <th className="py-1 px-2 w-8 text-center">✓</th>
                                       <th className="py-1 px-2">Tool / Hardware / Equipment</th>
-                                      <th className="py-1 px-2 w-24 text-center">Qty / Specs</th>
+                                      <th className="py-1 px-2 w-28 text-center">Qty / Specs</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-cream-200">
                                     {(beoWorksheets.styling?.tools || []).map(row => (
                                       <tr key={row.id}>
-                                        <td className="py-1.5 px-2 text-center">
+                                        <td className="py-2 px-2 text-center">
                                           <input
                                             type="checkbox"
                                             checked={row.done}
@@ -5984,22 +6118,20 @@
                                             className="accent-espresso-950"
                                           />
                                         </td>
-                                        <td className="py-1.5 px-2">
+                                        <td className="py-2 px-2">
                                           <input
                                             type="text"
                                             value={row.item}
                                             onChange={e => updateWorksheetRow('styling', 'tools', row.id, { item: e.target.value })}
-                                            placeholder="________________________________________"
-                                            className="w-full bg-transparent focus:outline-none text-[11px]"
+                                            className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                           />
                                         </td>
-                                        <td className="py-1.5 px-2 text-center">
+                                        <td className="py-2 px-2 text-center">
                                           <input
                                             type="text"
                                             value={row.qty}
                                             onChange={e => updateWorksheetRow('styling', 'tools', row.id, { qty: e.target.value })}
-                                            placeholder="________"
-                                            className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                            className="w-full text-center bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none font-mono text-[11px] pb-0.5"
                                           />
                                         </td>
                                       </tr>
@@ -6011,21 +6143,21 @@
                               {/* Self-Fillable Styling Preparation & Event Proper Manpower */}
                               <div className="grid grid-cols-1 gap-2.5 print-avoid-break">
                                 {[
-                                  { key: 'prepCrew', title: 'C. Styling Preparation Manpower (Pre-Event / Workshop — Self-Fillable)' },
-                                  { key: 'eventCrew', title: 'D. Event Proper Manpower (Ingress, Setup & Egress — Self-Fillable)' }
+                                  { key: 'prepCrew', btnLabel: '+ Add Prep Crew Row', title: 'C. Styling Preparation Manpower (Pre-Event / Workshop — Self-Fillable)' },
+                                  { key: 'eventCrew', btnLabel: '+ Add Event Crew Row', title: 'D. Event Proper Manpower (Ingress, Setup & Egress — Self-Fillable)' }
                                 ].map(sec => (
                                   <div key={sec.key} className="border border-cream-200 rounded-xl overflow-hidden text-xs">
                                     <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
                                       <span>{sec.title}</span>
                                       <button type="button" onClick={() => addWorksheetRow('styling', sec.key)} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
-                                        + Row
+                                        {sec.btnLabel}
                                       </button>
                                     </div>
                                     <table className="w-full text-[11px] border-collapse">
                                       <thead>
                                         <tr className="bg-cream-50 border-b border-cream-200 text-left">
                                           <th className="py-1 px-2 w-8 text-center">✓</th>
-                                          <th className="py-1 px-2">Role / Task</th>
+                                          <th className="py-1 px-2 w-1/4">Role / Task</th>
                                           <th className="py-1 px-2">Assigned Staff Name(s)</th>
                                           <th className="py-1 px-2 w-24 text-center">Call Time</th>
                                         </tr>
@@ -6033,7 +6165,7 @@
                                       <tbody className="divide-y divide-cream-200">
                                         {(beoWorksheets.styling?.[sec.key] || []).map(row => (
                                           <tr key={row.id}>
-                                            <td className="py-1.5 px-2 text-center">
+                                            <td className="py-2 px-2 text-center">
                                               <input
                                                 type="checkbox"
                                                 checked={row.done}
@@ -6041,31 +6173,28 @@
                                                 className="accent-espresso-950"
                                               />
                                             </td>
-                                            <td className="py-1.5 px-2">
+                                            <td className="py-2 px-2">
                                               <input
                                                 type="text"
                                                 value={row.role}
                                                 onChange={e => updateWorksheetRow('styling', sec.key, row.id, { role: e.target.value })}
-                                                placeholder="____________________"
-                                                className="w-full bg-transparent focus:outline-none text-[11px]"
+                                                className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                               />
                                             </td>
-                                            <td className="py-1.5 px-2">
+                                            <td className="py-2 px-2">
                                               <input
                                                 type="text"
                                                 value={row.staff}
                                                 onChange={e => updateWorksheetRow('styling', sec.key, row.id, { staff: e.target.value })}
-                                                placeholder="__________________________"
-                                                className="w-full bg-transparent focus:outline-none text-[11px]"
+                                                className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                               />
                                             </td>
-                                            <td className="py-1.5 px-2 text-center">
+                                            <td className="py-2 px-2 text-center">
                                               <input
                                                 type="text"
                                                 value={row.callTime}
                                                 onChange={e => updateWorksheetRow('styling', sec.key, row.id, { callTime: e.target.value })}
-                                                placeholder="________"
-                                                className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                                className="w-full text-center bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none font-mono text-[11px] pb-0.5"
                                               />
                                             </td>
                                           </tr>
@@ -6132,12 +6261,19 @@
                                 A. Package Venue, Staffing &amp; Service Coverage ({selectedPackage.name})
                               </div>
                               <div className="divide-y divide-cream-200">
-                                {beoOpsData.cateringInclusions.map((inc, idx) => (
-                                  <div key={idx} className="px-3 py-1.5 flex items-center justify-between">
-                                    <span>☐ {inc}</span>
-                                    <span className="text-[10px] font-bold uppercase text-espresso-800/75">Included</span>
-                                  </div>
-                                ))}
+                                {beoOpsData.cateringInclusions.map((inc, idx) => {
+                                  const cKey = `pkg_cat_${idx}`;
+                                  const isChecked = Boolean(beoWorksheets.catering?.checkedItems?.[cKey]);
+                                  return (
+                                    <label key={idx} className="px-3 py-1.5 flex items-center justify-between cursor-pointer hover:bg-cream-50/70">
+                                      <span className="flex items-center gap-2">
+                                        <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('catering', cKey)} className="accent-espresso-950" />
+                                        <span className={isChecked ? 'line-through opacity-60' : ''}>{inc}</span>
+                                      </span>
+                                      <span className="text-[10px] font-bold uppercase text-espresso-800/75">Included</span>
+                                    </label>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -6148,12 +6284,19 @@
                                 Packed Meal Dispatch &amp; Delivery Schedule
                               </div>
                               <div className="divide-y divide-cream-200">
-                                {computedPackedMealsSummary.batches.map(b => (
-                                  <div key={b.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
-                                    <span>☐ Packed ☐ Delivered — <strong>{b.displayTitle}</strong> ({formatPrettyDate(b.date)} @ {b.time || 'TBD'})</span>
-                                    <span className="font-mono font-bold shrink-0">{b.packs} packs</span>
-                                  </div>
-                                ))}
+                                {computedPackedMealsSummary.batches.map(b => {
+                                  const cKey = `pm_cat_${b.id}`;
+                                  const isChecked = Boolean(beoWorksheets.catering?.checkedItems?.[cKey]);
+                                  return (
+                                    <label key={b.id} className="px-3 py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-cream-50/70">
+                                      <span className="flex items-center gap-2">
+                                        <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('catering', cKey)} className="accent-espresso-950" />
+                                        <span className={isChecked ? 'line-through opacity-60' : ''}><strong>{b.displayTitle}</strong> ({formatPrettyDate(b.date)} @ {b.time || 'TBD'})</span>
+                                      </span>
+                                      <span className="font-mono font-bold shrink-0">{b.packs} packs</span>
+                                    </label>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -6166,19 +6309,25 @@
                                   : 'Booked Services, Rentals & Equipment Logistics'}
                               </div>
                               <div className="divide-y divide-cream-200">
-                                {beoOpsData.cateringServices.map(l => (
-                                  <div key={l.key} className="px-3 py-1.5 flex items-center justify-between gap-2">
-                                    <span>
-                                      ☐ Out {bookingCategory === 'rental' || l.subcategory === 'Rental' ? '☐ In ' : ''}
-                                      <strong>[{l.subcategory}]</strong> {l.name}
-                                      {bookingCategory === 'seminar' ? ` (Day ${l.day}${l.allDays ? `–${eventDays}` : ''})` : ''}
-                                    </span>
-                                    <span className="font-mono font-bold shrink-0">
-                                      Qty: {l.qty}
-                                      {bookingCategory === 'rental' && l.billingType === 'per_day' ? ` × ${rentalDurationDays}d` : ''}
-                                    </span>
-                                  </div>
-                                ))}
+                                {beoOpsData.cateringServices.map(l => {
+                                  const cKey = `srv_cat_${l.key}`;
+                                  const isChecked = Boolean(beoWorksheets.catering?.checkedItems?.[cKey]);
+                                  return (
+                                    <label key={l.key} className="px-3 py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-cream-50/70">
+                                      <span className="flex items-center gap-2">
+                                        <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('catering', cKey)} className="accent-espresso-950" />
+                                        <span className={isChecked ? 'line-through opacity-60' : ''}>
+                                          <strong>[{l.subcategory}]</strong> {l.name}
+                                          {bookingCategory === 'seminar' ? ` (Day ${l.day}${l.allDays ? `–${eventDays}` : ''})` : ''}
+                                        </span>
+                                      </span>
+                                      <span className="font-mono font-bold shrink-0">
+                                        Qty: {l.qty}
+                                        {bookingCategory === 'rental' && l.billingType === 'per_day' ? ` × ${rentalDurationDays}d` : ''}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -6189,16 +6338,23 @@
                                 Hotel Rooming &amp; Prep Room Schedule ({selectedRoomsList.length} Rooms)
                               </div>
                               <div className="p-2.5 grid grid-cols-2 gap-2">
-                                {selectedRoomsList.map(r => (
-                                  <div key={r.id} className="bg-cream-50 px-2.5 py-1.5 rounded-lg border border-cream-200 flex justify-between items-center">
-                                    <div>
-                                      <div className="font-bold">☐ {r.roomNo} — {r.type}</div>
-                                      <div className="text-[10px] text-espresso-800">{weekdayShort(r.checkIn)}, {formatPrettyDate(r.checkIn)} → {weekdayShort(r.checkOut)}, {formatPrettyDate(r.checkOut)}</div>
-                                      {r.notes && <div className="text-[10px] text-amber-900 font-semibold">{r.notes}</div>}
-                                    </div>
-                                    <span className="font-mono font-bold">{r.nights} nt(s)</span>
-                                  </div>
-                                ))}
+                                {selectedRoomsList.map(r => {
+                                  const cKey = `rm_cat_${r.id}`;
+                                  const isChecked = Boolean(beoWorksheets.catering?.checkedItems?.[cKey]);
+                                  return (
+                                    <label key={r.id} className="bg-cream-50 px-2.5 py-1.5 rounded-lg border border-cream-200 flex justify-between items-center cursor-pointer">
+                                      <div className="flex items-start gap-2">
+                                        <input type="checkbox" checked={isChecked} onChange={() => toggleCoverageItemCheck('catering', cKey)} className="accent-espresso-950 mt-0.5" />
+                                        <div className={isChecked ? 'line-through opacity-60' : ''}>
+                                          <div className="font-bold">{r.roomNo} — {r.type}</div>
+                                          <div className="text-[10px] text-espresso-800">{weekdayShort(r.checkIn)}, {formatPrettyDate(r.checkIn)} → {weekdayShort(r.checkOut)}, {formatPrettyDate(r.checkOut)}</div>
+                                          {r.notes && <div className="text-[10px] text-amber-900 font-semibold">{r.notes}</div>}
+                                        </div>
+                                      </div>
+                                      <span className="font-mono font-bold">{r.nights} nt(s)</span>
+                                    </label>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -6228,11 +6384,12 @@
                                     type="text"
                                     value={newCoverageText.catering}
                                     onChange={e => setNewCoverageText(p => ({ ...p, catering: e.target.value }))}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addExtraCoverageItem('catering'); } }}
                                     placeholder="Add extra catering / logistics coverage item..."
                                     className="flex-1 px-2 py-1 rounded border border-cream-200 bg-white text-[11px]"
                                   />
                                   <button type="button" onClick={() => addExtraCoverageItem('catering')} className="px-2.5 py-1 rounded bg-espresso-950 text-gold-300 text-[10px] font-bold">
-                                    + Add
+                                    + Add Coverage Item
                                   </button>
                                 </div>
                               </div>
@@ -6241,9 +6398,9 @@
                             {/* Self-Fillable Catering Tools & Equipment */}
                             <div className="border border-cream-200 rounded-xl overflow-hidden text-xs print-avoid-break">
                               <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
-                                <span>B. Catering Tools, Serviceware &amp; Equipment Needed (Self-Fillable by Assigned Lead)</span>
+                                <span>B. Catering Tools, Serviceware &amp; Equipment Needed (Self-Fillable by Banquet Captain / Manager)</span>
                                 <button type="button" onClick={() => addWorksheetRow('catering', 'tools')} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
-                                  + Row
+                                  + Add Tool Row
                                 </button>
                               </div>
                               <table className="w-full text-[11px] border-collapse">
@@ -6251,13 +6408,13 @@
                                   <tr className="bg-cream-50 border-b border-cream-200 text-left">
                                     <th className="py-1 px-2 w-8 text-center">✓</th>
                                     <th className="py-1 px-2">Equipment / Serviceware / Tool</th>
-                                    <th className="py-1 px-2 w-24 text-center">Qty / Specs</th>
+                                    <th className="py-1 px-2 w-28 text-center">Qty / Specs</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-cream-200">
                                   {(beoWorksheets.catering?.tools || []).map(row => (
                                     <tr key={row.id}>
-                                      <td className="py-1.5 px-2 text-center">
+                                      <td className="py-2 px-2 text-center">
                                         <input
                                           type="checkbox"
                                           checked={row.done}
@@ -6265,22 +6422,20 @@
                                           className="accent-espresso-950"
                                         />
                                       </td>
-                                      <td className="py-1.5 px-2">
+                                      <td className="py-2 px-2">
                                         <input
                                           type="text"
                                           value={row.item}
                                           onChange={e => updateWorksheetRow('catering', 'tools', row.id, { item: e.target.value })}
-                                          placeholder="________________________________________"
-                                          className="w-full bg-transparent focus:outline-none text-[11px]"
+                                          className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                         />
                                       </td>
-                                      <td className="py-1.5 px-2 text-center">
+                                      <td className="py-2 px-2 text-center">
                                         <input
                                           type="text"
                                           value={row.qty}
                                           onChange={e => updateWorksheetRow('catering', 'tools', row.id, { qty: e.target.value })}
-                                          placeholder="________"
-                                          className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                          className="w-full text-center bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none font-mono text-[11px] pb-0.5"
                                         />
                                       </td>
                                     </tr>
@@ -6292,21 +6447,21 @@
                             {/* Self-Fillable Catering Preparation & Event Proper Manpower */}
                             <div className="grid grid-cols-1 gap-2.5 print-avoid-break">
                               {[
-                                { key: 'prepCrew', title: 'C. Catering Preparation Manpower (Pre-Event Staging & Loading — Self-Fillable)' },
-                                { key: 'eventCrew', title: 'D. Event Proper Manpower (Floor Service, Buffet & Egress — Self-Fillable)' }
+                                { key: 'prepCrew', btnLabel: '+ Add Prep Crew Row', title: 'C. Catering Preparation Manpower (Pre-Event Staging & Loading — Self-Fillable)' },
+                                { key: 'eventCrew', btnLabel: '+ Add Event Crew Row', title: 'D. Event Proper Manpower (Floor Service, Buffet & Egress — Self-Fillable)' }
                               ].map(sec => (
                                 <div key={sec.key} className="border border-cream-200 rounded-xl overflow-hidden text-xs">
                                   <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
                                     <span>{sec.title}</span>
                                     <button type="button" onClick={() => addWorksheetRow('catering', sec.key)} className="no-print text-[10px] font-bold text-gold-600 hover:underline">
-                                      + Row
+                                      {sec.btnLabel}
                                     </button>
                                   </div>
                                   <table className="w-full text-[11px] border-collapse">
                                     <thead>
                                       <tr className="bg-cream-50 border-b border-cream-200 text-left">
                                         <th className="py-1 px-2 w-8 text-center">✓</th>
-                                        <th className="py-1 px-2">Role / Station</th>
+                                        <th className="py-1 px-2 w-1/4">Role / Station</th>
                                         <th className="py-1 px-2">Assigned Staff Name(s)</th>
                                         <th className="py-1 px-2 w-24 text-center">Call Time</th>
                                       </tr>
@@ -6314,7 +6469,7 @@
                                     <tbody className="divide-y divide-cream-200">
                                       {(beoWorksheets.catering?.[sec.key] || []).map(row => (
                                         <tr key={row.id}>
-                                          <td className="py-1.5 px-2 text-center">
+                                          <td className="py-2 px-2 text-center">
                                             <input
                                               type="checkbox"
                                               checked={row.done}
@@ -6322,31 +6477,28 @@
                                               className="accent-espresso-950"
                                             />
                                           </td>
-                                          <td className="py-1.5 px-2">
+                                          <td className="py-2 px-2">
                                             <input
                                               type="text"
                                               value={row.role}
                                               onChange={e => updateWorksheetRow('catering', sec.key, row.id, { role: e.target.value })}
-                                              placeholder="____________________"
-                                              className="w-full bg-transparent focus:outline-none text-[11px]"
+                                              className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                             />
                                           </td>
-                                          <td className="py-1.5 px-2">
+                                          <td className="py-2 px-2">
                                             <input
                                               type="text"
                                               value={row.staff}
                                               onChange={e => updateWorksheetRow('catering', sec.key, row.id, { staff: e.target.value })}
-                                              placeholder="__________________________"
-                                              className="w-full bg-transparent focus:outline-none text-[11px]"
+                                              className="w-full bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none text-[11px] pb-0.5"
                                             />
                                           </td>
-                                          <td className="py-1.5 px-2 text-center">
+                                          <td className="py-2 px-2 text-center">
                                             <input
                                               type="text"
                                               value={row.callTime}
                                               onChange={e => updateWorksheetRow('catering', sec.key, row.id, { callTime: e.target.value })}
-                                              placeholder="________"
-                                              className="w-full text-center bg-transparent focus:outline-none font-mono text-[11px]"
+                                              className="w-full text-center bg-transparent border-b border-dashed border-espresso-950/35 focus:border-espresso-950 focus:outline-none font-mono text-[11px] pb-0.5"
                                             />
                                           </td>
                                         </tr>
@@ -6560,6 +6712,18 @@
                       <i className={`fa-solid fa-rotate ${isSyncingSheets ? 'animate-spin' : ''}`}></i>
                       <span>Refresh Cloud</span>
                     </button>
+                    {savedQuotes.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isSavingCloudQuote}
+                        onClick={handlePushAllLocalQuotesToCloud}
+                        className="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
+                        title="Upload all local saved quotes on this device to the shared Google Sheet"
+                      >
+                        <i className="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Push All Local Quotes to Cloud</span>
+                      </button>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <input type="text" value={savedQuotesSearch} onChange={e => setSavedQuotesSearch(e.target.value)} placeholder="Search client or ref..." className="px-3 py-1.5 rounded-xl border border-cream-200 text-xs" />
