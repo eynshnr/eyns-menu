@@ -1168,6 +1168,90 @@
       return list;
     }
 
+    async function fetchPosJson(baseUrl, apiKey, action, extra) {
+      const clean = String(baseUrl || '').trim();
+      if (!clean) throw new Error('POS Web App URL is not set.');
+      const sep = clean.includes('?') ? '&' : '?';
+      const keyPart = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+      const res = await fetch(`${clean}${sep}action=${action}${keyPart}${extra || ''}&_ts=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || data.ok === false) throw new Error((data && data.error) || 'POS sheet returned an error');
+      return data;
+    }
+
+    function termsToDays(t) {
+      const s = String(t || '');
+      const m = /(\d+)/.exec(s);
+      if (m) return parseInt(m[1], 10);
+      if (/month/i.test(s)) return 30;
+      return 15;
+    }
+
+    function isoToDays(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+      return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null;
+    }
+
+    // A/R aging: every open charge placed in a bucket by days past its due date (charge date + client terms).
+    function buildAging(ledger, todayIso) {
+      const today = isoToDays(todayIso);
+      const buckets = ['Not yet due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days'];
+      const rows = [];
+      (ledger || []).forEach(c => {
+        const days = termsToDays(c.terms);
+        c.charges.forEach(x => {
+          if (/void/i.test(x.status) || x.balance <= 0.004) return;
+          const cd = isoToDays(x.date);
+          const due = cd === null ? null : cd + days;
+          const late = due === null ? 0 : today - due;
+          const b = late <= 0 ? 0 : late <= 30 ? 1 : late <= 60 ? 2 : late <= 90 ? 3 : 4;
+          const amts = [0, 0, 0, 0, 0];
+          amts[b] = x.balance;
+          rows.push({ client: c.name, doc: x.doc, date: x.date, due, late: Math.max(0, late), balance: x.balance, bucket: b, amts, terms: c.terms || `${days} Days` });
+        });
+      });
+      rows.sort((a, b) => b.late - a.late || a.client.localeCompare(b.client));
+      const totals = [0, 0, 0, 0, 0];
+      rows.forEach(r => r.amts.forEach((v, i) => { totals[i] += v; }));
+      return { buckets, rows, totals };
+    }
+
+    // Day-by-day sales / A/R / collections summary from the POS transactions sheet.
+    function buildDaily(pos, from, to) {
+      const num = v => Number(v) || 0;
+      const days = new Map();
+      const get = d => { if (!days.has(d)) days.set(d, { date: d, sales: 0, charged: 0, collected: 0, deposits: 0, refunds: 0, cashOut: 0, voids: 0 }); return days.get(d); };
+      const inRange = d => d && (!from || d >= from) && (!to || d <= to);
+      (pos.transactions || []).forEach(t => {
+        const d = posDateStr(t.business_date || t.timestamp);
+        if (!inRange(d)) return;
+        const row = get(d);
+        if (/void|cancel/i.test(String(t.status || ''))) { row.voids += 1; return; }
+        const net = num(t.net_amount);
+        if (String(t.source) === 'A/R Collection') row.collected += net;
+        else if (String(t.payment_method) === 'Charge / A/R') row.charged += net;
+        else row.sales += net;
+      });
+      (pos.collections || []).forEach(c => { const d = posDateStr(c.business_date); if (inRange(d)) get(d).deposits += num(c.amount_collected); });
+      (pos.cashOuts || []).forEach(c => {
+        const d = posDateStr(c.business_date || c.timestamp);
+        if (!inRange(d)) return;
+        if (/client refund/i.test(String(c.category || ''))) get(d).refunds += num(c.amount); else get(d).cashOut += num(c.amount);
+      });
+      return Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function downloadCsvRows(filename, rows) {
+      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
     async function fetchCloudQuotes(scriptUrl) {
       const cleanUrl = String(scriptUrl || '').trim();
       if (!cleanUrl) return [];
@@ -2807,6 +2891,8 @@
             arLedger: d.arLedger || [],
             arPayments: d.arPayments || [],
             collections: d.collections || [],
+            transactions: d.transactions || [],
+            cashOuts: d.cashOuts || [],
             syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           });
           const supports = Array.isArray(d.arPayments);
@@ -3000,6 +3086,39 @@
         runPosAction('Client_Delete', { client_id: c.id }, `${c.name} deleted.`);
       };
 
+      // ---- Audit & Reports ----
+      const [isAuditOpen, setIsAuditOpen] = useState(false);
+      const [auditTab, setAuditTab] = useState('overview');
+      const [auditLog, setAuditLog] = useState([]);
+      const [auditHealth, setAuditHealth] = useState(null);
+      const [auditLoading, setAuditLoading] = useState(false);
+      const [auditError, setAuditError] = useState('');
+      const [auditSearch, setAuditSearch] = useState('');
+      const [auditKind, setAuditKind] = useState('all');
+      const monthStart = `${todayIsoDate.slice(0, 7)}-01`;
+      const [repFrom, setRepFrom] = useState(monthStart);
+      const [repTo, setRepTo] = useState(todayIsoDate);
+
+      const loadAuditData = async () => {
+        setAuditLoading(true);
+        setAuditError('');
+        try {
+          await refreshPosData(true);
+          const [a, h] = await Promise.all([
+            fetchPosJson(posUrl, posKey, 'audit', '&limit=2000'),
+            fetchPosJson(posUrl, posKey, 'health')
+          ]);
+          setAuditLog(a.log || []);
+          setAuditHealth(h);
+        } catch (err) {
+          setAuditError(/Unknown action|undefined/i.test(err.message) ? 'Update the POS script to pos_bridge_v3.gs (latest), then refresh.' : err.message);
+        } finally {
+          setAuditLoading(false);
+        }
+      };
+      const openAudit = () => { setIsAuditOpen(true); loadAuditData(); };
+
+      const EXCEPTION_ACTIONS = ['VOID', 'POS_VOID', 'PAYMENT_REVERSED', 'REFUND', 'TRANSFER', 'CLIENT_EDIT', 'CLIENT_HIDE', 'CLIENT_UNHIDE', 'CLIENT_DELETE'];
       const posLedger = useMemo(() => buildPosLedger(posData), [posData]);
       const visibleLedger = useMemo(() => {
         const q = ledgerSearch.trim().toLowerCase();
@@ -3016,6 +3135,52 @@
       );
       const ledgerEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const ledgerDate = d => (d ? formatPrettyDate(d) : '—');
+      const auditAging = useMemo(() => buildAging(posLedger, todayIsoDate), [posLedger, todayIsoDate]);
+      const auditDaily = useMemo(() => buildDaily(posData, repFrom, repTo), [posData, repFrom, repTo]);
+      const fmtTs = v => { const d = new Date(v); return isNaN(d.getTime()) ? String(v || '') : d.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }); };
+      const auditTable = useMemo(() => {
+        const money = v => (v ? formatCurrency(v) : '');
+        if (auditTab === 'aging') {
+          const rows = auditAging.rows.map(r => [r.client, r.doc, ledgerDate(r.date), r.late ? `${r.late}d late` : 'Current', ...r.amts.map(money)]);
+          rows.push(['TOTAL', '', '', '', ...auditAging.totals.map(v => formatCurrency(v))]);
+          return { title: 'A/R Aging', headers: ['Client', 'Charge', 'Charge date', 'Status', ...auditAging.buckets], rows, num: [4, 5, 6, 7, 8], big: rows.length - 1 };
+        }
+        if (auditTab === 'daily') {
+          const t = auditDaily.reduce((a, d) => ({ sales: a.sales + d.sales, charged: a.charged + d.charged, collected: a.collected + d.collected, deposits: a.deposits + d.deposits, refunds: a.refunds + d.refunds, cashOut: a.cashOut + d.cashOut, voids: a.voids + d.voids }), { sales: 0, charged: 0, collected: 0, deposits: 0, refunds: 0, cashOut: 0, voids: 0 });
+          const rows = auditDaily.map(d => [ledgerDate(d.date), money(d.sales), money(d.charged), money(d.collected), money(d.deposits), money(d.refunds), money(d.cashOut), d.voids || '']);
+          rows.push(['TOTAL', formatCurrency(t.sales), formatCurrency(t.charged), formatCurrency(t.collected), formatCurrency(t.deposits), formatCurrency(t.refunds), formatCurrency(t.cashOut), t.voids || '']);
+          return { title: `Daily Summary ${repFrom} to ${repTo}`, headers: ['Date', 'Sales (paid)', 'Charged to A/R', 'A/R collected', 'Deposits received', 'Refunds', 'Cash out', 'Voids'], rows, num: [1, 2, 3, 4, 5, 6, 7], big: rows.length - 1 };
+        }
+        if (auditTab === 'exceptions') {
+          const q = auditSearch.trim().toLowerCase();
+          const rows = auditLog.filter(l => EXCEPTION_ACTIONS.includes(l.action) && (!q || JSON.stringify(l).toLowerCase().includes(q)))
+            .map(l => [fmtTs(l.timestamp), l.actor, l.action.replace(/_/g, ' '), l.ref, String(l.detail || '')]);
+          return { title: 'Exceptions (voids, reversals, refunds, carry-overs, client changes)', headers: ['When', 'Who', 'What', 'Reference', 'Details / reason'], rows, num: [] };
+        }
+        if (auditTab === 'log') {
+          const q = auditSearch.trim().toLowerCase();
+          const rows = auditLog.filter(l => (auditKind === 'all' || l.action === auditKind) && (!q || JSON.stringify(l).toLowerCase().includes(q)))
+            .map(l => [fmtTs(l.timestamp), l.actor, l.action.replace(/_/g, ' '), l.ref, String(l.detail || '')]);
+          return { title: 'Activity Log', headers: ['When', 'Who', 'What', 'Reference', 'Details'], rows, num: [] };
+        }
+        return null;
+      }, [auditTab, auditAging, auditDaily, auditLog, auditSearch, auditKind, repFrom, repTo]);
+
+      const handleAuditCsv = () => {
+        if (!auditTable) return;
+        downloadCsvRows(`EYNS_${auditTable.title.replace(/[^\w]+/g, '_')}_${todayIsoDate}.csv`, [auditTable.headers, ...auditTable.rows]);
+        showToast('Report exported as CSV.');
+      };
+      const handleAuditPrint = () => {
+        if (!auditTable) return;
+        const w = window.open('', '_blank');
+        if (!w) { showToast('Pop-up blocked — allow pop-ups to print.'); return; }
+        const head = auditTable.headers.map((h, i) => `<th class="${auditTable.num.includes(i) ? 'r' : ''}">${ledgerEsc(h)}</th>`).join('');
+        const body = auditTable.rows.map((r, ri) => `<tr class="${ri === auditTable.big ? 'tot' : ''}">${r.map((v, i) => `<td class="${auditTable.num.includes(i) ? 'r' : ''}">${ledgerEsc(v)}</td>`).join('')}</tr>`).join('');
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${ledgerEsc(auditTable.title)}</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;font-size:10px;color:#1d110c}h1{font-size:15px;margin:0 0 2px}p{margin:0 0 8px;color:#666}table{width:100%;border-collapse:collapse}th{text-align:left;font-size:9px;text-transform:uppercase;border-bottom:2px solid #1d110c;padding:3px 4px}td{padding:3px 4px;border-bottom:1px dotted #bbb;vertical-align:top}.r{text-align:right;font-family:monospace}.tot td{font-weight:bold;border-top:2px solid #1d110c}</style></head><body><h1>EYNS Hotel &amp; Restaurant — ${ledgerEsc(auditTable.title)}</h1><p>Generated ${ledgerEsc(new Date().toLocaleString('en-PH'))} · ${auditTable.rows.length} line(s) · source: POS Google Sheet</p><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`);
+        w.document.close();
+        setTimeout(() => w.print(), 300);
+      };
 
       const handleExportLedgerCsv = () => {
         const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -3679,6 +3844,14 @@
                 >
                   <span aria-hidden="true">📒</span>
                   <span className="hidden md:inline">Client Ledger</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openAudit}
+                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <span aria-hidden="true">🛡️</span>
+                  <span className="hidden md:inline">Audit &amp; Reports</span>
                 </button>
                 <button
                   type="button"
@@ -7361,6 +7534,118 @@
                   <button type="submit" disabled={isActing} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">{isActing ? 'Saving…' : 'Save'}</button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {isAuditOpen && (
+            <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-6xl w-full p-5 border border-cream-200 shadow-2xl space-y-3 max-h-[92vh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3 border-b border-cream-200 pb-3">
+                  <div>
+                    <h3 className="font-serif text-xl font-bold text-espresso-950">Audit &amp; Reports</h3>
+                    <p className="text-[11px] text-espresso-800/75">Read straight from the POS Google Sheet. Nothing here can be edited, which is what makes it auditable. {posData.syncedAt ? `Updated ${posData.syncedAt}.` : ''}</p>
+                    {auditError && <p className="text-[11px] font-bold text-red-700 mt-1">⚠ {auditError}</p>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={loadAuditData} className="px-3 py-1.5 rounded-lg bg-cream-100 text-xs font-bold">{auditLoading ? 'Loading…' : '↻ Refresh'}</button>
+                    <button type="button" onClick={() => setIsAuditOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[['overview', 'Overview'], ['aging', 'A/R Aging'], ['daily', 'Daily Summary'], ['exceptions', 'Exceptions'], ['log', 'Activity Log']].map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => setAuditTab(k)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${auditTab === k ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-900'}`}>
+                      {label}{k === 'exceptions' ? ` (${auditLog.filter(l => EXCEPTION_ACTIONS.includes(l.action)).length})` : ''}
+                    </button>
+                  ))}
+                </div>
+
+                {auditTab === 'overview' && (() => {
+                  const issues = (auditHealth && auditHealth.issues) || [];
+                  const exc30 = auditLog.filter(l => EXCEPTION_ACTIONS.includes(l.action) && (Date.now() - new Date(l.timestamp).getTime()) < 30 * 86400000);
+                  const overdue = auditAging.rows.filter(r => r.bucket > 0).reduce((t, r) => t + r.balance, 0);
+                  const over60 = auditAging.rows.filter(r => r.bucket >= 3).reduce((t, r) => t + r.balance, 0);
+                  const cards = [
+                    ['Outstanding A/R', formatCurrency(ledgerTotals.bal), 'text-red-700'],
+                    ['Past due', formatCurrency(overdue), overdue > 0 ? 'text-red-700' : 'text-emerald-700'],
+                    ['Over 60 days late', formatCurrency(over60), over60 > 0 ? 'text-red-700' : 'text-emerald-700'],
+                    ['Deposits held (unbilled)', formatCurrency(ledgerTotals.held), 'text-amber-700'],
+                    ['Corrections, last 30 days', exc30.length, exc30.length > 5 ? 'text-amber-700' : 'text-espresso-950'],
+                    ['Books check', auditHealth ? (issues.length === 0 ? 'All clear' : `${issues.length} issue(s)`) : '—', issues.length ? 'text-red-700' : 'text-emerald-700']
+                  ];
+                  return (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                        {cards.map(([label, val, cls]) => (
+                          <div key={label} className="bg-cream-50 p-3 rounded-xl border border-cream-200">
+                            <div className="text-[10px] font-bold uppercase text-espresso-800/70">{label}</div>
+                            <div className={`font-mono text-base font-extrabold ${cls}`}>{val}</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="rounded-xl border border-cream-200 overflow-hidden">
+                        <div className="px-3 py-2 bg-cream-50 text-xs font-extrabold text-espresso-950">Books check — things that do not add up</div>
+                        {!auditHealth ? <div className="p-3 text-xs text-espresso-800/70">{auditLoading ? 'Checking…' : 'Not loaded yet. Press Refresh.'}</div>
+                          : issues.length === 0 ? <div className="p-3 text-xs text-emerald-700 font-bold">✓ Checked {auditHealth.checked.charges} charges, {auditHealth.checked.payments} payments, {auditHealth.checked.sales} sales and {auditHealth.checked.clients} clients. No problems found.</div>
+                          : <ul className="divide-y divide-cream-200">{issues.map((i, n) => (
+                              <li key={n} className="px-3 py-2 text-xs"><span className="font-mono text-[10px] font-bold text-red-700 mr-2">{String(i.code).replace(/_/g, ' ')}</span>{i.message}</li>
+                            ))}</ul>}
+                      </div>
+                      <div className="rounded-xl border border-cream-200 overflow-hidden">
+                        <div className="px-3 py-2 bg-cream-50 text-xs font-extrabold text-espresso-950">Latest corrections</div>
+                        {exc30.length === 0 ? <div className="p-3 text-xs text-espresso-800/70">None in the last 30 days.</div>
+                          : exc30.slice(0, 8).map((l, n) => (
+                              <div key={n} className="px-3 py-1.5 text-xs border-t border-cream-200 flex flex-wrap gap-x-3"><span className="font-bold">{l.action.replace(/_/g, ' ')}</span><span className="font-mono">{l.ref}</span><span className="text-espresso-800/70">{l.actor} · {fmtTs(l.timestamp)}</span></div>
+                            ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {auditTab !== 'overview' && auditTable && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {auditTab === 'daily' && (
+                        <>
+                          <label className="text-[11px] font-bold">From <input type="date" value={repFrom} onChange={e => setRepFrom(e.target.value)} className="ml-1 px-2 py-1 rounded-lg border border-cream-200 text-xs" /></label>
+                          <label className="text-[11px] font-bold">To <input type="date" value={repTo} onChange={e => setRepTo(e.target.value)} className="ml-1 px-2 py-1 rounded-lg border border-cream-200 text-xs" /></label>
+                          <button type="button" onClick={() => { setRepFrom(monthStart); setRepTo(todayIsoDate); }} className="px-2.5 py-1 rounded-lg bg-cream-100 text-[11px] font-bold">This month</button>
+                        </>
+                      )}
+                      {(auditTab === 'log' || auditTab === 'exceptions') && (
+                        <input type="text" value={auditSearch} onChange={e => setAuditSearch(e.target.value)} placeholder="Search who, reference, reason…" className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                      )}
+                      {auditTab === 'log' && (
+                        <select value={auditKind} onChange={e => setAuditKind(e.target.value)} className="px-2 py-1.5 rounded-xl border border-cream-200 text-xs">
+                          <option value="all">All actions</option>
+                          {Array.from(new Set(auditLog.map(l => l.action))).sort().map(a => <option key={a} value={a}>{a.replace(/_/g, ' ')}</option>)}
+                        </select>
+                      )}
+                      <span className="ml-auto flex gap-2">
+                        <button type="button" onClick={handleAuditCsv} className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Export CSV</button>
+                        <button type="button" onClick={handleAuditPrint} className="px-3 py-1.5 rounded-xl bg-cream-100 text-xs font-bold">Print</button>
+                      </span>
+                    </div>
+                    {auditTab === 'aging' && <p className="text-[11px] text-espresso-800/70">Due date = charge date + the client's payment terms (15 days if none set). Edit a client's terms in the Client Ledger.</p>}
+                    {auditTab === 'daily' && <p className="text-[11px] text-espresso-800/70">Deposits are shown for information only. They count as sales when the event is billed (Charge to A/R or Fully Paid), never when received.</p>}
+                    <div className="overflow-x-auto rounded-xl border border-cream-200">
+                      <table className="w-full text-[11px] border-collapse">
+                        <thead><tr className="bg-cream-50 text-left text-[9px] uppercase tracking-wider text-espresso-800/70">
+                          {auditTable.headers.map((h, i) => <th key={i} className={`py-1.5 px-2 ${auditTable.num.includes(i) ? 'text-right' : ''}`}>{h}</th>)}
+                        </tr></thead>
+                        <tbody>
+                          {auditTable.rows.length === 0 && <tr><td colSpan={auditTable.headers.length} className="py-6 text-center text-espresso-800/70">Nothing to show.</td></tr>}
+                          {auditTable.rows.map((r, ri) => (
+                            <tr key={ri} className={`border-t border-dotted border-cream-200 ${ri === auditTable.big ? 'font-extrabold bg-cream-50' : ''}`}>
+                              {r.map((v, i) => <td key={i} className={`py-1 px-2 align-top ${auditTable.num.includes(i) ? 'text-right font-mono' : ''}`}>{v}</td>)}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
