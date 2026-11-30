@@ -362,6 +362,33 @@
       } catch (e) {}
     }
 
+    function HeaderMenu({ icon, label, items, dot, strong }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <div className="relative">
+          <button type="button" onClick={() => setOpen(o => !o)} className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${strong ? 'bg-gold-500 hover:bg-gold-400 text-espresso-950 border-gold-600 font-extrabold' : 'bg-espresso-800 hover:bg-espresso-700 text-cream-100 border-espresso-700'}`}>
+            <span aria-hidden="true">{icon}</span>
+            <span className="hidden sm:inline">{label}</span>
+            {dot ? <span className={`w-2 h-2 rounded-full ${dot === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'}`}></span> : null}
+            <span className="text-[9px] opacity-70">▾</span>
+          </button>
+          {open && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setOpen(false)}></div>
+              <div className="absolute right-0 mt-1.5 z-50 min-w-[210px] bg-white text-espresso-950 rounded-xl border border-cream-200 shadow-xl py-1.5">
+                {items.map((it, i) => (
+                  <button key={i} type="button" onClick={() => { setOpen(false); it.onClick(); }} className="w-full text-left px-3.5 py-2 text-xs font-bold hover:bg-cream-100 flex items-center justify-between gap-3">
+                    <span>{it.label}</span>
+                    {it.hint ? <span className="text-[10px] font-normal text-espresso-800/60">{it.hint}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      );
+    }
+
     function SmoothNumberInput({ value, onValueChange, min = 0, max, allowDecimal = false, className = '', placeholder = '' }) {
       const [rawText, setRawText] = useState(value === undefined || value === null ? '' : String(value));
       const [isFocused, setIsFocused] = useState(false);
@@ -1044,16 +1071,59 @@
     const POS_URL_STORAGE_KEY = 'eyns_pos_bridge_url_v1';
     const POS_KEY_STORAGE_KEY = 'eyns_pos_bridge_key_v1';
 
-    async function fetchPosData(baseUrl, apiKey) {
+    const POS_SESSION_KEY = 'eyns_pos_session_v1';
+    const posAuth = {
+      get() { try { const v = JSON.parse(sessionStorage.getItem(POS_SESSION_KEY) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {} return null; },
+      set(v) { try { sessionStorage.setItem(POS_SESSION_KEY, JSON.stringify(v)); } catch (e) {} },
+      clear() { try { sessionStorage.removeItem(POS_SESSION_KEY); } catch (e) {} }
+    };
+    function posErr(out, fallback) {
+      const e = new Error((out && out.error) || fallback);
+      e.code = out && out.code;
+      return e;
+    }
+
+    async function fetchPosJson(baseUrl, apiKey, action, extra) {
       const clean = String(baseUrl || '').trim();
       if (!clean) throw new Error('POS Web App URL is not set.');
       const sep = clean.includes('?') ? '&' : '?';
       const keyPart = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
-      const res = await fetch(`${clean}${sep}action=bootstrap${keyPart}&_ts=${Date.now()}`, { method: 'GET', cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status} reading the POS sheet`);
+      const sess = posAuth.get();
+      const tokenPart = sess ? `&token=${encodeURIComponent(sess.token)}` : '';
+      const res = await fetch(`${clean}${sep}action=${action}${keyPart}${tokenPart}${extra || ''}&_ts=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (!data || data.ok === false) throw new Error((data && data.error) || 'POS sheet returned an error');
+      if (!data || data.ok === false) throw posErr(data, 'POS sheet returned an error');
       return data;
+    }
+
+    async function fetchPosData(baseUrl, apiKey) {
+      return fetchPosJson(baseUrl, apiKey, 'bootstrap');
+    }
+
+    async function pingPos(baseUrl, apiKey) {
+      return fetchPosJson(baseUrl, apiKey, 'ping');
+    }
+
+    async function postPosAction(baseUrl, apiKey, sheet, data) {
+      const clean = String(baseUrl || '').trim();
+      if (!clean) throw new Error('POS Web App URL is not set.');
+      const sess = posAuth.get();
+      const res = await fetch(clean, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet, data, key: apiKey || undefined, token: sess ? sess.token : undefined, actor: sess ? undefined : getPosActor(), timestamp: new Date().toISOString() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const out = await res.json();
+      if (!out || out.ok === false) throw posErr(out, 'POS sheet rejected the request');
+      return out;
+    }
+
+    async function posLogin(baseUrl, apiKey, name, pin) {
+      const out = await postPosAction(baseUrl, apiKey, 'Auth_Login', { name, pin });
+      posAuth.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
+      return out;
     }
 
     const POS_ACTOR_KEY = 'eyns_actor_v1';
@@ -1065,20 +1135,6 @@
         if (a) { try { localStorage.setItem(POS_ACTOR_KEY, a); } catch (e) {} }
       }
       return a || 'Unknown';
-    }
-
-    async function postPosAction(baseUrl, apiKey, sheet, data) {
-      const clean = String(baseUrl || '').trim();
-      if (!clean) throw new Error('POS Web App URL is not set.');
-      const res = await fetch(clean, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ sheet, data, key: apiKey || undefined, actor: getPosActor(), timestamp: new Date().toISOString() })
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const out = await res.json();
-      if (!out || out.ok === false) throw new Error((out && out.error) || 'POS sheet rejected the request');
-      return out;
     }
 
     // Sheet dates come back as ISO timestamps (UTC). Convert to the viewer's local calendar day.
@@ -1102,7 +1158,7 @@
       const ensure = (name, extra) => {
         const display = String(name || '').trim() || '(No account name)';
         const key = norm(display);
-        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', active: true, charges: [], entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
+        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', active: true, contacts: [], charges: [], entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
         const c = map.get(key);
         if (extra) {
           if (extra.id && !c.id) c.id = extra.id;
@@ -1140,7 +1196,7 @@
             debit: 0, credit: amt, ref: p.cr_number || '', method: p.method || '', pid: String(p.payment_id || '')
           });
         });
-        c.charges.push({ doc: txn, date: chargeDate, due: num(r.amount_due), paid: num(r.amount_paid), balance: num(r.balance), status: String(r.status || ''), realPaid: realPaid + Math.max(0, num(r.amount_paid) - paidSum) });
+        c.charges.push({ contact: String(r.contact_name || ''), dept: String(r.department || ''), doc: txn, date: chargeDate, due: num(r.amount_due), paid: num(r.amount_paid), balance: num(r.balance), status: String(r.status || ''), realPaid: realPaid + Math.max(0, num(r.amount_paid) - paidSum) });
         const legacy = num(r.amount_paid) - paidSum;
         if (legacy > 0.004) {
           c.entries.push({ date: posDateStr(r.collection_date) || chargeDate, doc: txn, type: 'Payment', desc: 'Payment', debit: 0, credit: legacy, ref: r.cr_number || '', method: '' });
@@ -1153,6 +1209,10 @@
         c.held.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Deposit', amount: num(col.amount_collected), target: posDateStr(col.target_date), notes: col.notes || '' });
       });
 
+      (pos.clientContacts || []).forEach(k => {
+        const owner = Array.from(map.values()).find(c => c.id && String(c.id) === String(k.client_id));
+        if (owner) owner.contacts.push({ id: String(k.contact_id), name: String(k.name || ''), dept: String(k.department || ''), phone: String(k.phone || ''), email: String(k.email || ''), active: String(k.active).toUpperCase() !== 'FALSE' });
+      });
       const list = Array.from(map.values()).map(c => { c.hasActivity = c.entries.length > 0 || c.held.length > 0; return c; });
       list.forEach(c => {
         c.entries.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || order[a.type] - order[b.type] || String(a.doc).localeCompare(String(b.doc)));
@@ -1166,18 +1226,6 @@
       list.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
       list.forEach(c => { c.credit = c.charges.reduce((t, x) => t + Math.max(0, -x.balance), 0); });
       return list;
-    }
-
-    async function fetchPosJson(baseUrl, apiKey, action, extra) {
-      const clean = String(baseUrl || '').trim();
-      if (!clean) throw new Error('POS Web App URL is not set.');
-      const sep = clean.includes('?') ? '&' : '?';
-      const keyPart = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
-      const res = await fetch(`${clean}${sep}action=${action}${keyPart}${extra || ''}&_ts=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!data || data.ok === false) throw new Error((data && data.error) || 'POS sheet returned an error');
-      return data;
     }
 
     function termsToDays(t) {
@@ -1495,9 +1543,10 @@
       const [clientContact, setClientContact] = useState(() => draft.clientContact || '');
       const [posUrl, setPosUrl] = useState(() => { try { return localStorage.getItem(POS_URL_STORAGE_KEY) || POS_BRIDGE_DEFAULT; } catch (e) { return POS_BRIDGE_DEFAULT; } });
       const [posKey, setPosKey] = useState(() => { try { return localStorage.getItem(POS_KEY_STORAGE_KEY) || ''; } catch (e) { return ''; } });
-      const [posData, setPosData] = useState({ clientAccounts: [], arLedger: [], arPayments: [], collections: [], syncedAt: '' });
+      const [posData, setPosData] = useState({ clientAccounts: [], clientContacts: [], arLedger: [], arPayments: [], collections: [], syncedAt: '' });
       const [posStatus, setPosStatus] = useState({ ok: false, msg: '', loading: false });
       const [posAccountId, setPosAccountId] = useState(() => draft.posAccountId || '');
+      const [posContactId, setPosContactId] = useState(() => draft.posContactId || '');
       const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
       const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
       const [postSaleDate, setPostSaleDate] = useState('');
@@ -1615,6 +1664,29 @@
       const showMenuStep = bookingCategory !== 'rental';
       const showRoomsStep = bookingCategory === 'celebration' || bookingCategory === 'seminar';
 
+      // ---- Guided steps (form) and process flow (quote -> confirmed -> BEO -> billed -> paid) ----
+      const wizSteps = useMemo(() => {
+        const steps = [{ key: 'client', label: 'Client' }];
+        if (bookingCategory !== 'rental') steps.push({ key: 'menu', label: bookingCategory === 'packed_meals' ? 'Meals' : 'Menu' });
+        if (bookingCategory !== 'seminar' || showRoomsStep) steps.push({ key: 'services', label: showRoomsStep ? 'Services & Rooms' : 'Services' });
+        steps.push({ key: 'pricing', label: 'Pricing & Terms' });
+        steps.push({ key: 'billing', label: 'Billing' });
+        return steps;
+      }, [bookingCategory, showRoomsStep]);
+      const [wiz, setWiz] = useState('client');
+      const wizKey = wizSteps.some(x => x.key === wiz) ? wiz : 'client';
+      const wizIndex = wizSteps.findIndex(x => x.key === wizKey);
+      const goWiz = d => {
+        const n = wizSteps[Math.max(0, Math.min(wizSteps.length - 1, wizIndex + d))];
+        setWiz(n.key);
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      };
+      const gotoBilling = () => {
+        setActiveTab('builder');
+        setWiz('billing');
+        setTimeout(() => { const el = document.getElementById('billing-panel'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+      };
+
       const stepNumbers = useMemo(() => {
         let num = 1;
         const map = { client: num++ };
@@ -1703,7 +1775,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1718,7 +1790,7 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting
       ]);
 
       async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
@@ -2882,6 +2954,112 @@
       // =======================================================================
       const posNorm = v => String(v || '').trim().toLowerCase();
 
+      // =======================================================================
+      // SIGN-IN, ROLES, OWNER APPROVAL
+      // =======================================================================
+      const [authUser, setAuthUser] = useState(() => { const v = posAuth.get(); return v ? v.user : null; });
+      const [authInfo, setAuthInfo] = useState({ authRequired: false, setupNeeded: false, known: false });
+      const [formDlg, setFormDlg] = useState(null);
+      const formResolveRef = useRef(null);
+      const [isStaffOpen, setIsStaffOpen] = useState(false);
+      const [staffList, setStaffList] = useState([]);
+      const [staffLoading, setStaffLoading] = useState(false);
+      const myRole = authInfo.authRequired ? (authUser ? authUser.role : '') : 'owner';
+      const isOwner = myRole === 'owner';
+      const canBillEvents = myRole === 'owner' || myRole === 'sales';
+
+      const askForm = cfg => new Promise(resolve => {
+        formResolveRef.current = resolve;
+        setFormDlg({ ...cfg, values: Object.fromEntries((cfg.fields || []).map(f => [f.key, f.value || (f.options ? f.options[0].value : '')])) });
+      });
+      const closeForm = result => {
+        const r = formResolveRef.current;
+        formResolveRef.current = null;
+        setFormDlg(null);
+        if (r) r(result);
+      };
+
+      const ensureSignedIn = async force => {
+        if (!posUrl.trim()) return false;
+        let info;
+        try { info = await pingPos(posUrl, posKey); } catch (err) { return false; }
+        setAuthInfo({ authRequired: Boolean(info.authRequired), setupNeeded: Boolean(info.setupNeeded), known: true });
+        if (!info.authRequired) { setAuthUser(null); return true; }
+        const stored = posAuth.get();
+        if (stored && !force) { setAuthUser(stored.user); return true; }
+        let note = '';
+        for (;;) {
+          const v = await askForm({
+            title: 'Sign in', note: note || 'Enter your name and PIN.', submit: 'Sign in', cancelable: true,
+            fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'pin', label: 'PIN', type: 'password' }]
+          });
+          if (!v) return false;
+          try {
+            const out = await posLogin(posUrl, posKey, v.name, v.pin);
+            setAuthUser(out.user);
+            showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
+            return true;
+          } catch (err) { note = err.message || 'Could not sign in.'; }
+        }
+      };
+
+      const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [] })); showToast('Signed out.'); };
+
+      const handleChangePin = async () => {
+        const v = await askForm({ title: 'Change my PIN', cancelable: true, submit: 'Change PIN', fields: [{ key: 'old_pin', label: 'Current PIN', type: 'password' }, { key: 'new_pin', label: 'New PIN (4 to 8 digits)', type: 'password' }] });
+        if (!v) return;
+        try { await postPosAction(posUrl, posKey, 'Auth_ChangePin', { old_pin: v.old_pin, new_pin: v.new_pin }); showToast('PIN changed.'); } catch (err) { showToast(err.message); }
+      };
+
+      const handleSetupOwner = async () => {
+        const v = await askForm({
+          title: 'Create the owner account', cancelable: true, submit: 'Create owner',
+          note: 'Do this first, before anyone else. The owner can void, refund, see reports and add staff. Choose a PIN of 4 to 8 digits.',
+          fields: [{ key: 'name', label: 'Owner name', type: 'text' }, { key: 'pin', label: 'PIN', type: 'password' }, { key: 'pin2', label: 'Repeat PIN', type: 'password' }]
+        });
+        if (!v) return;
+        if (v.pin !== v.pin2) { showToast('The two PINs do not match.'); return; }
+        try {
+          const out = await postPosAction(posUrl, posKey, 'Auth_Setup', { name: v.name, pin: v.pin });
+          posAuth.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
+          setAuthUser(out.user);
+          setAuthInfo({ authRequired: true, setupNeeded: false, known: true });
+          showToast('Owner account created. Add your staff under Access → Staff & access.');
+          refreshPosData(true);
+        } catch (err) { showToast(err.message); }
+      };
+
+      const requestApproval = () => askForm({
+        title: 'Owner approval needed', cancelable: true, submit: 'Approve',
+        note: 'The owner enters their name and PIN to approve this one action.',
+        fields: [{ key: 'name', label: 'Owner name', type: 'text' }, { key: 'pin', label: 'Owner PIN', type: 'password' }]
+      });
+
+      const loadStaff = async () => {
+        setStaffLoading(true);
+        try { const d = await fetchPosJson(posUrl, posKey, 'staff'); setStaffList(d.staff || []); }
+        catch (err) { showToast(err.message); }
+        finally { setStaffLoading(false); }
+      };
+      const openStaff = () => { setIsStaffOpen(true); loadStaff(); };
+      const staffAction = async (sheet, data, msg) => {
+        try { await postPosAction(posUrl, posKey, sheet, data); showToast(msg); await loadStaff(); }
+        catch (err) { showToast(err.message); }
+      };
+      const ROLE_OPTIONS = [
+        { value: 'cashier', label: 'Cashier: POS sales, payments, deposits' },
+        { value: 'sales', label: 'Sales: quotes, billing events, clients' },
+        { value: 'owner', label: 'Owner: everything, approvals, reports' }
+      ];
+      const addStaff = async () => {
+        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (4 to 8 digits)', type: 'password' }] });
+        if (v) staffAction('Staff_Save', { name: v.name, role: v.role, pin: v.pin }, `${v.name} added.`);
+      };
+      const resetStaffPin = async u => {
+        const v = await askForm({ title: `New PIN for ${u.name}`, cancelable: true, submit: 'Set PIN', fields: [{ key: 'pin', label: 'New PIN (4 to 8 digits)', type: 'password' }] });
+        if (v) staffAction('Staff_Reset_Pin', { user_id: u.id, pin: v.pin }, `PIN reset for ${u.name}.`);
+      };
+
       const refreshPosData = async (silent = false) => {
         setPosStatus(p => ({ ...p, loading: true }));
         try {
@@ -2891,6 +3069,7 @@
             arLedger: d.arLedger || [],
             arPayments: d.arPayments || [],
             collections: d.collections || [],
+            clientContacts: d.clientContacts || [],
             transactions: d.transactions || [],
             cashOuts: d.cashOuts || [],
             syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -2904,6 +3083,13 @@
               : `Connected to “${d.spreadsheet || 'POS sheet'}”, but its script is the OLD version. Install the updated POS script (pos_bridge_v3.gs) before posting events.`
           });
         } catch (err) {
+          if (err.code === 'LOGIN_REQUIRED') {
+            posAuth.clear();
+            setAuthUser(null);
+            setPosStatus({ ok: false, loading: false, msg: 'Sign in to load the POS data (Access menu).' });
+            if (!silent) ensureSignedIn(true).then(ok => { if (ok) refreshPosData(true); });
+            return;
+          }
           setPosStatus({ ok: false, loading: false, msg: err.message || 'Could not reach the POS sheet.' });
           if (!silent) showToast(`POS sheet: ${err.message}`);
         }
@@ -2917,7 +3103,8 @@
       }, [posUrl, posKey]);
 
       useEffect(() => {
-        if (posUrl.trim()) refreshPosData(true);
+        if (!posUrl.trim()) return;
+        (async () => { const ok = await ensureSignedIn(false); if (ok) refreshPosData(true); })();
       }, []);
 
       const heldDeposits = useMemo(() => {
@@ -2939,7 +3126,14 @@
         setPostDepositIds(current.includes(key) ? current.filter(x => x !== key) : [...current, key]);
       };
 
+      const postContact = (() => {
+        const owner = (posData.clientContacts || []).find(k => String(k.contact_id) === String(posContactId));
+        return owner ? { name: String(owner.name || ''), dept: String(owner.department || '') } : null;
+      })();
+
       const handlePostEvent = async mode => {
+        if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (!ok) return; showToast('Signed in. Press the post button again.'); return; }
+        if (authInfo.authRequired && !canBillEvents) { showToast('Your role cannot bill events. Ask sales or the owner.'); return; }
         if (eventPosting) { showToast('This quotation is already posted.'); return; }
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
         if (quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid') { showToast('Set Deal Status to Confirmed before posting.'); return; }
@@ -2965,7 +3159,7 @@
         const accountLabel = posAccountName || clientOrg || clientName || 'Walk-in';
         const summary =
           mode === 'charge_ar'
-            ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
+            ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}${postContact ? `\nPoint person: ${postContact.name}${postContact.dept ? ` (${postContact.dept})` : ''}` : ''}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
             : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
         if (!window.confirm(summary)) return;
         setIsPostingEvent(true);
@@ -2974,6 +3168,8 @@
             doc_number: docNumber,
             date: saleDate,
             client_name: accountLabel,
+            contact_name: postContact ? postContact.name : '',
+            department: postContact ? postContact.dept : '',
             total,
             description: `${occasion || 'Event'} (${bookingCategory})${clientName ? ` — ${clientName}` : ''}`,
             mode,
@@ -3011,12 +3207,30 @@
         if (needV3()) return false;
         setIsActing(true);
         try {
-          const out = await postPosAction(posUrl, posKey, sheet, data);
-          showToast(out.duplicate ? 'Already recorded earlier — nothing changed.' : okMsg);
-          await refreshPosData(true);
-          return out;
-        } catch (err) {
-          showToast(err.message || 'The POS sheet rejected that.');
+          let payload = data;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const out = await postPosAction(posUrl, posKey, sheet, payload);
+              showToast(out.duplicate ? 'Already recorded earlier — nothing changed.' : okMsg);
+              await refreshPosData(true);
+              return out;
+            } catch (err) {
+              if (err.code === 'NEEDS_APPROVAL' || err.code === 'APPROVAL_FAILED') {
+                if (err.code === 'APPROVAL_FAILED') showToast(err.message);
+                const ap = await requestApproval();
+                if (!ap) { showToast('Cancelled. Nothing was changed.'); return false; }
+                payload = { ...data, approval: ap };
+                continue;
+              }
+              if (err.code === 'LOGIN_REQUIRED') {
+                const ok = await ensureSignedIn(true);
+                if (ok) showToast('Signed in. Please repeat that action.');
+                return false;
+              }
+              showToast(err.message || 'The POS sheet rejected that.');
+              return false;
+            }
+          }
           return false;
         } finally {
           setIsActing(false);
@@ -3080,6 +3294,16 @@
         }
       };
 
+      const [contactForm, setContactForm] = useState(null);
+      const handleSaveContact = async e => {
+        e.preventDefault();
+        const f = contactForm;
+        if (!f || !String(f.name || '').trim()) return;
+        const out = await runPosAction('Contact_Save', { contact_id: f.contact_id || undefined, client_id: clientForm.id, name: f.name, department: f.department, phone: f.phone, email: f.email, active: f.active !== false }, f.contact_id ? 'Contact updated.' : 'Point person added.');
+        if (out && out.ok) setContactForm(null);
+      };
+      const toggleContactActive = k => runPosAction('Contact_Save', { contact_id: k.id, client_id: clientForm.id, name: k.name, department: k.dept, phone: k.phone, email: k.email, active: !k.active }, k.active ? `${k.name} hidden.` : `${k.name} is active again.`);
+
       const handleHideClient = c => {
         if (!c.id) return;
         const hide = c.active !== false;
@@ -3091,6 +3315,48 @@
         if (!window.confirm(`Delete "${c.name}"? Only possible because it has no transactions.`)) return;
         runPosAction('Client_Delete', { client_id: c.id }, `${c.name} deleted.`);
       };
+
+      // ---- Process flow bar: Quote -> Confirmed -> BEO -> Billed -> Paid ----
+      const flowConfirmed = quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid';
+      const flowArRow = (posData.arLedger || []).find(r => String(r.txn_id) === String(docNumber));
+      const flowPosted = Boolean(eventPosting);
+      const flowPaid = quoteStatus === 'Fully Paid' || (eventPosting && eventPosting.mode === 'fully_paid') || Boolean(flowArRow && /^(paid|overpaid)/i.test(String(flowArRow.status || '')));
+      const flowBeoStarted = [beoWorksheets.styling, beoWorksheets.catering].some(w => w && (
+        Object.keys(w.checkedItems || {}).length > 0 ||
+        (w.tools || []).some(t => String(t.item || '').trim()) ||
+        (w.prepCrew || []).some(t => String(t.staff || '').trim())
+      )) || Object.values(beoTeamNotes || {}).some(v => String(v || '').trim());
+      const openBeo = () => {
+        if (!flowConfirmed) { showToast('Mark the deal as Confirmed first. Then the BEO is ready.'); return; }
+        setPreviewMode('beo');
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      };
+      const openThisClientLedger = () => {
+        const owner = posLedger.find(x => String(x.id) === String(posAccountId));
+        if (owner) setLedgerExpanded(owner.key);
+        setLedgerView('ledger');
+        setIsLedgerOpen(true);
+        refreshPosData(true);
+      };
+      const flowDone = [quoteStatus !== 'Draft', flowConfirmed, flowConfirmed && flowBeoStarted, flowPosted, flowPaid];
+      const flowCurrent = flowDone.indexOf(false);
+      const flowStages = [
+        { key: 'quote', label: 'Quote', hint: 'Build and send the quotation', go: () => setWiz('client') },
+        { key: 'confirmed', label: 'Confirmed', hint: 'Client agreed', go: () => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} } },
+        { key: 'beo', label: 'BEO', hint: 'Team handouts and checklists', go: openBeo },
+        { key: 'billed', label: 'Billed', hint: 'Posted to the POS as a sale or A/R', go: gotoBilling },
+        { key: 'paid', label: 'Paid', hint: 'Fully collected', go: flowPosted ? openThisClientLedger : gotoBilling }
+      ].map((st, i) => ({ ...st, state: flowDone[i] ? 'done' : i === flowCurrent ? 'current' : 'todo' }));
+      const flowNext = (() => {
+        if (quoteStatus === 'Draft') return { label: 'Mark as sent', note: 'Save the quote, then send it to the client.', action: () => handleQuoteStatusChange('Sent') };
+        if (quoteStatus === 'Sent') return { label: 'Mark as confirmed', note: 'Waiting for the client to agree.', action: () => handleQuoteStatusChange('Confirmed') };
+        if (!flowPosted && !flowPaid) {
+          if (!flowBeoStarted) return { label: 'Open BEO', note: 'Confirmed. Prepare the team handouts.', action: openBeo, alt: { label: 'Skip to billing', action: gotoBilling } };
+          return { label: 'Bill this event', note: 'BEO started. Ready to bill.', action: gotoBilling };
+        }
+        if (flowPosted && !flowPaid) return { label: 'View client ledger', note: 'Billed. Waiting for payment, recorded in the POS.', action: openThisClientLedger };
+        return { label: 'Complete ✓', note: 'Billed and fully paid.', action: null };
+      })();
 
       // ---- Audit & Reports ----
       const [isAuditOpen, setIsAuditOpen] = useState(false);
@@ -3263,7 +3529,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -3394,6 +3660,7 @@
         setPayments(asDuplicate ? [] : q.payments || []);
         setPosAccountId(q.posAccountId || '');
         setPosAccountName(q.posAccountName || '');
+        setPosContactId(q.posContactId || '');
         setEventPosting(asDuplicate ? null : q.eventPosting || null);
         setPostDepositIds(null);
         setPostSaleDate('');
@@ -3858,33 +4125,9 @@
               </nav>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={handleNewQuotationReset} className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5">
+                <button type="button" onClick={handleNewQuotationReset} className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5">
                   <i className="fa-solid fa-file-circle-plus text-gold-400"></i>
                   <span className="hidden md:inline">New Quote</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLedgerView('ledger'); setIsLedgerOpen(true); refreshPosData(true); }}
-                  className="px-2.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 border border-gold-600 text-xs font-extrabold flex items-center gap-1.5"
-                >
-                  <span aria-hidden="true">📒</span>
-                  <span className="hidden md:inline">Client Ledger</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLedgerShowAll(true); setLedgerView('directory'); setIsLedgerOpen(true); refreshPosData(true); }}
-                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
-                >
-                  <span aria-hidden="true">👥</span>
-                  <span className="hidden md:inline">Clients</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openAudit}
-                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
-                >
-                  <span aria-hidden="true">🛡️</span>
-                  <span className="hidden md:inline">Audit &amp; Reports</span>
                 </button>
                 <button
                   type="button"
@@ -3894,28 +4137,31 @@
                       syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true, quotesSheetUrl);
                     }
                   }}
-                  className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
                 >
                   <i className="fa-solid fa-folder-open text-gold-400"></i>
                   <span className="hidden md:inline">Saved ({savedQuotes.length})</span>
                 </button>
-                <button type="button" onClick={() => setIsProfileModalOpen(true)} className="px-2.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5" title="Business Profile & Logo">
-                  <i className="fa-solid fa-building-columns text-gold-400"></i>
-                  <span className="hidden lg:inline">Profile</span>
-                </button>
-                <button type="button" onClick={() => setIsSyncModalOpen(true)} className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-gold-300 border border-gold-500/30 text-xs font-bold flex items-center gap-1.5">
-                  <i className={`fa-solid fa-rotate ${isSyncingSheets ? 'animate-spin' : ''}`}></i>
-                  <span>{allSheetsSynced ? '4 Sheets Live' : 'Sheets Sync'}</span>
-                  <span className={`w-2 h-2 rounded-full ${allSheetsSynced ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
-                </button>
-                <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shadow">
-                  <i className="fa-brands fa-facebook-messenger"></i>
-                  <span className="hidden sm:inline">Chat Copy</span>
-                </button>
-                <button type="button" onClick={handleDownloadJpeg} className="px-3 py-2 rounded-xl bg-cream-100 hover:bg-white text-espresso-950 text-xs font-bold flex items-center gap-1.5 shadow">
-                  <i className="fa-solid fa-image text-gold-600"></i>
-                  <span>JPEG</span>
-                </button>
+                <HeaderMenu strong icon="📒" label="Clients & A/R" items={[
+                  { label: 'Client List', hint: 'directory', onClick: () => { setLedgerShowAll(true); setLedgerView('directory'); setIsLedgerOpen(true); refreshPosData(true); } },
+                  { label: 'Client Ledger', hint: 'statements', onClick: () => { setLedgerView('ledger'); setIsLedgerOpen(true); refreshPosData(true); } },
+                  ...(isOwner ? [{ label: 'Audit & Reports', hint: 'aging, log', onClick: openAudit }] : [])
+                ]} />
+                <HeaderMenu icon="📤" label="Share" items={[
+                  { label: 'Copy for chat', hint: 'Messenger', onClick: handleCopyMessengerSummary },
+                  { label: 'Download JPEG', onClick: handleDownloadJpeg }
+                ]} />
+                <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
+                  { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
+                  { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) }
+                ]} />
+                <HeaderMenu icon="🔑" label={authUser ? `${authUser.name} · ${authUser.role}` : authInfo.authRequired ? 'Sign in' : 'Access'} dot={authUser ? 'ok' : authInfo.authRequired ? 'warn' : (authInfo.known && authInfo.setupNeeded ? 'warn' : '')} items={[
+                  ...(authUser ? [{ label: 'Change my PIN', onClick: handleChangePin }, { label: 'Sign out', onClick: handleSignOut }] : []),
+                  ...(!authUser && authInfo.authRequired ? [{ label: 'Sign in', onClick: () => ensureSignedIn(true).then(ok => { if (ok) refreshPosData(true); }) }] : []),
+                  ...(authInfo.setupNeeded ? [{ label: 'Create owner account', hint: 'first step', onClick: handleSetupOwner }] : []),
+                  ...(isOwner && authInfo.authRequired ? [{ label: 'Staff & access', hint: 'owner', onClick: openStaff }] : []),
+                  ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
+                ]} />
                 <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
                   <i className="fa-solid fa-print"></i>
                   <span>Print A4</span>
@@ -3925,7 +4171,35 @@
           </header>
 
           {/* TAB 1: QUOTATION BUILDER & LIVE A4 / TEAM BEO PREVIEW */}
-          {activeTab === 'builder' && (
+          {authInfo.known && authInfo.setupNeeded && (
+            <div className="no-print bg-amber-100 border-b border-amber-300 px-4 py-2 text-xs font-bold text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <span>No owner account yet. Until one exists, anyone with the POS link can post and change records.</span>
+              <button type="button" onClick={handleSetupOwner} className="px-3 py-1 rounded-lg bg-amber-950 text-amber-50 font-extrabold">Create owner account</button>
+            </div>
+          )}
+
+          {activeTab === 'builder' && (<>
+            <div className="no-print bg-white border-b border-cream-200">
+              <div className="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-3">
+                <ol className="flex items-center gap-1 sm:gap-2 flex-1 min-w-[280px] overflow-x-auto">
+                  {flowStages.map((st, i) => (
+                    <li key={st.key} className="flex items-center gap-1 sm:gap-2 shrink-0">
+                      <button type="button" onClick={st.go} title={st.hint} className="flex items-center gap-1.5 group">
+                        <span className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center border ${st.state === 'done' ? 'bg-emerald-600 border-emerald-600 text-white' : st.state === 'current' ? 'bg-espresso-950 border-espresso-950 text-gold-300 ring-2 ring-gold-400/60' : 'bg-white border-cream-200 text-espresso-800/60'}`}>{st.state === 'done' ? '✓' : i + 1}</span>
+                        <span className={`text-xs font-bold hidden sm:inline ${st.state === 'current' ? 'text-espresso-950' : st.state === 'done' ? 'text-emerald-700' : 'text-espresso-800/60'}`}>{st.label}</span>
+                      </button>
+                      {i < flowStages.length - 1 && <span className={`w-4 sm:w-8 h-px ${st.state === 'done' ? 'bg-emerald-500' : 'bg-cream-200'}`}></span>}
+                    </li>
+                  ))}
+                </ol>
+                <div className="flex items-center gap-2 ml-auto">
+                  <span className="text-[11px] text-espresso-800/75 hidden md:inline">{flowNext.note}</span>
+                  {flowNext.alt && <button type="button" onClick={flowNext.alt.action} className="text-[11px] font-bold text-espresso-800 underline">{flowNext.alt.label}</button>}
+                  {flowNext.action && <button type="button" onClick={flowNext.action} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold shadow">{flowNext.label}</button>}
+                  {!flowNext.action && <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold">{flowNext.label}</span>}
+                </div>
+              </div>
+            </div>
             <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               {/* LEFT PANE: FORM BUILDER */}
               <div className="no-print xl:col-span-6 space-y-5">
@@ -3977,6 +4251,16 @@
                   </div>
                 </section>
 
+                <nav className="bg-white rounded-2xl p-1.5 border border-cream-200 shadow-sm flex gap-1 overflow-x-auto">
+                  {wizSteps.map((st, i) => (
+                    <button key={st.key} type="button" onClick={() => setWiz(st.key)} className={`flex-1 min-w-[96px] px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 ${wizKey === st.key ? 'bg-espresso-950 text-gold-300 shadow' : 'text-espresso-800 hover:bg-cream-100'}`}>
+                      <span className={`w-5 h-5 rounded-md text-[10px] flex items-center justify-center ${wizKey === st.key ? 'bg-gold-400 text-espresso-950' : 'bg-cream-100'}`}>{i + 1}</span>
+                      <span>{st.label}</span>
+                    </button>
+                  ))}
+                </nav>
+
+                <div className={wizKey === 'client' ? 'space-y-5' : 'hidden'}>
                 {/* STEP 1: BOOKING CATEGORY & CLIENT DETAILS */}
                 <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -4063,6 +4347,7 @@
                         const a = (posData.clientAccounts || []).find(x => String(x.id) === e.target.value);
                         setPosAccountId(a ? String(a.id) : '');
                         setPosAccountName(a ? a.name : '');
+                        setPosContactId('');
                         setPostDepositIds(null);
                         if (a && !clientOrg.trim()) setClientOrg(a.name);
                       }}
@@ -4074,6 +4359,20 @@
                         <option key={a.id} value={String(a.id)}>{a.name}{a.type ? ` · ${a.type}` : ''}</option>
                       ))}
                     </select>
+                    {posAccountId && (() => {
+                      const owner = posLedger.find(x => String(x.id) === String(posAccountId));
+                      const cons = ((owner && owner.contacts) || []).filter(k => k.active || k.id === posContactId);
+                      return (
+                        <div className="pt-1">
+                          <label className="block text-xs font-bold text-espresso-900 mb-1">Point person / department <span className="font-normal text-espresso-800/70">(who handles this transaction)</span></label>
+                          <select value={posContactId} disabled={Boolean(eventPosting)} onChange={e => setPosContactId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-white text-sm disabled:opacity-60">
+                            <option value="">— Not specified —</option>
+                            {cons.map(k => <option key={k.id} value={k.id}>{k.name}{k.dept ? ` · ${k.dept}` : ''}</option>)}
+                          </select>
+                          {cons.length === 0 && <div className="text-[10px] text-espresso-800/70 mt-1">No point persons listed for this client yet. Add them in 👥 Clients → Edit.</div>}
+                        </div>
+                      );
+                    })()}
                     <div className="text-[10px] text-espresso-800/70">
                       {posStatus.ok ? 'Required to Charge to A/R (e.g., LGU). A Fully Paid event can be walk-in.' : 'POS sheet not connected yet — open Sheets Sync to check the POS link.'}
                     </div>
@@ -4242,6 +4541,9 @@
                   </div>
                 </section>
 
+                </div>
+
+                <div className={wizKey === 'menu' ? 'space-y-5' : 'hidden'}>
                 {/* STEP 2: PACKAGE & BUILT-IN BUFFET MENU PLAN (CELEBRATIONS) */}
                 {showPackageStep && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
@@ -5389,6 +5691,9 @@
                   </section>
                 )}
 
+                </div>
+
+                <div className={wizKey === 'services' ? 'space-y-5' : 'hidden'}>
                 {/* STEP 4: EVENT SERVICES / RENTALS */}
                 {bookingCategory !== 'seminar' && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
@@ -5537,6 +5842,9 @@
                   </section>
                 )}
 
+                </div>
+
+                <div className={wizKey === 'pricing' ? 'space-y-5' : 'hidden'}>
                 {/* STEP 6: DISCOUNTS, TAXES & PAYMENT LEDGER */}
                 <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
                   <div className="flex items-center justify-between border-b border-cream-200 pb-3">
@@ -5544,7 +5852,7 @@
                       <span className="w-6 h-6 rounded-lg bg-espresso-950 text-gold-400 text-xs font-sans font-extrabold flex items-center justify-center">
                         {stepNumbers.payments}
                       </span>
-                      <span>Discounts, Taxes &amp; Posting to POS</span>
+                      <span>Discounts &amp; Taxes</span>
                     </h2>
                     <span className="font-mono text-xs font-bold text-espresso-800">Balance: {formatCurrency(totals.balanceDue)}</span>
                   </div>
@@ -5577,115 +5885,6 @@
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-gold-400/60 bg-cream-50 p-4 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="font-serif text-base font-bold text-espresso-950">Post to POS &mdash; Sales &amp; A/R</div>
-                        <div className="text-[11px] text-espresso-800/75 max-w-xl">
-                          Posts the <strong>full bill once</strong>, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
-                        </div>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
-                    </div>
-
-                    {eventPosting ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
-                        <div className="font-extrabold">
-                          ✓ Posted as {eventPosting.mode === 'fully_paid' ? 'a Fully Paid sale' : 'Charge to A/R'} &middot; {formatPrettyDate(eventPosting.date)} &middot; {formatCurrency(eventPosting.total)}
-                        </div>
-                        {eventPosting.depositsApplied > 0 && <div>Deposits applied: {formatCurrency(eventPosting.depositsApplied)}</div>}
-                        <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
-                        <div className="flex flex-wrap gap-3">
-                          <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
-                          <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
-                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid' && (
-                          <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">Set Deal Status to <strong>Confirmed</strong> to enable posting.</div>
-                        )}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Sale / billing date</label>
-                            <input type="date" value={postSaleDate || eventDate || ''} onChange={e => setPostSaleDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Bill-to</label>
-                            <div className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold">{posAccountName || 'Walk-in (Fully Paid only)'}</div>
-                          </div>
-                        </div>
-
-                        {posAccountName && (
-                          <div className="space-y-1">
-                            <div className="text-[11px] font-bold text-espresso-900">Held deposits for this account <span className="font-normal text-espresso-800/70">&mdash; tick the ones that belong to this event</span></div>
-                            {heldDeposits.length === 0 ? (
-                              <div className="text-[11px] text-espresso-800/70 italic">No held deposits found in the POS Collections for this account.</div>
-                            ) : (
-                              heldDeposits.map(c => {
-                                const on = selectedDeposits.some(x => String(x.collection_id) === String(c.collection_id));
-                                return (
-                                  <label key={c.collection_id} className="flex items-center justify-between gap-2 bg-white border border-cream-200 rounded-lg px-3 py-1.5 text-xs cursor-pointer">
-                                    <span className="flex items-center gap-2">
-                                      <input type="checkbox" checked={on} onChange={() => toggleDepositSelection(c.collection_id)} className="accent-espresso-950" />
-                                      <span>{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_type || 'Deposit'}{c.notes ? ` · ${c.notes}` : ''}</span>
-                                    </span>
-                                    <span className="font-mono font-bold">{formatCurrency(c.amount_collected)}</span>
-                                  </label>
-                                );
-                              })
-                            )}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-3 gap-2 text-[11px]">
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Bill</div><div className="font-mono font-extrabold">{formatCurrency(totals.grandTotal)}</div></div>
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Deposits applied</div><div className="font-mono font-extrabold text-emerald-700">{formatCurrency(depositsToApply)}</div></div>
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">A/R balance if charged</div><div className="font-mono font-extrabold text-amber-700">{formatCurrency(Math.max(0, totals.grandTotal - depositsToApply))}</div></div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; payment method</label>
-                            <select value={postPayMethod} onChange={e => setPostPayMethod(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
-                              <option value="Cash">Cash</option>
-                              <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
-                              <option value="Check / LGU ADA">Check / LGU ADA</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
-                            <input type="text" value={postOrNumber} onChange={e => setPostOrNumber(e.target.value)} placeholder="Official receipt no. (optional)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('charge_ar')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">
-                            {isPostingEvent ? 'Posting…' : 'Post as Charge to A/R'}
-                          </button>
-                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('fully_paid')} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">
-                            {isPostingEvent ? 'Posting…' : 'Post as Fully Paid'}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {payments.length > 0 && (
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-extrabold uppercase text-espresso-800/70">Earlier payment entries (from older versions of this quote)</div>
-                      {payments.map(p => (
-                        <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
-                          <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
-                            <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </section>
 
                 {/* FINAL SECTION: TERMS, RENTAL DEPOSIT & PO / LGU REFERENCE */}
@@ -5807,6 +6006,131 @@
                     </div>
                   )}
                 </section>
+                </div>
+
+                <div className={wizKey === 'billing' ? 'space-y-5' : 'hidden'}>
+                <section id="billing-panel" className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between border-b border-cream-200 pb-3">
+                    <h2 className="font-serif text-lg font-bold text-espresso-950">Billing &amp; Payments</h2>
+                    <span className="font-mono text-xs font-bold text-espresso-800">Bill: {formatCurrency(totals.grandTotal)}</span>
+                  </div>
+                  <div className="rounded-2xl border border-gold-400/60 bg-cream-50 p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="font-serif text-base font-bold text-espresso-950">Post to POS &mdash; Sales &amp; A/R</div>
+                        <div className="text-[11px] text-espresso-800/75 max-w-xl">
+                          Posts the <strong>full bill once</strong>, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
+                    </div>
+
+                    {eventPosting ? (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
+                        <div className="font-extrabold">
+                          ✓ Posted as {eventPosting.mode === 'fully_paid' ? 'a Fully Paid sale' : 'Charge to A/R'} &middot; {formatPrettyDate(eventPosting.date)} &middot; {formatCurrency(eventPosting.total)}
+                        </div>
+                        {eventPosting.depositsApplied > 0 && <div>Deposits applied: {formatCurrency(eventPosting.depositsApplied)}</div>}
+                        <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
+                        <div className="flex flex-wrap gap-3">
+                          <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
+                          <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
+                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid' && (
+                          <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">Set Deal Status to <strong>Confirmed</strong> to enable posting.</div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Sale / billing date</label>
+                            <input type="date" value={postSaleDate || eventDate || ''} onChange={e => setPostSaleDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Bill-to</label>
+                            <div className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold">{posAccountName || 'Walk-in (Fully Paid only)'}{postContact ? <span className="font-normal text-espresso-800/70"> · {postContact.name}{postContact.dept ? ` (${postContact.dept})` : ''}</span> : null}</div>
+                          </div>
+                        </div>
+
+                        {posAccountName && (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-bold text-espresso-900">Held deposits for this account <span className="font-normal text-espresso-800/70">&mdash; tick the ones that belong to this event</span></div>
+                            {heldDeposits.length === 0 ? (
+                              <div className="text-[11px] text-espresso-800/70 italic">No held deposits found in the POS Collections for this account.</div>
+                            ) : (
+                              heldDeposits.map(c => {
+                                const on = selectedDeposits.some(x => String(x.collection_id) === String(c.collection_id));
+                                return (
+                                  <label key={c.collection_id} className="flex items-center justify-between gap-2 bg-white border border-cream-200 rounded-lg px-3 py-1.5 text-xs cursor-pointer">
+                                    <span className="flex items-center gap-2">
+                                      <input type="checkbox" checked={on} onChange={() => toggleDepositSelection(c.collection_id)} className="accent-espresso-950" />
+                                      <span>{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_type || 'Deposit'}{c.notes ? ` · ${c.notes}` : ''}</span>
+                                    </span>
+                                    <span className="font-mono font-bold">{formatCurrency(c.amount_collected)}</span>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Bill</div><div className="font-mono font-extrabold">{formatCurrency(totals.grandTotal)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Deposits applied</div><div className="font-mono font-extrabold text-emerald-700">{formatCurrency(depositsToApply)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">A/R balance if charged</div><div className="font-mono font-extrabold text-amber-700">{formatCurrency(Math.max(0, totals.grandTotal - depositsToApply))}</div></div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; payment method</label>
+                            <select value={postPayMethod} onChange={e => setPostPayMethod(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
+                              <option value="Cash">Cash</option>
+                              <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
+                              <option value="Check / LGU ADA">Check / LGU ADA</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
+                            <input type="text" value={postOrNumber} onChange={e => setPostOrNumber(e.target.value)} placeholder="Official receipt no. (optional)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('charge_ar')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Charge to A/R'}
+                          </button>
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('fully_paid')} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Fully Paid'}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {payments.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-extrabold uppercase text-espresso-800/70">Earlier payment entries (from older versions of this quote)</div>
+                      {payments.map(p => (
+                        <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
+                          <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
+                            <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 bg-white rounded-2xl p-3 border border-cream-200 shadow-sm">
+                  <button type="button" disabled={wizIndex <= 0} onClick={() => goWiz(-1)} className="px-4 py-2 rounded-xl bg-cream-100 text-xs font-extrabold disabled:opacity-40">← Back{wizIndex > 0 ? `: ${wizSteps[wizIndex - 1].label}` : ''}</button>
+                  <span className="text-[11px] text-espresso-800/70 hidden sm:inline">Step {wizIndex + 1} of {wizSteps.length}</span>
+                  <button type="button" disabled={wizIndex >= wizSteps.length - 1} onClick={() => goWiz(1)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-40">{wizIndex < wizSteps.length - 1 ? `Next: ${wizSteps[wizIndex + 1].label} →` : 'Last step'}</button>
+                </div>
               </div>
 
               {/* RIGHT PANE: LIVE A4 CLIENT PRINTOUT OR TEAM-SPECIFIC ZERO-PRICE BEO GUIDES */}
@@ -7334,7 +7658,7 @@
                 )}
               </div>
             </main>
-          )}
+          </>)}
 
           {/* TAB 2: OFFICIAL PACKAGES & SAMPLE MENUS RATE CARD */}
           {activeTab === 'packages' && (
@@ -7495,7 +7819,7 @@
                           <tr key={c.key} onClick={() => { setLedgerExpanded(c.key); setLedgerView('ledger'); }} className={`border-t border-cream-200 cursor-pointer hover:bg-cream-50 ${c.active === false ? 'opacity-50' : ''}`}>
                             <td className="py-1.5 px-2"><div className="font-extrabold text-espresso-950">{c.name}{c.active === false && <span className="ml-1 text-[10px] font-semibold">(hidden)</span>}</div><div className="font-mono text-[10px] text-espresso-800/60">{c.id || 'no ID yet'}</div></td>
                             <td className="py-1.5 px-2">{c.type || '—'}<div className="text-[10px] text-espresso-800/70">{c.terms || '—'}</div></td>
-                            <td className="py-1.5 px-2">{c.contact || '—'}<div className="font-mono text-[10px] text-espresso-800/70">{c.phone}</div></td>
+                            <td className="py-1.5 px-2">{c.contacts.filter(k => k.active).length > 0 ? <>{c.contacts.filter(k => k.active)[0].name}{c.contacts.filter(k => k.active)[0].dept ? ` · ${c.contacts.filter(k => k.active)[0].dept}` : ''}{c.contacts.filter(k => k.active).length > 1 && <span className="text-espresso-800/60"> +{c.contacts.filter(k => k.active).length - 1} more</span>}</> : (c.contact || '—')}<div className="font-mono text-[10px] text-espresso-800/70">{c.phone}</div></td>
                             <td className="py-1.5 px-2 text-right font-mono">{formatCurrency(c.charged)}<div className="text-[10px] text-espresso-800/60">{charges} charge(s)</div></td>
                             <td className="py-1.5 px-2 text-right font-mono text-emerald-700">{formatCurrency(c.paid)}</td>
                             <td className={`py-1.5 px-2 text-right font-mono font-extrabold ${c.balance > 0.004 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(c.balance)}{c.credit > 0.004 && <div className="text-[10px] text-sky-700 font-semibold">credit {formatCurrency(c.credit)}</div>}</td>
@@ -7548,6 +7872,7 @@
                             <div>
                               <div className="text-base font-extrabold text-espresso-950">{c.name}{c.active === false && <span className="ml-2 text-[10px] font-semibold text-espresso-800/70">(hidden)</span>}</div>
                               <div className="text-[11px] text-espresso-800/75">{[c.id, c.type, c.contact, c.phone, c.terms && `Terms: ${c.terms}`].filter(Boolean).join(' · ') || 'No details yet'}</div>
+                              {c.contacts.filter(k => k.active).length > 0 && <div className="text-[11px] text-espresso-800/75 mt-0.5">Point persons: {c.contacts.filter(k => k.active).map(k => `${k.name}${k.dept ? ` (${k.dept})` : ''}`).join(' · ')}</div>}
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {c.id && <button type="button" onClick={() => setClientForm({ id: c.id, name: c.name, type: c.type || 'Corporate / Business', contactPerson: c.contact, phone: c.phone, terms: c.terms || '15 Days' })} className="px-3 py-1.5 rounded-lg bg-white border border-cream-200 text-[11px] font-bold">Edit</button>}
@@ -7575,7 +7900,7 @@
                                   <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white rounded-t-xl">
                                     <div className="min-w-0">
                                       <div className="text-xs font-extrabold text-espresso-950"><span className="font-mono">{x.doc}</span> <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${chipCls}`}>{chipText}</span></div>
-                                      <div className="text-[10px] text-espresso-800/70 truncate">{ledgerDate(x.date)}{head ? ` · ${String(head.desc).replace(/^Charge to A\/R — /, '').replace(/^Charge to A\/R$/, 'Charge to A/R')}` : ''}</div>
+                                      <div className="text-[10px] text-espresso-800/70 truncate">{ledgerDate(x.date)}{x.contact ? ` · Handled by ${x.contact}${x.dept ? ` (${x.dept})` : ''}` : ''}{head ? ` · ${String(head.desc).replace(/^Charge to A\/R — /, '').replace(/^Charge to A\/R$/, 'Charge to A/R')}` : ''}</div>
                                     </div>
                                     <div className="flex items-center gap-4 font-mono text-[11px]">
                                       <span>Bill <strong>{formatCurrency(x.due)}</strong></span>
@@ -7624,6 +7949,82 @@
             </div>
           )}
 
+          {formDlg && (
+            <div className="no-print fixed inset-0 z-[80] bg-espresso-950/70 flex items-center justify-center p-4">
+              <form onSubmit={e => { e.preventDefault(); closeForm(formDlg.values); }} className="bg-white rounded-2xl max-w-sm w-full p-5 border border-cream-200 shadow-2xl space-y-3">
+                <h3 className="font-serif text-lg font-bold text-espresso-950">{formDlg.title}</h3>
+                {formDlg.note && <p className="text-[11px] text-espresso-800/80">{formDlg.note}</p>}
+                {(formDlg.fields || []).map(f => (
+                  <div key={f.key}>
+                    <label className="block text-[11px] font-bold text-espresso-900 mb-1">{f.label}</label>
+                    {f.type === 'select' ? (
+                      <select value={formDlg.values[f.key]} onChange={e => setFormDlg(d => ({ ...d, values: { ...d.values, [f.key]: e.target.value } }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm">
+                        {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        type={f.type === 'password' ? 'password' : 'text'}
+                        inputMode={f.type === 'password' ? 'numeric' : undefined}
+                        autoComplete="off"
+                        required
+                        autoFocus={f === formDlg.fields[0]}
+                        value={formDlg.values[f.key] || ''}
+                        onChange={e => setFormDlg(d => ({ ...d, values: { ...d.values, [f.key]: e.target.value } }))}
+                        className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm"
+                      />
+                    )}
+                  </div>
+                ))}
+                <div className="flex justify-end gap-2 pt-1">
+                  {formDlg.cancelable && <button type="button" onClick={() => closeForm(null)} className="px-3 py-2 rounded-xl bg-cream-100 text-xs font-bold">Cancel</button>}
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">{formDlg.submit || 'OK'}</button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {isStaffOpen && (
+            <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-3xl w-full p-5 border border-cream-200 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3 border-b border-cream-200 pb-3">
+                  <div>
+                    <h3 className="font-serif text-xl font-bold text-espresso-950">Staff &amp; access</h3>
+                    <p className="text-[11px] text-espresso-800/75">Everyone signs in with a name and a PIN. The role decides what they can do. Voids and refunds need the owner, either signed in or approving on someone else's screen.</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={addStaff} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-extrabold">+ Add person</button>
+                    <button type="button" onClick={() => setIsStaffOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-cream-200">
+                  <table className="w-full text-[11px] border-collapse">
+                    <thead><tr className="bg-cream-50 text-left text-[9px] uppercase tracking-wider text-espresso-800/70"><th className="py-1.5 px-2">Name</th><th className="py-1.5 px-2">Role</th><th className="py-1.5 px-2">Last sign-in</th><th className="py-1.5 px-2">Status</th><th></th></tr></thead>
+                    <tbody>
+                      {staffLoading && <tr><td colSpan={5} className="py-4 text-center text-espresso-800/70">Loading…</td></tr>}
+                      {!staffLoading && staffList.map(u => (
+                        <tr key={u.id} className={`border-t border-cream-200 ${u.active ? '' : 'opacity-50'}`}>
+                          <td className="py-1.5 px-2 font-bold">{u.name}<div className="font-mono text-[10px] font-normal text-espresso-800/60">{u.id}</div></td>
+                          <td className="py-1.5 px-2">
+                            <select value={u.role} onChange={e => staffAction('Staff_Save', { user_id: u.id, name: u.name, role: e.target.value }, `${u.name} is now ${e.target.value}.`)} className="px-2 py-1 rounded-lg border border-cream-200 text-xs">
+                              {ROLE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
+                            </select>
+                          </td>
+                          <td className="py-1.5 px-2 whitespace-nowrap">{u.lastLogin ? fmtTs(u.lastLogin) : 'never'}</td>
+                          <td className="py-1.5 px-2">{u.active ? 'Active' : 'Off'}</td>
+                          <td className="py-1.5 px-2 whitespace-nowrap">
+                            <button type="button" onClick={() => resetStaffPin(u)} className="font-bold underline mr-3">Reset PIN</button>
+                            <button type="button" onClick={() => staffAction('Staff_Active', { user_id: u.id, active: !u.active }, u.active ? `${u.name} switched off.` : `${u.name} is active again.`)} className="font-bold underline">{u.active ? 'Switch off' : 'Switch on'}</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-[10px] text-espresso-800/70">A person who leaves: switch them off. Their name stays on past records. Forgotten PIN: Reset PIN. Five wrong PINs lock a name for 10 minutes.</p>
+              </div>
+            </div>
+          )}
+
           {clientForm && (
             <div className="no-print fixed inset-0 z-[60] bg-espresso-950/70 flex items-center justify-center p-4">
               <form onSubmit={handleSaveClient} className="bg-white rounded-2xl max-w-md w-full p-5 border border-cream-200 shadow-2xl space-y-3">
@@ -7641,8 +8042,43 @@
                   </select>
                 </div>
                 {clientForm.id && <p className="text-[10px] text-espresso-800/70">Changing the name updates it on every past charge and payment of this client.</p>}
+                {clientForm.id ? (() => {
+                  const owner = posLedger.find(x => String(x.id) === String(clientForm.id));
+                  const cons = (owner && owner.contacts) || [];
+                  return (
+                    <div className="rounded-xl border border-cream-200">
+                      <div className="px-3 py-2 bg-cream-50 flex items-center justify-between rounded-t-xl">
+                        <div className="text-[11px] font-extrabold text-espresso-950">Point persons / departments ({cons.filter(k => k.active).length})</div>
+                        <button type="button" onClick={() => setContactForm({ contact_id: '', name: '', department: '', phone: '', email: '', active: true })} className="text-[11px] font-bold text-emerald-700 underline">+ Add</button>
+                      </div>
+                      {cons.length === 0 && !contactForm && <div className="px-3 py-2 text-[11px] text-espresso-800/70">None yet. Add each person or department that handles transactions for this client.</div>}
+                      {cons.map(k => (
+                        <div key={k.id} className={`px-3 py-1.5 border-t border-cream-200 text-[11px] flex items-center justify-between gap-2 ${k.active ? '' : 'opacity-50'}`}>
+                          <div className="min-w-0"><div className="font-bold truncate">{k.name}{k.dept ? ` · ${k.dept}` : ''}</div><div className="text-[10px] text-espresso-800/70 truncate">{[k.phone, k.email].filter(Boolean).join(' · ') || '—'}</div></div>
+                          <span className="flex gap-2 shrink-0">
+                            <button type="button" onClick={() => setContactForm({ contact_id: k.id, name: k.name, department: k.dept, phone: k.phone, email: k.email, active: k.active })} className="font-bold underline">Edit</button>
+                            <button type="button" disabled={isActing} onClick={() => toggleContactActive(k)} className="font-bold underline disabled:opacity-50">{k.active ? 'Hide' : 'Unhide'}</button>
+                          </span>
+                        </div>
+                      ))}
+                      {contactForm && (
+                        <div className="p-3 border-t border-cream-200 space-y-2 bg-cream-50/60 rounded-b-xl">
+                          <div className="grid grid-cols-2 gap-2">
+                            {[['name', 'Name *'], ['department', 'Department / office'], ['phone', 'Phone'], ['email', 'Email']].map(([k, label]) => (
+                              <input key={k} type="text" placeholder={label} value={contactForm[k] || ''} onChange={e => setContactForm(f => ({ ...f, [k]: e.target.value }))} className="px-2.5 py-1.5 rounded-lg border border-cream-200 text-xs" />
+                            ))}
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setContactForm(null)} className="px-2.5 py-1 rounded-lg bg-cream-100 text-[11px] font-bold">Cancel</button>
+                            <button type="button" disabled={isActing} onClick={handleSaveContact} className="px-3 py-1 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold disabled:opacity-50">Save person</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })() : <p className="text-[10px] text-espresso-800/70">Save the client first, then edit it to add point persons and departments.</p>}
                 <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setClientForm(null)} className="px-3 py-2 rounded-xl bg-cream-100 text-xs font-bold">Cancel</button>
+                  <button type="button" onClick={() => { setClientForm(null); setContactForm(null); }} className="px-3 py-2 rounded-xl bg-cream-100 text-xs font-bold">Close</button>
                   <button type="submit" disabled={isActing} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">{isActing ? 'Saving…' : 'Save'}</button>
                 </div>
               </form>
