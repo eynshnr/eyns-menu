@@ -1036,6 +1036,117 @@
       throw new Error(`Could not connect (${lastErr}). Paste a valid Google Sheet link.`);
     }
 
+    // =========================================================================
+    // POS LINK: read A/R charges, payments & held deposits from the POS workbook
+    // =========================================================================
+    const POS_BRIDGE_DEFAULT =
+      'https://script.google.com/macros/s/AKfycbxbI-kLMfQlt3r4SsRVdZfa3GoPKPKTWCiV96IOhBxro0-05GXaQeoFQbAt_8K3tg5K/exec';
+    const POS_URL_STORAGE_KEY = 'eyns_pos_bridge_url_v1';
+    const POS_KEY_STORAGE_KEY = 'eyns_pos_bridge_key_v1';
+
+    async function fetchPosData(baseUrl, apiKey) {
+      const clean = String(baseUrl || '').trim();
+      if (!clean) throw new Error('POS Web App URL is not set.');
+      const sep = clean.includes('?') ? '&' : '?';
+      const keyPart = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+      const res = await fetch(`${clean}${sep}action=bootstrap${keyPart}&_ts=${Date.now()}`, { method: 'GET', cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status} reading the POS sheet`);
+      const data = await res.json();
+      if (!data || data.ok === false) throw new Error((data && data.error) || 'POS sheet returned an error');
+      return data;
+    }
+
+    async function postPosAction(baseUrl, apiKey, sheet, data) {
+      const clean = String(baseUrl || '').trim();
+      if (!clean) throw new Error('POS Web App URL is not set.');
+      const res = await fetch(clean, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet, data, key: apiKey || undefined, timestamp: new Date().toISOString() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const out = await res.json();
+      if (!out || out.ok === false) throw new Error((out && out.error) || 'POS sheet rejected the request');
+      return out;
+    }
+
+    // Sheet dates come back as ISO timestamps (UTC). Convert to the viewer's local calendar day.
+    function posDateStr(v) {
+      if (v === null || v === undefined || v === '') return '';
+      const s = String(v);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s.slice(0, 10);
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    // Builds one consolidated, per-client transaction history (charges, deposit credits, payments).
+    function buildPosLedger(pos) {
+      const norm = s => String(s || '').trim().toLowerCase();
+      const num = v => Number(v) || 0;
+      const order = { Charge: 0, 'Deposit applied': 1, Payment: 2 };
+      const map = new Map();
+      const ensure = (name, extra) => {
+        const display = String(name || '').trim() || '(No account name)';
+        const key = norm(display);
+        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
+        const c = map.get(key);
+        if (extra) {
+          if (extra.id && !c.id) c.id = extra.id;
+          if (extra.contact && !c.contact) c.contact = extra.contact;
+          if (extra.phone && !c.phone) c.phone = extra.phone;
+          if (extra.terms && !c.terms) c.terms = extra.terms;
+        }
+        return c;
+      };
+
+      (pos.clientAccounts || []).forEach(a => ensure(a.name, { id: a.id, contact: a.contactPerson, phone: a.phone, terms: a.terms }));
+
+      const payments = pos.arPayments || [];
+      (pos.arLedger || []).forEach(r => {
+        if (/^void/i.test(String(r.status || ''))) return;
+        const c = ensure(r.account_name);
+        const txn = String(r.txn_id || '');
+        const chargeDate = posDateStr(r.business_date);
+        c.entries.push({ date: chargeDate, doc: txn, type: 'Charge', desc: `Charge to A/R${r.description ? ` — ${r.description}` : ''}`, debit: num(r.amount_due), credit: 0, ref: '', method: '' });
+        let paidSum = 0;
+        payments.filter(p => String(p.txn_id) === txn).forEach(p => {
+          const amt = num(p.amount);
+          paidSum += amt;
+          const isDep = /deposit applied/i.test(String(p.method || ''));
+          c.entries.push({
+            date: posDateStr(p.business_date), doc: txn, type: isDep ? 'Deposit applied' : 'Payment',
+            desc: isDep ? `Deposit applied${p.notes ? ` (${p.notes})` : ''}` : `Payment${p.method ? ` — ${p.method}` : ''}`,
+            debit: 0, credit: amt, ref: p.cr_number || '', method: p.method || ''
+          });
+        });
+        const legacy = num(r.amount_paid) - paidSum;
+        if (legacy > 0.004) {
+          c.entries.push({ date: posDateStr(r.collection_date) || chargeDate, doc: txn, type: 'Payment', desc: 'Payment', debit: 0, credit: legacy, ref: r.cr_number || '', method: '' });
+        }
+      });
+
+      (pos.collections || []).forEach(col => {
+        if (!/^held/i.test(String(col.status || ''))) return;
+        const c = ensure(col.client_name);
+        c.held.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Deposit', amount: num(col.amount_collected), target: posDateStr(col.target_date), notes: col.notes || '' });
+      });
+
+      const list = Array.from(map.values()).filter(c => c.entries.length > 0 || c.held.length > 0);
+      list.forEach(c => {
+        c.entries.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || order[a.type] - order[b.type] || String(a.doc).localeCompare(String(b.doc)));
+        let bal = 0;
+        c.entries.forEach(e => { bal += e.debit - e.credit; e.balance = bal; });
+        c.charged = c.entries.reduce((t, e) => t + e.debit, 0);
+        c.paid = c.entries.reduce((t, e) => t + e.credit, 0);
+        c.balance = c.charged - c.paid;
+        c.heldTotal = c.held.reduce((t, h) => t + h.amount, 0);
+      });
+      list.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+      return list;
+    }
+
     async function fetchCloudQuotes(scriptUrl) {
       const cleanUrl = String(scriptUrl || '').trim();
       if (!cleanUrl) return [];
@@ -1277,6 +1388,22 @@
       const [clientName, setClientName] = useState(() => draft.clientName || '');
       const [clientOrg, setClientOrg] = useState(() => draft.clientOrg || '');
       const [clientContact, setClientContact] = useState(() => draft.clientContact || '');
+      const [posUrl, setPosUrl] = useState(() => { try { return localStorage.getItem(POS_URL_STORAGE_KEY) || POS_BRIDGE_DEFAULT; } catch (e) { return POS_BRIDGE_DEFAULT; } });
+      const [posKey, setPosKey] = useState(() => { try { return localStorage.getItem(POS_KEY_STORAGE_KEY) || ''; } catch (e) { return ''; } });
+      const [posData, setPosData] = useState({ clientAccounts: [], arLedger: [], arPayments: [], collections: [], syncedAt: '' });
+      const [posStatus, setPosStatus] = useState({ ok: false, msg: '', loading: false });
+      const [posAccountId, setPosAccountId] = useState(() => draft.posAccountId || '');
+      const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
+      const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
+      const [postSaleDate, setPostSaleDate] = useState('');
+      const [postPayMethod, setPostPayMethod] = useState('Cash');
+      const [postOrNumber, setPostOrNumber] = useState('');
+      const [postDepositIds, setPostDepositIds] = useState(null);
+      const [isPostingEvent, setIsPostingEvent] = useState(false);
+      const [isLedgerOpen, setIsLedgerOpen] = useState(false);
+      const [ledgerSearch, setLedgerSearch] = useState('');
+      const [ledgerOnlyOutstanding, setLedgerOnlyOutstanding] = useState(false);
+      const [ledgerExpanded, setLedgerExpanded] = useState(null);
       const [occasion, setOccasion] = useState(() => draft.occasion || 'Wedding Reception');
       const [eventMotif, setEventMotif] = useState(() => draft.eventMotif || '');
       const [specialNotes, setSpecialNotes] = useState(() => draft.specialNotes || '');
@@ -1471,7 +1598,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1486,7 +1613,7 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting
       ]);
 
       async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
@@ -1942,6 +2069,12 @@
         setDiscountAmount(0);
         setTaxRatePercent(0);
         setPayments([]);
+        setPosAccountId('');
+        setPosAccountName('');
+        setEventPosting(null);
+        setPostDepositIds(null);
+        setPostSaleDate('');
+        setPostOrNumber('');
         setPoNumber('');
         setPoApprovedBudget('');
         setPoNotes('');
@@ -2639,6 +2772,176 @@
         }
       };
 
+      // =======================================================================
+      // POS LINK: refresh, deposits, post event, consolidated client ledger
+      // =======================================================================
+      const posNorm = v => String(v || '').trim().toLowerCase();
+
+      const refreshPosData = async (silent = false) => {
+        setPosStatus(p => ({ ...p, loading: true }));
+        try {
+          const d = await fetchPosData(posUrl, posKey);
+          setPosData({
+            clientAccounts: d.clientAccounts || [],
+            arLedger: d.arLedger || [],
+            arPayments: d.arPayments || [],
+            collections: d.collections || [],
+            syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          });
+          const supports = Array.isArray(d.arPayments);
+          setPosStatus({
+            ok: supports, supports, loading: false,
+            msg: supports
+              ? `Connected to “${d.spreadsheet || 'POS sheet'}” — ${(d.clientAccounts || []).length} client account(s).`
+              : `Connected to “${d.spreadsheet || 'POS sheet'}”, but its script is the OLD version. Install the updated POS script (pos_bridge_updated.gs) before posting events.`
+          });
+        } catch (err) {
+          setPosStatus({ ok: false, loading: false, msg: err.message || 'Could not reach the POS sheet.' });
+          if (!silent) showToast(`POS sheet: ${err.message}`);
+        }
+      };
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(POS_URL_STORAGE_KEY, posUrl);
+          localStorage.setItem(POS_KEY_STORAGE_KEY, posKey);
+        } catch (e) {}
+      }, [posUrl, posKey]);
+
+      useEffect(() => {
+        if (posUrl.trim()) refreshPosData(true);
+      }, []);
+
+      const heldDeposits = useMemo(() => {
+        const n = posNorm(posAccountName);
+        if (!n) return [];
+        return (posData.collections || []).filter(c => posNorm(c.client_name) === n && /^held/i.test(String(c.status || '')));
+      }, [posData, posAccountName]);
+
+      const selectedDeposits = useMemo(() => {
+        const ids = postDepositIds === null ? (heldDeposits.length === 1 ? [String(heldDeposits[0].collection_id)] : []) : postDepositIds;
+        return heldDeposits.filter(c => ids.includes(String(c.collection_id)));
+      }, [heldDeposits, postDepositIds]);
+
+      const depositsToApply = selectedDeposits.reduce((t, c) => t + (Number(c.amount_collected) || 0), 0);
+
+      const toggleDepositSelection = id => {
+        const key = String(id);
+        const current = selectedDeposits.map(c => String(c.collection_id));
+        setPostDepositIds(current.includes(key) ? current.filter(x => x !== key) : [...current, key]);
+      };
+
+      const handlePostEvent = async mode => {
+        if (eventPosting) { showToast('This quotation is already posted.'); return; }
+        if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
+        if (quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid') { showToast('Set Deal Status to Confirmed before posting.'); return; }
+        if (mode === 'charge_ar' && !posAccountId) { showToast('Pick the Bill-to account in Step 1 before charging to A/R.'); return; }
+        const total = Math.round((Number(totals.grandTotal) || 0) * 100) / 100;
+        if (total <= 0) { showToast('The bill total is zero — nothing to post.'); return; }
+        if (depositsToApply > total + 0.004) { showToast('Selected deposits are more than the bill. Untick one, or handle the excess (refund / carry over) in the POS.'); return; }
+        setIsPostingEvent(true);
+        try {
+          const fresh = await fetchPosData(posUrl, posKey);
+          if (!Array.isArray(fresh.arPayments)) {
+            showToast('The POS script is the old version. Install the updated script first — nothing was posted.');
+            setIsPostingEvent(false);
+            return;
+          }
+        } catch (err) {
+          showToast(`Could not reach the POS sheet (${err.message}). Nothing was posted.`);
+          setIsPostingEvent(false);
+          return;
+        }
+        setIsPostingEvent(false);
+        const saleDate = postSaleDate || eventDate || todayIsoDate;
+        const accountLabel = posAccountName || clientOrg || clientName || 'Walk-in';
+        const summary =
+          mode === 'charge_ar'
+            ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
+            : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
+        if (!window.confirm(summary)) return;
+        setIsPostingEvent(true);
+        try {
+          const out = await postPosAction(posUrl, posKey, 'Event_Charge', {
+            doc_number: docNumber,
+            date: saleDate,
+            client_name: accountLabel,
+            total,
+            description: `${occasion || 'Event'} (${bookingCategory})${clientName ? ` — ${clientName}` : ''}`,
+            mode,
+            payment_method: postPayMethod,
+            cr_number: postOrNumber,
+            deposit_collection_ids: selectedDeposits.map(c => String(c.collection_id)),
+            cashier: 'Events Builder'
+          });
+          const postedMode = out.mode || mode;
+          setEventPosting({ mode: postedMode, postedAt: new Date().toLocaleString('en-PH'), date: saleDate, total, depositsApplied: out.depositsApplied || 0, duplicate: Boolean(out.duplicate) });
+          if (postedMode === 'fully_paid') setQuoteStatus('Fully Paid');
+          showToast(out.duplicate ? `${docNumber} was already posted to the POS.` : `Posted ${docNumber} to the POS.`);
+          refreshPosData(true);
+        } catch (err) {
+          showToast(`Could not confirm the posting (${err.message}). Safe to press again — it will not post twice.`);
+        } finally {
+          setIsPostingEvent(false);
+        }
+      };
+
+      const posLedger = useMemo(() => buildPosLedger(posData), [posData]);
+      const visibleLedger = useMemo(() => {
+        const q = ledgerSearch.trim().toLowerCase();
+        return posLedger.filter(c => {
+          if (ledgerOnlyOutstanding && c.balance <= 0.004) return false;
+          if (!q) return true;
+          return c.name.toLowerCase().includes(q) || c.contact.toLowerCase().includes(q) || c.entries.some(e => String(e.doc).toLowerCase().includes(q) || String(e.ref).toLowerCase().includes(q));
+        });
+      }, [posLedger, ledgerSearch, ledgerOnlyOutstanding]);
+      const ledgerTotals = useMemo(
+        () => visibleLedger.reduce((t, c) => ({ charged: t.charged + c.charged, paid: t.paid + c.paid, bal: t.bal + c.balance, held: t.held + c.heldTotal }), { charged: 0, paid: 0, bal: 0, held: 0 }),
+        [visibleLedger]
+      );
+      const ledgerEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const ledgerDate = d => (d ? formatPrettyDate(d) : '—');
+
+      const handleExportLedgerCsv = () => {
+        const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [['Account', 'Client ID', 'Doc / Charge No.', 'Date', 'Type', 'Particulars', 'Method', 'OR / Ref', 'Charge', 'Credit', 'Running Balance']];
+        visibleLedger.forEach(c => c.entries.forEach(e => rows.push([c.name, c.id, e.doc, e.date, e.type, e.desc, e.method, e.ref, e.debit || '', e.credit || '', e.balance])));
+        const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `EYNS_Client_Ledger_${todayIsoDate}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast('Ledger CSV exported.');
+      };
+
+      const handlePrintClientSoa = c => {
+        const w = window.open('', '_blank');
+        if (!w) { showToast('Pop-up blocked — allow pop-ups to print the SOA.'); return; }
+        const rows = c.entries.map(e => `<tr><td>${ledgerEsc(ledgerDate(e.date))}</td><td>${ledgerEsc(e.doc)}</td><td>${ledgerEsc(e.desc)}${e.ref ? ` <span class="m">(OR ${ledgerEsc(e.ref)})</span>` : ''}</td><td class="r">${e.debit ? ledgerEsc(formatCurrency(e.debit)) : ''}</td><td class="r">${e.credit ? ledgerEsc(formatCurrency(e.credit)) : ''}</td><td class="r b">${ledgerEsc(formatCurrency(e.balance))}</td></tr>`).join('');
+        const heldRows = c.held.map(h => `<div>${ledgerEsc(ledgerDate(h.date))} — ${ledgerEsc(h.type)}${h.notes ? ` (${ledgerEsc(h.notes)})` : ''}: <strong>${ledgerEsc(formatCurrency(h.amount))}</strong></div>`).join('');
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>SOA - ${ledgerEsc(c.name)}</title><style>
+          @page{size:A4;margin:14mm} body{font-family:Arial,Helvetica,sans-serif;color:#1d110c;font-size:11px}
+          h1{font-size:18px;margin:0} .sub{color:#6b5a50;margin:2px 0 14px;letter-spacing:.08em} .meta{display:flex;justify-content:space-between;margin-bottom:12px}
+          table{width:100%;border-collapse:collapse} th{background:#f7f2e8;text-align:left;padding:6px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1.5px solid #1d110c}
+          td{padding:5px 8px;border-bottom:1px solid #eadfcc;vertical-align:top} tr{page-break-inside:avoid} .r{text-align:right;font-variant-numeric:tabular-nums} .b{font-weight:700} .m{color:#6b5a50;font-size:10px}
+          .tot{margin-top:12px;margin-left:auto;width:290px} .tot div{display:flex;justify-content:space-between;padding:3px 0} .tot .big{border-top:1.5px solid #1d110c;font-weight:800;font-size:13px;margin-top:4px;padding-top:6px}
+          .held{margin-top:16px;padding:8px 10px;border:1px dashed #b9a47a;border-radius:6px;background:#fbf7ec} .note{margin-top:18px;color:#6b5a50;font-size:10px}
+        </style></head><body>
+          <h1>EYNS Hotel &amp; Restaurant</h1><div class="sub">STATEMENT OF ACCOUNT</div>
+          <div class="meta"><div><strong>${ledgerEsc(c.name)}</strong>${c.contact ? `<br>${ledgerEsc(c.contact)}` : ''}${c.phone ? `<br>${ledgerEsc(c.phone)}` : ''}${c.terms ? `<br>Terms: ${ledgerEsc(c.terms)}` : ''}</div><div style="text-align:right">As of ${ledgerEsc(formatPrettyDate(todayIsoDate))}${c.id ? `<br>Client ID: ${ledgerEsc(c.id)}` : ''}</div></div>
+          <table><thead><tr><th>Date</th><th>Doc No.</th><th>Particulars</th><th class="r">Charges</th><th class="r">Credits</th><th class="r">Balance</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="tot"><div><span>Total Charges</span><span>${ledgerEsc(formatCurrency(c.charged))}</span></div><div><span>Total Credits</span><span>${ledgerEsc(formatCurrency(c.paid))}</span></div><div class="big"><span>BALANCE DUE</span><span>${ledgerEsc(formatCurrency(c.balance))}</span></div></div>
+          ${c.held.length ? `<div class="held"><strong>Deposits held (not yet applied to a billing):</strong> ${ledgerEsc(formatCurrency(c.heldTotal))}${heldRows}</div>` : ''}
+          <div class="note">Please settle the balance upon receipt of this statement. Deposits are applied against the billing on the event date.</div>
+          <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
+        </body></html>`);
+        w.document.close();
+      };
+
       const handleSaveCurrentQuoteToLog = async () => {
         const record = {
           id: docNumber,
@@ -2655,7 +2958,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, eventPosting,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -2784,6 +3087,12 @@
         setDiscountAmount(q.discountAmount || 0);
         setTaxRatePercent(q.taxRatePercent || 0);
         setPayments(asDuplicate ? [] : q.payments || []);
+        setPosAccountId(q.posAccountId || '');
+        setPosAccountName(q.posAccountName || '');
+        setEventPosting(asDuplicate ? null : q.eventPosting || null);
+        setPostDepositIds(null);
+        setPostSaleDate('');
+        setPostOrNumber('');
         setPoNumber(asDuplicate ? '' : q.poNumber || '');
         setPoApprovedBudget(q.poApprovedBudget || '');
         setPoNotes(q.poNotes || '');
@@ -3250,6 +3559,14 @@
                 </button>
                 <button
                   type="button"
+                  onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }}
+                  className="px-2.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 border border-gold-600 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <span aria-hidden="true">📒</span>
+                  <span className="hidden md:inline">Client Ledger</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setIsSavedQuotesOpen(true);
                     if (quotesSheetUrl) {
@@ -3410,6 +3727,34 @@
                           </button>
                         ))
                       )}
+                    </div>
+                  </div>
+
+                  <div className="bg-cream-50 border border-cream-200 rounded-xl p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-espresso-900">Bill-to account <span className="font-normal text-espresso-800/70">(from POS Client Accounts)</span></label>
+                      <button type="button" onClick={() => refreshPosData(false)} className="text-[11px] font-bold text-gold-600 hover:underline">{posStatus.loading ? 'Loading…' : '↻ Refresh list'}</button>
+                    </div>
+                    <select
+                      value={posAccountId}
+                      disabled={Boolean(eventPosting)}
+                      onChange={e => {
+                        const a = (posData.clientAccounts || []).find(x => String(x.id) === e.target.value);
+                        setPosAccountId(a ? String(a.id) : '');
+                        setPosAccountName(a ? a.name : '');
+                        setPostDepositIds(null);
+                        if (a && !clientOrg.trim()) setClientOrg(a.name);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-white text-sm disabled:opacity-60"
+                    >
+                      <option value="">— Walk-in / not a listed account —</option>
+                      {posAccountId && !(posData.clientAccounts || []).some(a => String(a.id) === posAccountId) && <option value={posAccountId}>{posAccountName}</option>}
+                      {(posData.clientAccounts || []).map(a => (
+                        <option key={a.id} value={String(a.id)}>{a.name}{a.type ? ` · ${a.type}` : ''}</option>
+                      ))}
+                    </select>
+                    <div className="text-[10px] text-espresso-800/70">
+                      {posStatus.ok ? 'Required to Charge to A/R (e.g., LGU). A Fully Paid event can be walk-in.' : 'POS sheet not connected yet — open Sheets Sync to check the POS link.'}
                     </div>
                   </div>
 
@@ -4878,7 +5223,7 @@
                       <span className="w-6 h-6 rounded-lg bg-espresso-950 text-gold-400 text-xs font-sans font-extrabold flex items-center justify-center">
                         {stepNumbers.payments}
                       </span>
-                      <span>Discounts, Taxes &amp; Payment Ledger</span>
+                      <span>Discounts, Taxes &amp; Posting to POS</span>
                     </h2>
                     <span className="font-mono text-xs font-bold text-espresso-800">Balance: {formatCurrency(totals.balanceDue)}</span>
                   </div>
@@ -4911,27 +5256,114 @@
                     </div>
                   </div>
 
-                  <form onSubmit={handleAddPayment} className="bg-cream-50 p-3 rounded-xl border border-cream-200 grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input type="date" value={newPayDate} onChange={e => setNewPayDate(e.target.value)} className="sm:col-span-3 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs" />
-                    <select value={newPayMethod} onChange={e => setNewPayMethod(e.target.value)} className="sm:col-span-3 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs">
-                      <option value="GCash / Bank Transfer">GCash / Bank</option>
-                      <option value="Cash">Cash</option>
-                      <option value="Check / LGU ADA">Check / LGU ADA</option>
-                    </select>
-                    <input type="text" value={newPayRef} onChange={e => setNewPayRef(e.target.value)} placeholder="OR / Ref #" className="sm:col-span-3 px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs" />
-                    <input type="number" min="0" value={newPayAmount} onChange={e => setNewPayAmount(e.target.value)} placeholder="₱ Amt" className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-cream-200 bg-white font-mono text-xs text-right" />
-                    <button type="submit" className="sm:col-span-1 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-xs font-extrabold">+</button>
-                  </form>
-
-                  {payments.map(p => (
-                    <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
-                      <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
-                        <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
+                  <div className="rounded-2xl border border-gold-400/60 bg-cream-50 p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="font-serif text-base font-bold text-espresso-950">Post to POS &mdash; Sales &amp; A/R</div>
+                        <div className="text-[11px] text-espresso-800/75 max-w-xl">
+                          Posts the <strong>full bill once</strong>, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
+                        </div>
                       </div>
+                      <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
                     </div>
-                  ))}
+
+                    {eventPosting ? (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
+                        <div className="font-extrabold">
+                          ✓ Posted as {eventPosting.mode === 'fully_paid' ? 'a Fully Paid sale' : 'Charge to A/R'} &middot; {formatPrettyDate(eventPosting.date)} &middot; {formatCurrency(eventPosting.total)}
+                        </div>
+                        {eventPosting.depositsApplied > 0 && <div>Deposits applied: {formatCurrency(eventPosting.depositsApplied)}</div>}
+                        <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
+                        <div className="flex flex-wrap gap-3">
+                          <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
+                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid' && (
+                          <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">Set Deal Status to <strong>Confirmed</strong> to enable posting.</div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Sale / billing date</label>
+                            <input type="date" value={postSaleDate || eventDate || ''} onChange={e => setPostSaleDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Bill-to</label>
+                            <div className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold">{posAccountName || 'Walk-in (Fully Paid only)'}</div>
+                          </div>
+                        </div>
+
+                        {posAccountName && (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-bold text-espresso-900">Held deposits for this account <span className="font-normal text-espresso-800/70">&mdash; tick the ones that belong to this event</span></div>
+                            {heldDeposits.length === 0 ? (
+                              <div className="text-[11px] text-espresso-800/70 italic">No held deposits found in the POS Collections for this account.</div>
+                            ) : (
+                              heldDeposits.map(c => {
+                                const on = selectedDeposits.some(x => String(x.collection_id) === String(c.collection_id));
+                                return (
+                                  <label key={c.collection_id} className="flex items-center justify-between gap-2 bg-white border border-cream-200 rounded-lg px-3 py-1.5 text-xs cursor-pointer">
+                                    <span className="flex items-center gap-2">
+                                      <input type="checkbox" checked={on} onChange={() => toggleDepositSelection(c.collection_id)} className="accent-espresso-950" />
+                                      <span>{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_type || 'Deposit'}{c.notes ? ` · ${c.notes}` : ''}</span>
+                                    </span>
+                                    <span className="font-mono font-bold">{formatCurrency(c.amount_collected)}</span>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Bill</div><div className="font-mono font-extrabold">{formatCurrency(totals.grandTotal)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Deposits applied</div><div className="font-mono font-extrabold text-emerald-700">{formatCurrency(depositsToApply)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">A/R balance if charged</div><div className="font-mono font-extrabold text-amber-700">{formatCurrency(Math.max(0, totals.grandTotal - depositsToApply))}</div></div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; payment method</label>
+                            <select value={postPayMethod} onChange={e => setPostPayMethod(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
+                              <option value="Cash">Cash</option>
+                              <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
+                              <option value="Check / LGU ADA">Check / LGU ADA</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
+                            <input type="text" value={postOrNumber} onChange={e => setPostOrNumber(e.target.value)} placeholder="Official receipt no. (optional)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('charge_ar')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Charge to A/R'}
+                          </button>
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('fully_paid')} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Fully Paid'}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {payments.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-extrabold uppercase text-espresso-800/70">Earlier payment entries (from older versions of this quote)</div>
+                      {payments.map(p => (
+                        <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
+                          <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
+                            <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </section>
 
                 {/* FINAL SECTION: TERMS, RENTAL DEPOSIT & PO / LGU REFERENCE */}
@@ -6664,6 +7096,111 @@
             </main>
           )}
 
+          {/* MODAL: CONSOLIDATED CLIENT LEDGER (from the POS sheet) */}
+          {isLedgerOpen && (
+            <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-5xl w-full p-6 border border-cream-200 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3 border-b border-cream-200 pb-3">
+                  <div>
+                    <h3 className="font-serif text-xl font-bold text-espresso-950">Consolidated Client Ledger</h3>
+                    <p className="text-[11px] text-espresso-800/75">
+                      Every charge to A/R (events, restaurant, hotel) with its deposits and payments, from the POS sheet. {posData.syncedAt ? `Updated ${posData.syncedAt}.` : ''}
+                    </p>
+                    {!posStatus.ok && posStatus.msg && <p className="text-[11px] font-bold text-red-700 mt-1">⚠ {posStatus.msg}</p>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => refreshPosData(false)} className="px-3 py-1.5 rounded-lg bg-cream-100 text-xs font-bold">{posStatus.loading ? 'Loading…' : '↻ Refresh'}</button>
+                    <button type="button" onClick={() => setIsLedgerOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                  {[
+                    ['Accounts', visibleLedger.length, 'text-espresso-950'],
+                    ['Total Charges', formatCurrency(ledgerTotals.charged), 'text-espresso-950'],
+                    ['Credits (deposits + payments)', formatCurrency(ledgerTotals.paid), 'text-emerald-700'],
+                    ['Outstanding A/R', formatCurrency(ledgerTotals.bal), 'text-red-700'],
+                    ['Deposits held', formatCurrency(ledgerTotals.held), 'text-amber-700']
+                  ].map(([label, val, cls]) => (
+                    <div key={label} className="bg-cream-50 p-3 rounded-xl border border-cream-200">
+                      <div className="text-[10px] font-bold uppercase text-espresso-800/70">{label}</div>
+                      <div className={`font-mono text-base font-extrabold ${cls}`}>{val}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="text" value={ledgerSearch} onChange={e => setLedgerSearch(e.target.value)} placeholder="Search account, contact, charge no. or OR no." className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-cream-200 text-xs" />
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-espresso-900"><input type="checkbox" checked={ledgerOnlyOutstanding} onChange={e => setLedgerOnlyOutstanding(e.target.checked)} className="accent-espresso-950" /> With balance only</label>
+                  <button type="button" onClick={handleExportLedgerCsv} className="px-3 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Export CSV</button>
+                </div>
+
+                {visibleLedger.length === 0 && (
+                  <div className="text-center text-xs text-espresso-800/70 py-8 bg-cream-50 rounded-xl border border-dashed border-cream-200">
+                    No A/R activity yet. Events posted as <strong>Charge to A/R</strong> and POS charges will appear here.
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {visibleLedger.map(c => {
+                    const open = ledgerExpanded === c.key;
+                    return (
+                      <div key={c.key} className="rounded-xl border border-cream-200 overflow-hidden">
+                        <button type="button" onClick={() => setLedgerExpanded(open ? null : c.key)} className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-cream-50 hover:bg-cream-100 text-left">
+                          <div>
+                            <div className="text-sm font-extrabold text-espresso-950">{open ? '▾' : '▸'} {c.name}</div>
+                            <div className="text-[10px] text-espresso-800/70">{[c.id, c.contact, c.phone, c.terms && `Terms: ${c.terms}`].filter(Boolean).join(' · ')}</div>
+                          </div>
+                          <div className="flex items-center gap-4 font-mono text-[11px]">
+                            <span>Charges <strong>{formatCurrency(c.charged)}</strong></span>
+                            <span className="text-emerald-700">Credits <strong>{formatCurrency(c.paid)}</strong></span>
+                            {c.heldTotal > 0 && <span className="text-amber-700">Held <strong>{formatCurrency(c.heldTotal)}</strong></span>}
+                            <span className={`text-xs font-extrabold ${c.balance > 0.004 ? 'text-red-700' : 'text-emerald-700'}`}>Bal {formatCurrency(c.balance)}</span>
+                          </div>
+                        </button>
+                        {open && (
+                          <div className="p-3 space-y-2 overflow-x-auto">
+                            <table className="w-full text-[11px] border-collapse">
+                              <thead>
+                                <tr className="text-left text-[9px] uppercase tracking-wider text-espresso-800/70 border-b border-cream-200">
+                                  <th className="py-1 px-1.5">Date</th><th className="py-1 px-1.5">Doc No.</th><th className="py-1 px-1.5">Particulars</th>
+                                  <th className="py-1 px-1.5 text-right">Charges</th><th className="py-1 px-1.5 text-right">Credits</th><th className="py-1 px-1.5 text-right">Balance</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {c.entries.map((e, i) => (
+                                  <tr key={i} className="border-b border-dotted border-cream-200">
+                                    <td className="py-1 px-1.5 whitespace-nowrap">{ledgerDate(e.date)}</td>
+                                    <td className="py-1 px-1.5 font-mono">{e.doc}</td>
+                                    <td className="py-1 px-1.5">{e.desc}{e.ref ? <span className="text-espresso-800/60"> (OR {e.ref})</span> : null}</td>
+                                    <td className="py-1 px-1.5 text-right font-mono">{e.debit ? formatCurrency(e.debit) : ''}</td>
+                                    <td className="py-1 px-1.5 text-right font-mono text-emerald-700">{e.credit ? formatCurrency(e.credit) : ''}</td>
+                                    <td className="py-1 px-1.5 text-right font-mono font-bold">{formatCurrency(e.balance)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {c.held.length > 0 && (
+                              <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-0.5">
+                                <div className="font-extrabold">Deposits held &mdash; not yet applied to a billing ({formatCurrency(c.heldTotal)})</div>
+                                {c.held.map(h => (
+                                  <div key={h.id}>{ledgerDate(h.date)} &middot; {h.type}{h.notes ? ` · ${h.notes}` : ''} &mdash; <strong>{formatCurrency(h.amount)}</strong></div>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex justify-end">
+                              <button type="button" onClick={() => handlePrintClientSoa(c)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Print SOA</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* MODAL: SHARED QUOTES & BEO LOG */}
           {isSavedQuotesOpen && (
             <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -6901,6 +7438,24 @@
                   {syncDiagnostics.rooms && (
                     <div className={`p-2 rounded-lg border ${syncDiagnostics.roomsOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
                       {syncDiagnostics.roomsOk ? '✅ ' : '⚠️ '}{syncDiagnostics.rooms}
+                    </div>
+                  )}
+                </div>
+
+                {/* POS sheet link (clients, A/R, deposits) */}
+                <div className="bg-cream-50 p-3.5 rounded-2xl border border-cream-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold text-sm">POS Link &mdash; Client Accounts, A/R &amp; Deposits</span>
+                    <span className="text-[10px] font-bold uppercase text-gold-600">2-Way</span>
+                  </div>
+                  <input type="text" value={posUrl} onChange={e => setPosUrl(e.target.value)} placeholder="POS Web App URL (…/exec)" className="w-full px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
+                  <div className="flex gap-2">
+                    <input type="text" value={posKey} onChange={e => setPosKey(e.target.value)} placeholder="Secret key (only if you set API_KEY in the POS script)" className="flex-1 px-3 py-1.5 rounded-xl border border-cream-200 bg-white font-mono text-[11px]" />
+                    <button type="button" onClick={() => refreshPosData(false)} className="px-3.5 py-1.5 rounded-xl bg-espresso-950 text-gold-300 font-bold">{posStatus.loading ? 'Testing…' : 'Test & Load'}</button>
+                  </div>
+                  {posStatus.msg && (
+                    <div className={`p-2 rounded-lg border ${posStatus.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
+                      {posStatus.ok ? '✅ ' : '⚠️ '}{posStatus.msg}
                     </div>
                   )}
                 </div>
