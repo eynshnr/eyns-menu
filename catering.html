@@ -3026,14 +3026,14 @@
         setQuoteHistory(next);
         return next;
       };
-      const handleQuoteStatusChange = (nextStatus, note) => {
+      const handleQuoteStatusChange = (nextStatus, note, extra) => {
         const changed = nextStatus !== quoteStatus;
         setQuoteStatus(nextStatus);
         const alreadySaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
         const histText = { Draft: 'Moved back to Draft', Sent: 'Marked as sent to the client', Confirmed: 'Confirmed by the client. Official Confirmed Quotation', 'Fully Paid': 'Marked Fully Paid' }[nextStatus] || `Status: ${nextStatus}`;
         const hist = changed ? addHistory(nextStatus === 'Confirmed' ? 'confirmed' : 'status', note ? `${histText} (${note})` : histText) : quoteHistory;
         if (alreadySaved || nextStatus === 'Confirmed') {
-          handleSaveCurrentQuoteToLog({ quoteStatus: nextStatus, quoteHistory: hist });
+          handleSaveCurrentQuoteToLog({ quoteStatus: nextStatus, quoteHistory: hist, ...(extra || {}) });
         } else {
           showToast(`Status set to ${nextStatus}. Save the quote to keep it.`);
         }
@@ -3043,6 +3043,42 @@
       // POS LINK: refresh, deposits, post event, consolidated client ledger
       // =======================================================================
       const posNorm = v => String(v || '').trim().toLowerCase();
+      const CLIENT_STOP = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'dra', 'engr', 'atty', 'maam', 'mam', 'madam', 'sir', 'the', 'of', 'and', 'municipality', 'municipal', 'city', 'lgu', 'office', 'inc', 'corp', 'co', 'ltd', 'family']);
+      const clientTokens = v => String(v || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(t => t.length > 1 && !CLIENT_STOP.has(t));
+      const lastDigits = v => { const d = String(v || '').replace(/\D+/g, ''); return d.length >= 7 ? d.slice(-7) : ''; };
+      // Existing client accounts that look like this name or phone number (typos, titles, middle names, same phone)
+      const similarClients = (name, phone, excludeId) => {
+        const a = clientTokens(name);
+        const ph = lastDigits(phone);
+        if (!a.length && !ph) return [];
+        const out = [];
+        (posData.clientAccounts || []).forEach(c => {
+          if (c.active === false || (excludeId && String(c.id) === String(excludeId))) return;
+          const b = clientTokens(c.name);
+          let score = 0;
+          if (a.length && b.length) {
+            const sa = new Set(a), sb = new Set(b);
+            const inter = a.filter(t => sb.has(t)).length;
+            const uni = new Set([...a, ...b]).size;
+            const subset = inter === Math.min(sa.size, sb.size);
+            score = a.join(' ') === b.join(' ') ? 1 : subset ? 0.9 : inter / uni;
+            if (score < 0.5) {
+              const x = a.join(' '), y = b.join(' ');
+              if (x.length > 3 && y.length > 3 && (x.includes(y) || y.includes(x))) score = 0.8;
+              else {
+                let dp = Array.from({ length: x.length + 1 }, (_, i) => [i]);
+                for (let j = 1; j <= y.length; j++) dp[0][j] = j;
+                for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+                const r = 1 - dp[x.length][y.length] / Math.max(x.length, y.length);
+                if (r >= 0.8) score = r;
+              }
+            }
+          }
+          if (ph && lastDigits(c.phone) === ph) score = Math.max(score, 0.95);
+          if (score >= 0.5) out.push({ c, score });
+        });
+        return out.sort((p, q) => q.score - p.score).slice(0, 4).map(x => x.c);
+      };
 
       // =======================================================================
       // SIGN-IN, ROLES, OWNER APPROVAL
@@ -3390,14 +3426,17 @@
         e.preventDefault();
         const f = clientForm;
         if (!f || !String(f.name || '').trim()) return;
+        if (!f.id && similarClients(f.name, f.phone).length && !clientDupAck) { showToast('A similar client is already on the list. Open that one, or tick "different client" to add anyway.'); return; }
         const out = await runPosAction('Client_Save', { client_id: f.id || undefined, name: f.name, type: f.type, contactPerson: f.contactPerson, phone: f.phone, terms: f.terms }, f.id ? 'Client updated.' : 'Client added.');
         if (out && out.ok) {
           setClientForm(null);
+          setClientDupAck(false);
           setLedgerShowAll(true);
           setLedgerExpanded(String(f.name).trim().replace(/\s+/g, ' ').toLowerCase());
         }
       };
 
+      const [clientDupAck, setClientDupAck] = useState(false);
       const [contactForm, setContactForm] = useState(null);
       const handleSaveContact = async e => {
         e.preventDefault();
@@ -3473,7 +3512,49 @@
         return Math.round(v * 100) / 100;
       };
       const pickPayKind = k => setPayForm(f => ({ ...f, kind: k, amount: String(paySuggest(k) || '') }));
-      const confirmFromReview = () => { if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; } setReviewMode(false); setHubTab('home'); setPreviewMode('client'); setJustConfirmed(true); handleQuoteStatusChange('Confirmed', agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : ''); setAgreeOk(false); setAgreedBy(''); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+      const ensureClientAccount = async () => {
+        const none = { ok: true, extra: {}, note: '' };
+        if (posAccountId || !posUrl.trim()) return none;
+        const nm = String(clientOrg || clientName || '').trim().replace(/\s+/g, ' ');
+        if (!nm) return none;
+        const found = (posData.clientAccounts || []).find(a => posNorm(a.name) === posNorm(nm));
+        if (found) {
+          setPosAccountId(String(found.id)); setPosAccountName(found.name);
+          return { ok: true, extra: { posAccountId: String(found.id), posAccountName: found.name }, note: `linked to client ${found.name}` };
+        }
+        if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (!ok) return { ok: false }; }
+        const sims = similarClients(nm, clientContact);
+        if (sims.length) {
+          const pick = await askForm({ title: 'Is this an existing client?', cancelable: true, submit: 'Continue', note: `"${nm}" looks like a client already on the list. Pick it to avoid a duplicate.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', options: [...sims.map(c => ({ value: `use:${c.id}`, label: `Use existing: ${c.name}${c.phone ? ' · ' + c.phone : ''}` })), { value: 'new', label: `No, create a new account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
+          if (!pick) return { ok: false };
+          if (String(pick.choice).startsWith('use:')) {
+            const c = sims.find(x => `use:${x.id}` === pick.choice);
+            if (c) { setPosAccountId(String(c.id)); setPosAccountName(c.name); return { ok: true, extra: { posAccountId: String(c.id), posAccountName: c.name }, note: `linked to client ${c.name}` }; }
+          }
+          if (pick.choice === 'skip') return none;
+        }
+        const v = sims.length ? { choice: 'create' } : await askForm({ title: 'Add to the Client List?', cancelable: true, submit: 'Continue', note: `${nm} becomes a client once the quotation is confirmed. This keeps deposits and billing under one exact name.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', options: [{ value: 'create', label: `Create the account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
+        if (!v) return { ok: false };
+        if (v.choice === 'skip') return none;
+        const type = clientOrg ? (/lgu|deped|municipal|city|barangay|provincial|gov/i.test(clientOrg) ? 'Government / LGU / DepEd' : 'Corporate / Business') : 'Event / Catering Client';
+        const out = await runPosAction('Client_Save', { name: nm, type, contactPerson: clientOrg ? clientName : '', phone: clientContact || '', terms: '15 Days' }, `${nm} added to the Client List.`);
+        if (out && out.ok && out.client) {
+          setPosAccountId(String(out.client.id)); setPosAccountName(out.client.name);
+          return { ok: true, extra: { posAccountId: String(out.client.id), posAccountName: out.client.name }, note: `client account ${out.client.id} created` };
+        }
+        return { ok: false };
+      };
+      const confirmFromReview = async () => {
+        if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; }
+        const acct = await ensureClientAccount();
+        if (!acct.ok) { showToast('Not confirmed yet. Add or skip the client account first.'); return; }
+        const who = agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : '';
+        const note = [who, acct.note].filter(Boolean).join('; ');
+        setReviewMode(false); setHubTab('home'); setPreviewMode('client'); setJustConfirmed(true);
+        handleQuoteStatusChange('Confirmed', note, acct.extra);
+        setAgreeOk(false); setAgreedBy('');
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      };
       const editFromReview = () => { setReviewMode(false); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
       const confirmPanel = (
         <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
@@ -3796,6 +3877,8 @@
           setQuoteHistory(savedHistory);
         }
         const savedPosting = hasO('eventPosting') ? override.eventPosting : eventPosting;
+        const savedAcctId = hasO('posAccountId') ? override.posAccountId : posAccountId;
+        const savedAcctName = hasO('posAccountName') ? override.posAccountName : posAccountName;
         const record = {
           id: docNumber,
           savedAt: new Date().toLocaleString('en-PH'),
@@ -3811,7 +3894,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting: savedPosting, quoteHistory: savedHistory,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId: savedAcctId, posAccountName: savedAcctName, posContactId, resMode, resFee, eventPosting: savedPosting, quoteHistory: savedHistory,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -4503,6 +4586,8 @@
           {activeTab === 'builder' && (<>
             <div className="no-print bg-white border-b border-cream-200">
               <div className="max-w-[1600px] mx-auto px-4 py-3 ">
+                <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setHomeOpen(true)} className="shrink-0 px-3 py-1.5 rounded-xl bg-white border border-espresso-950/25 hover:border-espresso-950/60 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 transition"><i className="fa-solid fa-arrow-left text-[10px]"></i><span>All quotations</span></button>
                 <ol className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
                   {flowStages.map((st, i) => (
                     <li key={st.key} className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -4514,6 +4599,7 @@
                     </li>
                   ))}
                 </ol>
+                </div>
               </div>
             </div>
             {homeOpen && (
@@ -5375,6 +5461,18 @@
                         <option key={a.id} value={String(a.id)}>{a.name}{a.type ? ` · ${a.type}` : ''}</option>
                       ))}
                     </select>
+                    {!posAccountId && !eventPosting && (() => {
+                      const sim = similarClients(clientOrg || clientName, clientContact);
+                      if (!sim.length) return null;
+                      return (
+                        <div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
+                          <div className="font-bold">This looks like a client on the list:</div>
+                          {sim.map(c => (
+                            <div key={c.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{c.name}{c.phone ? ` · ${c.phone}` : ''}</span><button type="button" onClick={() => { setPosAccountId(String(c.id)); setPosAccountName(c.name); setPosContactId(''); setPostDepositIds(null); if (!clientOrg.trim()) setClientOrg(c.name); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Use as Bill-to</button></div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                     {posAccountId && (() => {
                       const owner = posLedger.find(x => String(x.id) === String(posAccountId));
                       const cons = ((owner && owner.contacts) || []).filter(k => k.active || k.id === posContactId);
@@ -8538,6 +8636,22 @@
                   </div>
                 )}
 
+                {ledgerView === 'directory' && (() => {
+                  const known = new Set((posData.clientAccounts || []).map(a => posNorm(a.name)));
+                  const seen = new Set();
+                  const prospects = savedQuotes.filter(q => (!q.quoteStatus || q.quoteStatus === 'Draft' || q.quoteStatus === 'Sent')).map(q => ({ name: String(q.clientOrg || q.clientName || '').trim(), contact: q.clientOrg ? q.clientName : '', q })).filter(p => p.name && !known.has(posNorm(p.name)) && !seen.has(posNorm(p.name)) && seen.add(posNorm(p.name)));
+                  if (!prospects.length) return null;
+                  return (
+                    <details className="rounded-xl border border-cream-200 bg-cream-50 px-3 py-2">
+                      <summary className="cursor-pointer text-xs font-extrabold text-espresso-950">Prospects ({prospects.length}) <span className="font-normal text-espresso-800/70">have a quote that is not confirmed yet. They become clients when confirmed.</span></summary>
+                      <ul className="mt-2 space-y-1 text-xs">
+                        {prospects.map(p => (
+                          <li key={p.name} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words font-bold">{p.name}{p.contact ? <span className="font-normal text-espresso-800/70"> · {p.contact}</span> : null}</span><span className="text-[10px] text-espresso-800/60 shrink-0">{p.q.docNumber} · {p.q.quoteStatus === 'Sent' ? 'Sent' : 'Draft'}</span></li>
+                        ))}
+                      </ul>
+                    </details>
+                  );
+                })()}
                 {ledgerView === 'directory' && (
                   <div className="overflow-x-auto rounded-xl border border-cream-200">
                     <table className="w-full text-[11px] border-collapse">
@@ -8857,9 +8971,25 @@
                 {[['name', 'Client / company / office name *'], ['contactPerson', 'Contact person'], ['phone', 'Phone'], ['terms', 'Payment terms']].map(([k, label]) => (
                   <div key={k}>
                     <label className="block text-[11px] font-bold text-espresso-900 mb-1">{label}</label>
-                    <input type="text" required={k === 'name'} value={clientForm[k] || ''} onChange={e => setClientForm(f => ({ ...f, [k]: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-xs" />
+                    <input type="text" required={k === 'name'} value={clientForm[k] || ''} onChange={e => { setClientDupAck(false); setClientForm(f => ({ ...f, [k]: e.target.value })); }} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-xs" />
                   </div>
                 ))}
+                {!clientForm.id && (() => {
+                  const sim = similarClients(clientForm.name, clientForm.phone);
+                  if (!sim.length) return null;
+                  return (
+                    <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 space-y-2">
+                      <div className="text-xs font-extrabold text-amber-950">Is this client already on the list?</div>
+                      {sim.map(c => (
+                        <div key={c.id} className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg border border-amber-200 px-2.5 py-1.5">
+                          <span className="min-w-0 break-words"><strong>{c.name}</strong>{c.phone ? <span className="text-espresso-800/70"> · {c.phone}</span> : null}{c.contactPerson ? <span className="text-espresso-800/70"> · {c.contactPerson}</span> : null}</span>
+                          <button type="button" onClick={() => { setClientDupAck(false); setClientForm({ id: c.id, name: c.name, type: c.type || 'Corporate / Business', contactPerson: c.contactPerson || '', phone: c.phone || '', terms: c.terms || '15 Days' }); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Open this one</button>
+                        </div>
+                      ))}
+                      <label className="flex items-start gap-2 text-[11px] font-bold text-amber-950 cursor-pointer"><input type="checkbox" checked={clientDupAck} onChange={e => setClientDupAck(e.target.checked)} className="mt-0.5 accent-espresso-950" /><span>None of these. This is a different client, add anyway.</span></label>
+                    </div>
+                  );
+                })()}
                 <div>
                   <label className="block text-[11px] font-bold text-espresso-900 mb-1">Account type</label>
                   <select value={clientForm.type} onChange={e => setClientForm(f => ({ ...f, type: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-xs">
