@@ -1410,6 +1410,11 @@
       const [showExtraDishes, setShowExtraDishes] = useState(false);
       const [reviewMode, setReviewMode] = useState(false);
       const [homeOpen, setHomeOpen] = useState(true);
+      useEffect(() => {
+        const onKey = e => { if (e.key === 'Escape') setHomeOpen(false); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
       const [agreeOk, setAgreeOk] = useState(false);
       const [agreedBy, setAgreedBy] = useState('');
       const [justConfirmed, setJustConfirmed] = useState(false);
@@ -4512,8 +4517,11 @@
               </div>
             </div>
             {homeOpen && (
-              <div className="no-print flex-1 max-w-[1100px] w-full mx-auto px-4 py-6 space-y-6 step-in">
-                <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="no-print fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Quotations">
+              <div className="absolute inset-0 bg-espresso-950/50" onClick={() => setHomeOpen(false)}></div>
+              <div className="relative w-full max-w-3xl h-full overflow-y-auto custom-scroll bg-cream-100 shadow-2xl border-l border-cream-200 px-5 sm:px-7 py-6 space-y-6 step-in">
+                <button type="button" onClick={() => setHomeOpen(false)} title="Close (Esc)" className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-white border border-cream-200 hover:border-espresso-950/50 text-lg font-bold leading-none">×</button>
+                <div className="flex flex-wrap items-end justify-between gap-3 pr-10">
                   <div>
                     <h1 className="font-serif text-2xl font-bold text-espresso-950">Quotations</h1>
                     <p className="text-sm text-espresso-800/80">Start a new quote, or open a saved one to review and confirm it.</p>
@@ -4592,8 +4600,9 @@
                 )}
                 <button type="button" onClick={() => setIsSavedQuotesOpen(true)} className="text-xs font-bold underline text-espresso-800">Manage all saved quotes (sync, duplicate, delete)</button>
               </div>
+              </div>
             )}
-            <main className={`flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start ${homeOpen ? 'hidden' : ''}`}>
+            <main className={`flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start`}>
               {/* LEFT PANE: FORM BUILDER */}
               <div className={`no-print ${showRight ? 'xl:col-span-6' : 'xl:col-span-12 xl:max-w-3xl xl:mx-auto'} w-full space-y-5`}>
                 {reviewing && (
