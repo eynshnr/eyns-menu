@@ -151,6 +151,7 @@ button.item[aria-pressed="true"] .chk{background:var(--accent);border-color:var(
 .band{position:relative;isolation:isolate;width:100vw;margin:64px 0 0 calc(50% - 50vw);min-height:clamp(280px,48vw,480px);display:grid;place-content:center;justify-items:center;text-align:center;color:#fff;background:var(--leaf) center/cover no-repeat;padding:40px 18px}
 .band::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,20,14,.5),rgba(7,20,14,.62))}
 .band p{font:600 clamp(28px,6vw,56px)/1.06 var(--display);letter-spacing:-.02em;max-width:15em;margin:0;text-shadow:0 2px 24px rgba(0,0,0,.45)}
+.band .band-sum{font:600 clamp(20px,3.6vw,28px)/1.2 var(--display);margin:14px 0 0;color:var(--accent);text-shadow:0 2px 16px rgba(0,0,0,.6)}
 .band .band-btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:22px}
 .toast{position:fixed;left:50%;bottom:104px;z-index:12;transform:translate(-50%,16px);max-width:min(92vw,420px);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:14px;font:600 15px var(--body);box-shadow:0 12px 30px -8px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -285,7 +286,7 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
     <div class="quote" id="quoteBox"></div>
   </section>
 
-  <div class="band" id="band2" role="img" aria-label="An EYNS styled event" hidden><p>Ready to plan yours?</p><div class="band-btns"><a class="btn" href="#quote">Review my quote</a><a class="btn ghost" id="fbBand" href="https://m.me/eyns.since88" target="_blank" rel="noopener">Message us on Facebook</a></div></div>
+  <div class="band" id="band2" role="img" aria-label="An EYNS styled event" hidden><p id="bandTitle">Ready to plan yours?</p><p class="band-sum" id="bandSum" hidden></p><div class="band-btns"><a class="btn" id="bandMain" href="#packages">Choose a package</a><a class="btn ghost" id="fbBand" href="https://m.me/eyns.since88" target="_blank" rel="noopener">Message us on Facebook</a></div></div>
 
   <section id="booking">
     <h2>How to book</h2>
@@ -482,8 +483,17 @@ function refreshSms(){
 
 /* ---------- bottom bar ---------- */
 var lastBar='';
+function renderBand(q,c,n){
+  var has=c>0;
+  $('bandTitle').textContent=has?'Ready to send your quote?':'Ready to plan yours?';
+  $('bandSum').hidden=!has; if(has) $('bandSum').textContent='Your estimate '+php(q.total)+' for '+n+' guests, '+c+(c===1?' item':' items');
+  $('bandMain').textContent=has?'Review my quote':'Choose a package'; $('bandMain').href=has?'#quote':'#packages';
+  $('fbBand').textContent=has?'Send quote on Messenger':'Message us on Facebook';
+}
+$('fbBand').addEventListener('click',function(){var q=quoteLines(); if(q.lines.length) copyText(quoteText(q),'Quote copied. Paste it in the Messenger chat.')});
 function renderBar(){
   var q=quoteLines(), n=state.guests, c=q.lines.length;
+  renderBand(q,c,n);
   if(c){
     $('barTitle').textContent=php(q.total);
     $('barSub').textContent='Estimate, '+n+' guests, '+c+(c===1?' item':' items');
