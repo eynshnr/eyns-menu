@@ -3,214 +3,382 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EYNS Catering Information</title>
-<meta name="description" content="Catering packages, menu and add-ons from EYNS Hotel & Restaurant, Catanauan, Quezon.">
+<title>EYNS Catering Packages and Menu</title>
+<meta name="description" content="See catering packages, the menu and add-ons from EYNS Hotel & Restaurant in Catanauan, Quezon. Enter your guest count for an estimate.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#faf6ef; --card:#ffffff; --ink:#2a1a12; --muted:#6f5a4d; --line:#eadfce;
-  --accent:#c8962e; --accent-ink:#2a1a12; --deep:#2a1a12; --deep-ink:#f7e7c4; --ok:#2e6b4a;
+  --leaf:#17402f; --leaf-2:#0f2e21; --paper:#f2f5ef; --card:#fbfcf9; --ink:#1a2a22; --muted:#55685d;
+  --line:#d5dfd1; --accent:#e9b824; --accent-ink:#2a2208; --focus:#0b5fd1; --err:#a7321f;
+  --display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif; --body:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){ --bg:#17100c; --card:#221813; --ink:#f4e9d8; --muted:#c2ac96; --line:#3a2b22; --accent:#d9a93d; --accent-ink:#17100c; --deep:#0f0a07; --deep-ink:#f7e7c4; --ok:#6fcf9b; }
+  :root{ --paper:#0f1a15; --card:#15231c; --ink:#e9efe6; --muted:#a3b5a8; --line:#2b3d33; --leaf:#12342a; --leaf-2:#0a1f17; --focus:#7db3ff; --err:#ff8f7a; }
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
-.wrap{max-width:880px;margin:0 auto;padding:0 16px}
-header.hero{background:var(--deep);color:var(--deep-ink);padding:28px 0 24px}
-.hero h1{font:700 clamp(26px,6vw,38px)/1.1 Fraunces,Georgia,serif;margin:0 0 6px;letter-spacing:.01em}
-.hero p{margin:0;opacity:.85;font-size:15px}
-.hero .where{margin-top:10px;font-size:13px;opacity:.7}
-nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-nav.tabs .wrap{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
-nav.tabs a{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;background:var(--card)}
-nav.tabs a:active,nav.tabs a:hover{border-color:var(--accent)}
-section{padding:26px 0 6px;scroll-margin-top:60px}
-h2{font:700 24px/1.2 Fraunces,Georgia,serif;margin:0 0 4px}
-.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
-.card h3{margin:0 0 2px;font-size:18px}
-.tag{color:var(--muted);font-size:14px;margin:0 0 10px}
-.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:10px 0 12px}
-.tier{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
-.tier b{display:block;font-size:clamp(16px,4.6vw,20px);font-variant-numeric:tabular-nums}
-.tier span{font-size:12px;color:var(--muted)}
-.flat{display:inline-block;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums;margin:6px 0 10px}
-ul.inc{margin:0;padding-left:18px;columns:2;column-gap:24px;font-size:14px}
-ul.inc li{break-inside:avoid;margin:0 0 4px}
-@media(max-width:560px){ul.inc{columns:1}}
-.venue{font-size:13px;color:var(--muted);margin-top:10px}
-.cat h3{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 6px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:15px}
-.row:last-child{border-bottom:0}
-.row .p{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.row .u{font-size:12px;color:var(--muted);font-weight:400}
-.terms{white-space:pre-line;font-size:15px}
-.note{font-size:13px;color:var(--muted)}
-.state{padding:18px;text-align:center;color:var(--muted);font-size:14px}
-.err{color:#b4412f}
-.cta{position:sticky;bottom:0;z-index:6;background:var(--deep);color:var(--deep-ink);margin-top:30px;padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
-.cta .wrap{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.cta .who{font-size:14px;opacity:.9;min-width:0}
-.btns{display:flex;gap:8px}
-.btn{display:inline-block;padding:11px 18px;border-radius:12px;font-weight:700;text-decoration:none;font-size:15px;background:var(--accent);color:var(--accent-ink)}
-.btn.alt{background:transparent;color:var(--deep-ink);border:1px solid rgba(247,231,196,.45)}
-footer{padding:20px 0 10px;font-size:12px;color:var(--muted)}
-@media print{nav.tabs,.cta{display:none}body{background:#fff;color:#000}.card{break-inside:avoid}}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--body);-webkit-text-size-adjust:100%;padding-bottom:96px}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+.wrap{max-width:860px;margin:0 auto;padding:0 18px}
+
+/* hero */
+.hero{background:var(--leaf);color:#f3f7ee;padding:20px 0 34px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.brand img{height:44px;width:auto;border-radius:6px;background:#fff;padding:3px}
+.brand b{font:700 17px/1.1 var(--display);letter-spacing:.01em}
+.brand span{display:block;font-size:13px;opacity:.75;font-weight:500}
+.hero h1{font:800 clamp(30px,8vw,48px)/1.04 var(--display);margin:0 0 10px;letter-spacing:-.015em;max-width:15em}
+.hero p.lead{margin:0 0 22px;font-size:17px;opacity:.88;max-width:32em}
+.counter{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+.guests{display:flex;align-items:center;background:var(--leaf-2);border-radius:18px;padding:6px}
+.guests button{width:52px;height:52px;border:0;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font:700 28px/1 var(--display);cursor:pointer}
+.guests button:active{background:rgba(255,255,255,.22)}
+.guests label{display:flex;flex-direction:column;align-items:center;padding:0 8px;min-width:112px}
+.guests input{width:100%;background:transparent;border:0;color:#fff;text-align:center;font:800 44px/1 var(--display);font-variant-numeric:tabular-nums;padding:2px 0;-moz-appearance:textfield}
+.guests input::-webkit-outer-spin-button,.guests input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.guests small{font-size:13px;opacity:.75;margin-top:-2px}
+.quick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.quick button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(243,247,238,.4);background:transparent;color:inherit;font:600 16px var(--body);cursor:pointer}
+.quick button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* nav */
+nav.jump{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+nav.jump .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.jump a{flex:none;padding:14px 12px;text-decoration:none;font-weight:600;font-size:15px;color:var(--muted);border-bottom:3px solid transparent}
+nav.jump a:hover,nav.jump a:focus-visible{color:var(--ink);border-bottom-color:var(--accent)}
+
+section{padding:34px 0 6px}
+h2{font:800 clamp(24px,5.5vw,31px)/1.1 var(--display);margin:0 0 6px;letter-spacing:-.01em}
+.sub{margin:0 0 18px;color:var(--muted);max-width:36em}
+h3.group{font:700 18px/1.2 var(--display);margin:26px 0 4px}
+.groupnote{margin:0 0 6px;color:var(--muted);font-size:15px}
+
+/* packages */
+.pkg{position:relative;padding:18px 0 18px 16px;border-top:1px solid var(--line);border-left:4px solid transparent;margin-left:-4px}
+.pkg:last-child{border-bottom:1px solid var(--line)}
+.pkg.on{border-left-color:var(--accent);background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%)}
+.pkg-top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.pkg h4{font:700 21px/1.15 var(--display);margin:0 0 4px}
+.pkg .tag{margin:0;color:var(--muted);font-size:15px;max-width:30em}
+.price{text-align:right;flex:none}
+.price strong{display:block;font:800 clamp(24px,6.4vw,30px)/1 var(--display);font-variant-numeric:tabular-nums}
+.price span{display:block;font-size:13px;color:var(--muted);margin-top:3px}
+.how{margin:10px 0 0;font-size:15px}
+.pkg details{margin-top:10px}
+.pkg summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+.pkg summary::-webkit-details-marker{display:none}
+.pkg summary::before{content:"+";display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);font-weight:700}
+.pkg details[open] summary::before{content:"\2212"}
+.pkg ul{margin:4px 0 8px;padding-left:20px;columns:2;column-gap:28px;font-size:15.5px}
+.pkg li{break-inside:avoid;margin:0 0 5px}
+@media(max-width:560px){.pkg ul{columns:1}.pkg-top{flex-direction:column;gap:8px}.price{text-align:left}}
+.tiertable{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.tiertable td{padding:5px 0;border-bottom:1px dashed var(--line)}
+.tiertable td:last-child{text-align:right;font-weight:600}
+.venue{font-size:14px;color:var(--muted);margin:6px 0 0}
+.pick{margin-top:6px;min-height:46px;padding:0 18px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font:700 16px var(--body);cursor:pointer}
+.pkg.on .pick{background:var(--ink);color:var(--paper)}
+
+/* menu board */
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.search{flex:1 1 220px}
+.search input{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font:500 16px var(--body)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:6px 0 18px;scrollbar-width:none}
+.chips button{flex:none;min-height:40px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 15px var(--body);cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.board{columns:2;column-gap:44px}
+@media(max-width:700px){.board{columns:1}}
+.cat{break-inside:avoid;margin-bottom:22px}
+.cat h3{font:700 19px/1.2 var(--display);margin:0 0 6px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.item{display:flex;align-items:baseline;gap:8px;padding:6px 0;font-size:16.5px}
+.item .lead{flex:1 1 8px;border-bottom:2px dotted var(--line);transform:translateY(-4px);min-width:8px}
+.item .nm{flex:0 1 auto}
+.item .pr{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.item .pr small{font-weight:500;color:var(--muted);font-size:13px}
+.none{color:var(--muted);padding:12px 0}
+.state{padding:16px;border:1.5px dashed var(--line);border-radius:12px;color:var(--muted)}
+.state strong{color:var(--ink)}
+.state button{margin-top:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font:700 15px var(--body);cursor:pointer}
+
+/* designs */
+.designs{border:1.5px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.designs iframe{display:block;width:100%;height:560px;border:0}
+@media(max-width:560px){.designs iframe{height:480px}}
+.fine a{font-weight:600}
+@media print{.designs{display:none}}
+
+/* steps */
+ol.steps{list-style:none;margin:6px 0 20px;padding:0;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+ol.steps li:last-child{border-bottom:1px solid var(--line)}
+ol.steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:700 17px var(--display)}
+ol.steps b{display:block;font:700 18px/1.2 var(--display);margin-bottom:2px}
+ol.steps span{color:var(--muted);font-size:15.5px}
+details.full summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.terms{white-space:pre-line;font-size:15.5px;margin:4px 0 10px}
+.fine{font-size:13.5px;color:var(--muted);margin:14px 0 0}
+footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
+
+/* inquiry bar */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--leaf-2);color:#f3f7ee;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.bar .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.bar .sum{min-width:0;font-size:14.5px;line-height:1.3}
+.bar .sum b{display:block;font:700 16px/1.2 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .sum span{opacity:.8}
+.bar .go{display:flex;gap:8px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:12px;font:700 16px var(--body);text-decoration:none;background:var(--accent);color:var(--accent-ink);border:0}
+.btn.ghost{background:transparent;color:#f3f7ee;border:1.5px solid rgba(243,247,238,.5)}
+@media(max-width:470px){.bar .sum span{display:none}.btn{padding:0 14px}}
+@media print{.bar,nav.jump,.quick,.guests{display:none}body{background:#fff;color:#000;padding:0}.hero{background:#fff;color:#000}}
 </style>
 </head>
 <body>
+
 <header class="hero"><div class="wrap">
-  <h1 id="bizName">EYNS Hotel &amp; Restaurant</h1>
-  <p id="bizTag"></p>
-  <p class="where" id="bizWhere"></p>
+  <div class="brand">
+    <img src="assets/logo.png" alt="" onerror="this.remove()">
+    <div><b id="bizName"></b><span id="bizWhere"></span></div>
+  </div>
+  <h1>Catering for your event, priced by the guest.</h1>
+  <p class="lead">Enter how many guests you expect. Every package below shows what it would cost for that number.</p>
+  <div class="counter">
+    <div class="guests" role="group" aria-label="Number of guests">
+      <button type="button" id="minus" aria-label="Fewer guests">&minus;</button>
+      <label><input id="guestInput" type="number" inputmode="numeric" min="1" max="2000" value="100" aria-label="Number of guests"><small>guests</small></label>
+      <button type="button" id="plus" aria-label="More guests">+</button>
+    </div>
+    <div class="quick" id="quick" role="group" aria-label="Common guest counts"></div>
+  </div>
 </div></header>
 
-<nav class="tabs" aria-label="Sections"><div class="wrap">
-  <a href="#packages">Packages</a><a href="#menu">Menu</a><a href="#addons">Add-ons</a><a href="#terms">Terms</a>
+<nav class="jump" aria-label="Page sections"><div class="wrap">
+  <a href="#packages">Packages</a><a href="#designs">Styling</a><a href="#menu">Menu</a><a href="#addons">Add-ons</a><a href="#booking">Booking</a>
 </div></nav>
 
 <main class="wrap">
-  <section id="packages">
+  <section id="packages" aria-live="polite">
     <h2>Packages</h2>
-    <p class="sub">Choose a package, or ask us to build one around your event.</p>
+    <p class="sub" id="pkgSub"></p>
     <div id="pkgList"></div>
+  </section>
+
+  <section id="designs">
+    <h2>Styling designs</h2>
+    <p class="sub">Backdrops, stages and table setups we have done. Tap a design to open it larger.</p>
+    <div class="designs">
+      <iframe title="EYNS styling designs" loading="lazy" src="https://drive.google.com/embeddedfolderview?id=1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL#grid"></iframe>
+    </div>
+    <p class="fine"><a href="https://drive.google.com/drive/folders/1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL" target="_blank" rel="noopener">Open the full folder in Google Drive</a></p>
   </section>
 
   <section id="menu">
     <h2>Menu</h2>
-    <p class="sub">Dish prices are per guest (per pax).</p>
-    <div class="card" id="menuBox"><div class="state">Loading the menu…</div></div>
+    <p class="sub">Dish prices are per guest.</p>
+    <div class="tools"><div class="search"><input id="q" type="search" placeholder="Search dishes" aria-label="Search dishes" autocomplete="off"></div></div>
+    <div class="chips" id="chips" role="group" aria-label="Menu categories"></div>
+    <div id="menuBox"><div class="state">Loading the menu&hellip;</div></div>
   </section>
 
   <section id="addons">
     <h2>Add-ons</h2>
     <p class="sub">Extras you can add to any event.</p>
-    <div class="card" id="addonBox"><div class="state">Loading add-ons…</div></div>
+    <div id="addonBox"><div class="state">Loading add-ons&hellip;</div></div>
   </section>
 
-  <section id="terms">
-    <h2>How booking works</h2>
-    <div class="card"><div class="terms" id="termsText"></div></div>
-    <p class="note">Prices shown are a guide and may change. Ask us for a written quotation for your date and guest count.</p>
+  <section id="booking">
+    <h2>How to book</h2>
+    <ol class="steps">
+      <li><div><b>Tell us the basics</b><span>Your date, guest count and venue. Use the Text us button.</span></div></li>
+      <li><div><b>Get a written quotation</b><span>It lists everything and is valid for <span id="valid"></span> days.</span></div></li>
+      <li><div><b>Reserve your date</b><span>Pay the reservation amount stated in your quotation to lock the date and venue.</span></div></li>
+      <li><div><b>Confirm your final guest count</b><span>Five days before the event.</span></div></li>
+    </ol>
+    <details class="full"><summary>Read the full terms</summary><div class="terms" id="termsText"></div></details>
+    <p class="fine">Prices on this page are a guide and may change. Nothing here is booked or confirmed until you receive a quotation from us.</p>
   </section>
-  <footer>Information only. Nothing here is a booking or a confirmed price until we send you a quotation.</footer>
+  <footer id="foot"></footer>
 </main>
 
-<div class="cta"><div class="wrap">
-  <div class="who" id="ctaWho"></div>
-  <div class="btns"><a class="btn" id="callBtn" href="#">Call us</a><a class="btn alt" id="smsBtn" href="#">Send a text</a></div>
+<div class="bar" role="region" aria-label="Contact us"><div class="wrap">
+  <div class="sum" aria-live="polite"><b id="barTitle">Ask about your event</b><span id="barSub"></span></div>
+  <div class="go"><a class="btn ghost" id="callBtn" href="#">Call</a><a class="btn" id="smsBtn" href="#">Text us</a></div>
 </div></div>
 
 <script>
-var PROFILE = {"businessName": "EYNS HOTEL & RESTAURANT", "tagline": "Catering Services, Event Styling, Hotel Accommodations & Equipment Rentals", "address": "Catanauan, Quezon", "contactLine": "Contact Person: Jem Medina (0917-841-7553)", "terms": "1. 50% Reservation Downpayment is required to officially lock your event date and venue.\n2. Remaining 50% balance is due at least 3 days prior to the event (or per approved LGU/Corporate PO terms).\n3. Final guest count (pax) must be confirmed 5 days before the event. Prices are subject to change after quote validity."};
+var PROFILE = {"businessName": "EYNS Hotel & Restaurant", "address": "Catanauan, Quezon", "contactLine": "Contact Person: Jem Medina (0917-841-7553)", "terms": "1. 50% Reservation Downpayment is required to officially lock your event date and venue.\n2. Remaining 50% balance is due at least 3 days prior to the event (or per approved LGU/Corporate PO terms).\n3. Final guest count (pax) must be confirmed 5 days before the event. Prices are subject to change after quote validity."};
 var PACKAGES = [{"id":"pkg_entry","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Entry","tagline":"Open-Air Venue, Classic Menu A, Basic Stage Backdrop & Dedicated Service Staff","venue":"Eyns Open-Air Venue","foodIncluded":true,"tiers":[{"pax":50,"price":45000},{"pax":100,"price":60000},{"pax":150,"price":75000}],"inclusions":["Classic Menu A included","Open-Air Venue","Dedicated Service Staff","Tables & Chairs Setup","Buffet, Cake, & Souvenir Tables","Wine Bucket and Birdcage","Basic Sound System","Basic Stage Backdrop (Fabric Drapes)"]},{"id":"pkg_essential","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Essential","tagline":"Air-conditioned Venue (4 hrs), Themed Stage Setup, Prep Room & Professional Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":60000},{"pax":100,"price":75000},{"pax":150,"price":90000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Themed Stage Setup","Themed Tables & Chairs Setup","Complete Buffet & Specialty Tables","Basic Lights & Sound System","Prep Room Included","Professional Host"]},{"id":"pkg_signature","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Anna's Signature","tagline":"Air-conditioned Venue (4 hrs), Triple-Zone Styling, Grazing Table (50 Pax) & Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":90000},{"pax":100,"price":105000},{"pax":150,"price":120000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Triple-Zone Styling (Entrance, Ceiling, Stage)","Professional Lights & Sound","Prep Room Included","Grazing Table (50 Pax)","Professional Host"]},{"id":"any_venue_styling","section":"2. FULL EVENT STYLING & SERVICE CATERING ONLY","name":"Full Event Styling & Service Package (Food Excluded)","tagline":"Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue — Triple Zone Setup","venue":"Eyns Restaurant, Eyns Resort, or Your Choice of Venue","foodIncluded":false,"flatPrice":65000,"inclusions":["Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue","Dedicated Servers","Thematic Triple Zone Setup (Entrance, Ceiling & Stage Styling)","Themed Tables & Chairs Setup","Complete Buffet / Cake / Souvenir Tables","Professional Lights & Sound System"]},{"id":"seminar_custom","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Seminar / Conference (Custom Per-Day Meal Build)","tagline":"₱0 base fee — select meals & dishes per day below","venue":"Eyns Air-Conditioned Function Hall","foodIncluded":false,"flatPrice":0,"inclusions":["Custom Per-Day Meal Period Selection (Breakfast, AM Snack, Lunch, PM Snack, Dinner)","Function Hall, Audio-Visual & Equipment Rentals","Optional Overnight Hotel Rooms"]},{"id":"from_scratch","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Custom / From Scratch (₱0 Base Fee)","tagline":"Itemized custom food, rentals & services only — no fixed package fee","venue":"Eyns Function Hall / Client Venue","foodIncluded":false,"flatPrice":0,"inclusions":["No Fixed Package Base Fee (₱0)","Itemized Custom A La Carte Dishes, Rentals & Rooms"]}]
 ;
-var MENU_SHEET_ID = "100fRNyT3vE96lz6TsaA-os9rwp0S4EUdqpJFaKR7S9k", MENU_GID = "0";
-var SERVICES_SHEET_ID = "1ru6tBcBPMrbP66VlYHZT-vrcT0mGSfgfUbVM2VBOjZw", SERVICES_GID = "0";
+var MENU_SHEET_ID="100fRNyT3vE96lz6TsaA-os9rwp0S4EUdqpJFaKR7S9k", MENU_GID="0", SERVICES_SHEET_ID="1ru6tBcBPMrbP66VlYHZT-vrcT0mGSfgfUbVM2VBOjZw", SERVICES_GID="0";
+var EXCESS_RATE = 400, VALID_DAYS = 15;
 
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function php(n){return '₱'+Number(n||0).toLocaleString('en-PH',{maximumFractionDigits:2})}
 function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function php(n){return '\u20B1'+Math.round(Number(n)||0).toLocaleString('en-PH')}
 
-// ---- header + contact
-$('bizName').textContent = PROFILE.businessName;
-$('bizTag').textContent = PROFILE.tagline;
-$('bizWhere').textContent = PROFILE.address;
-$('ctaWho').textContent = PROFILE.contactLine;
-var phone = (PROFILE.contactLine.match(/\+?[\d][\d\s\-()]{7,}\d/)||[''])[0].replace(/[^\d+]/g,'');
-$('callBtn').href = phone ? 'tel:'+phone : '#';
-$('smsBtn').href = phone ? 'sms:'+phone+'?&body='+encodeURIComponent('Hi EYNS, I would like to ask about catering. Date: ___  Guests: ___  Venue: ___') : '#';
-if(!phone){ $('callBtn').style.display='none'; $('smsBtn').style.display='none'; }
-$('termsText').textContent = PROFILE.terms;
+/* header, contact, terms */
+$('bizName').textContent=PROFILE.businessName; $('bizWhere').textContent=PROFILE.address;
+$('termsText').textContent=PROFILE.terms; $('valid').textContent=VALID_DAYS;
+$('foot').textContent=PROFILE.businessName+', '+PROFILE.address+'. '+PROFILE.contactLine+'.';
+var phone=(PROFILE.contactLine.match(/\+?\d[\d\s\-()]{7,}\d/)||[''])[0].replace(/[^\d+]/g,'');
+$('callBtn').href=phone?'tel:'+phone:'#'; if(!phone){$('callBtn').style.display='none'}
 
-// ---- packages
-(function(){
-  var html='', lastSection='';
+/* state */
+var state={guests:100,pkg:null};
+(function(){var m=/[?&]guests=(\d+)/.exec(location.search); if(m){state.guests=Math.min(2000,Math.max(1,parseInt(m[1],10)))}})();
+
+function tierFor(n){return n>=150?150:(n>=100?100:50)}
+function estimate(p,n){
+  if(p.tiers&&p.tiers.length){
+    var g=Math.max(n,50), t=tierFor(g), tier=p.tiers.filter(function(x){return x.pax===t})[0]||p.tiers[0], extra=Math.max(0,g-tier.pax);
+    return {kind:'tiered',total:tier.price+extra*EXCESS_RATE,tier:tier,extra:extra};
+  }
+  if(p.flatPrice>0) return {kind:'flat',total:p.flatPrice};
+  return {kind:'custom'};
+}
+var SECTION_NAME={
+  '1. ALL-INCLUSIVE CATERING & STYLING PACKAGES':['All-inclusive packages','Food, venue and styling in one price.'],
+  '2. FULL EVENT STYLING & SERVICE CATERING ONLY':['Styling and service only','For events where you bring or arrange the food separately.'],
+  '2. CUSTOM SEMINAR & A LA CARTE BUILDS':['Seminars and custom builds','Priced from the dishes, rentals and services you pick.']
+};
+
+function pkgName(p){return p.name.replace(/\s*\(\u20B10 Base Fee\)/,'')}
+/* Built once, so open "What is included" panels and the tap target never get replaced while someone is using them. */
+function buildPackages(){
+  var html='', last='';
   PACKAGES.forEach(function(p){
-    if(p.section!==lastSection){ lastSection=p.section; html+='<h3 style="margin:18px 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">'+esc(p.section.replace(/^\d+\.\s*/,''))+'</h3>'; }
-    var name = p.name.replace(/\s*\(₱0 Base Fee\)/,'');
-    var price='';
-    if(p.tiers&&p.tiers.length){
-      price='<div class="tiers">'+p.tiers.map(function(t){return '<div class="tier"><b>'+php(t.price)+'</b><span>'+t.pax+' guests</span></div>'}).join('')+'</div>';
-    } else if(p.flatPrice>0){
-      price='<div class="flat">'+php(p.flatPrice)+'</div>';
-    } else {
-      price='<div class="flat" style="font-size:16px;font-weight:600">Priced to your build</div>';
-    }
-    html+='<div class="card"><h3>'+esc(name)+'</h3><p class="tag">'+esc(p.tagline)+'</p>'+price+
-      '<ul class="inc">'+(p.inclusions||[]).map(function(i){return '<li>'+esc(i)+'</li>'}).join('')+'</ul>'+
-      (p.venue?'<div class="venue">Venue: '+esc(p.venue)+'</div>':'')+'</div>';
+    if(p.section!==last){last=p.section;var s=SECTION_NAME[p.section]||[p.section,''];html+='<h3 class="group">'+esc(s[0])+'</h3><p class="groupnote">'+esc(s[1])+'</p>'}
+    var tiers=p.tiers?'<table class="tiertable" aria-label="Price by guest count">'+p.tiers.map(function(t){return '<tr><td>'+t.pax+' guests</td><td>'+php(t.price)+'</td></tr>'}).join('')+'</table>':'';
+    html+='<article class="pkg" data-id="'+esc(p.id)+'"><div class="pkg-top"><div><h4>'+esc(pkgName(p))+'</h4><p class="tag">'+esc(p.tagline)+'</p></div><div class="price"></div></div><p class="how"></p>'+
+      '<details><summary>What is included</summary>'+tiers+'<ul>'+(p.inclusions||[]).map(function(i){return '<li>'+esc(i)+'</li>'}).join('')+'</ul>'+(p.venue?'<p class="venue">Venue: '+esc(p.venue)+'</p>':'')+'</details>'+
+      '<button type="button" class="pick" data-pick="'+esc(p.id)+'"></button></article>';
   });
   $('pkgList').innerHTML=html;
-})();
-
-// ---- Google Sheet reader (same method the quotation app uses; sheet must be shared "Anyone with the link: Viewer")
-function readSheet(id,gid){
-  return new Promise(function(resolve,reject){
-    var cb='__g'+Date.now()+Math.floor(Math.random()*1e4), s=document.createElement('script');
-    var t=setTimeout(function(){clean();reject(new Error('timeout'))},12000);
-    function clean(){clearTimeout(t);delete window[cb];if(s.parentNode)s.parentNode.removeChild(s)}
-    window[cb]=function(r){clean();
-      if(!r||r.status==='error'){reject(new Error('blocked'));return}
-      var tb=r.table||{}, labels=(tb.cols||[]).map(function(c){return c&&c.label?String(c.label).trim():''});
-      var rows=(tb.rows||[]).map(function(x){return (x.c||[]).map(function(c){return !c||c.v==null?'':(c.f!=null?String(c.f).trim():String(c.v).trim())})});
-      resolve({labels:labels,rows:rows});
-    };
-    s.src='https://docs.google.com/spreadsheets/d/'+id+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=0'+(gid?'&gid='+gid:'');
-    s.onerror=function(){clean();reject(new Error('network'))};
-    document.head.appendChild(s);
-  });
 }
+function renderPackages(){
+  var n=state.guests;
+  $('pkgSub').textContent='Estimates for '+n+' '+(n===1?'guest':'guests')+'. Packages start at 50 guests.';
+  PACKAGES.forEach(function(p){
+    var el=$('pkgList').querySelector('[data-id="'+p.id+'"]'); if(!el) return;
+    var e=estimate(p,n), price, how='';
+    if(e.kind==='tiered'){
+      price='<strong>'+php(e.total)+'</strong><span>estimate for '+n+' guests</span>';
+      how=e.tier.pax+' guests '+php(e.tier.price)+(e.extra?' plus '+e.extra+' extra '+(e.extra===1?'guest':'guests')+' at '+php(EXCESS_RATE)+' each':'')+'.';
+    } else if(e.kind==='flat'){
+      price='<strong>'+php(e.total)+'</strong><span>flat, any guest count</span>';
+    } else {
+      price='<strong style="font-size:20px">Built to order</strong><span>priced from your choices</span>';
+    }
+    el.querySelector('.price').innerHTML=price;
+    var h=el.querySelector('.how'); h.textContent=how; h.style.display=how?'':'none';
+    var on=state.pkg===p.id; el.classList.toggle('on',on);
+    var btn=el.querySelector('.pick'); btn.setAttribute('aria-pressed',String(on)); btn.textContent=on?'Selected for your inquiry':'Ask about this package';
+  });
+  renderBar();
+}
+
+function selectedSummary(){
+  var p=PACKAGES.filter(function(x){return x.id===state.pkg})[0];
+  if(!p) return null;
+  var e=estimate(p,state.guests), name=pkgName(p);
+  return {name:name,est:e.kind==='custom'?null:e.total};
+}
+function renderBar(){
+  var s=selectedSummary(), n=state.guests, title, sub, body;
+  if(s){
+    title=s.name; sub=n+' guests'+(s.est!==null?', about '+php(s.est):'');
+    body='Hi EYNS, I would like to ask about '+s.name+' for '+n+' guests'+(s.est!==null?' (estimate '+php(s.est)+')':'')+'. Event date: ___  Venue: ___';
+  } else {
+    title='Ask about your event'; sub=n+' guests';
+    body='Hi EYNS, I would like to ask about catering for '+n+' guests. Event date: ___  Venue: ___';
+  }
+  $('barTitle').textContent=title; $('barSub').textContent=sub;
+  $('smsBtn').href=phone?'sms:'+phone+'?&body='+encodeURIComponent(body):'#';
+  if(!phone) $('smsBtn').style.display='none';
+}
+
+/* guest counter */
+function setGuests(v){
+  v=Math.min(2000,Math.max(1,parseInt(v,10)||1)); state.guests=v; $('guestInput').value=v;
+  Array.prototype.forEach.call($('quick').children,function(b){b.setAttribute('aria-pressed',String(+b.dataset.n===v))});
+  try{history.replaceState(null,'',location.pathname+'?guests='+v+location.hash)}catch(e){}
+  renderPackages();
+}
+[50,100,150,200,300].forEach(function(n){var b=document.createElement('button');b.type='button';b.textContent=n;b.dataset.n=n;b.setAttribute('aria-pressed','false');b.onclick=function(){setGuests(n)};$('quick').appendChild(b)});
+$('minus').onclick=function(){setGuests(state.guests-10)}; $('plus').onclick=function(){setGuests(state.guests+10)};
+$('guestInput').addEventListener('change',function(){var v=Math.min(2000,Math.max(1,parseInt(this.value,10)||1)); if(v!==state.guests){setGuests(v)} else {this.value=v}});
+$('guestInput').addEventListener('input',function(){var v=parseInt(this.value,10); if(v>0&&v<=2000){state.guests=v;renderPackages()}});
+$('pkgList').addEventListener('click',function(ev){
+  var b=ev.target.closest('[data-pick]'); if(!b) return;
+  state.pkg=(state.pkg===b.dataset.pick)?null:b.dataset.pick; renderPackages();
+});
+
+/* Google Sheets reader (sheet must be shared as "Anyone with the link: Viewer") */
+function readSheet(id,gid){return new Promise(function(resolve,reject){
+  var cb='__g'+Date.now()+Math.floor(Math.random()*1e4), s=document.createElement('script');
+  var t=setTimeout(function(){clean();reject(new Error('timeout'))},12000);
+  function clean(){clearTimeout(t);delete window[cb];if(s.parentNode)s.parentNode.removeChild(s)}
+  window[cb]=function(r){clean(); if(!r||r.status==='error'){reject(new Error('blocked'));return}
+    var tb=r.table||{}, labels=(tb.cols||[]).map(function(c){return c&&c.label?String(c.label).trim():''});
+    var rows=(tb.rows||[]).map(function(x){return (x.c||[]).map(function(c){return !c||c.v==null?'':(c.f!=null?String(c.f).trim():String(c.v).trim())})});
+    resolve({labels:labels,rows:rows});};
+  s.src='https://docs.google.com/spreadsheets/d/'+id+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=0'+(gid?'&gid='+gid:'');
+  s.onerror=function(){clean();reject(new Error('network'))}; document.head.appendChild(s);
+});}
 function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-function colIndex(labels,names,fallback){
-  for(var i=0;i<labels.length;i++){ if(names.indexOf(norm(labels[i]))>-1) return i; }
-  return fallback;
-}
+function colIndex(labels,names,fb){for(var i=0;i<labels.length;i++){if(names.indexOf(norm(labels[i]))>-1)return i}return fb}
 function num(v){var n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
-function fail(box,msg){box.innerHTML='<div class="state err">'+esc(msg)+'<br><span class="note">Please ask us directly and we will send it to you.</span></div>'}
+function failBox(box,what,retry){box.innerHTML='<div class="state"><strong>'+esc(what)+' did not load.</strong><br>Check your connection and try again, or text us and we will send it to you.<br><button type="button">Try again</button></div>';box.querySelector('button').onclick=retry}
 
-// ---- menu
-readSheet(MENU_SHEET_ID,MENU_GID).then(function(d){
-  var L=d.labels, nameI=colIndex(L,['dishname','dish','menuitem','name'],1), catI=colIndex(L,['category'],2), priceI=colIndex(L,['priceperpax','price','rate'],3);
-  var by={}, order=[];
-  d.rows.forEach(function(r){
-    var name=(r[nameI]||'').trim(); if(!name) return;
-    var low=name.toLowerCase(); if(low==='dish name'||low==='dish'||low==='name'||low==='id') return;
-    var cat=(r[catI]||'Menu').trim()||'Menu'; if(!by[cat]){by[cat]=[];order.push(cat)}
-    by[cat].push({name:name,price:num(r[priceI])});
+/* menu */
+var MENU={cats:[],by:{},active:'All'};
+function renderMenu(){
+  var q=$('q').value.trim().toLowerCase(), out='', shown=0;
+  MENU.cats.forEach(function(c){
+    if(MENU.active!=='All'&&MENU.active!==c) return;
+    var items=MENU.by[c].filter(function(i){return !q||i.name.toLowerCase().indexOf(q)>-1||c.toLowerCase().indexOf(q)>-1});
+    if(!items.length) return; shown+=items.length;
+    out+='<div class="cat"><h3>'+esc(c)+'</h3>'+items.map(function(i){return '<div class="item"><span class="nm">'+esc(i.name)+'</span><span class="lead" aria-hidden="true"></span><span class="pr">'+(i.price?php(i.price):'Ask')+'<small> /guest</small></span></div>'}).join('')+'</div>';
   });
-  if(!order.length){fail($('menuBox'),'The menu is not available right now.');return}
-  $('menuBox').innerHTML=order.map(function(c){
-    return '<div class="cat"><h3>'+esc(c)+'</h3>'+by[c].map(function(i){return '<div class="row"><span>'+esc(i.name)+'</span><span class="p">'+(i.price?php(i.price):'—')+'<span class="u"> /guest</span></span></div>'}).join('')+'</div>';
-  }).join('');
-}).catch(function(){fail($('menuBox'),'The menu could not be loaded.')});
+  $('menuBox').innerHTML=shown?'<div class="board">'+out+'</div>':'<p class="none">No dishes match. Clear the search or pick another category.</p>';
+}
+function loadMenu(){
+  $('menuBox').innerHTML='<div class="state">Loading the menu&hellip;</div>';
+  readSheet(MENU_SHEET_ID,MENU_GID).then(function(d){
+    var L=d.labels,nI=colIndex(L,['dishname','dish','menuitem','name'],1),cI=colIndex(L,['category'],2),pI=colIndex(L,['priceperpax','price','rate'],3);
+    MENU.cats=[];MENU.by={};
+    d.rows.forEach(function(r){var name=(r[nI]||'').trim();if(!name)return;var low=name.toLowerCase();if(low==='dish name'||low==='dish'||low==='name'||low==='id')return;
+      var c=(r[cI]||'Menu').trim()||'Menu';if(!MENU.by[c]){MENU.by[c]=[];MENU.cats.push(c)}MENU.by[c].push({name:name,price:num(r[pI])})});
+    if(!MENU.cats.length){failBox($('menuBox'),'The menu',loadMenu);return}
+    var chips=$('chips');chips.innerHTML='';
+    ['All'].concat(MENU.cats).forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',String(c===MENU.active));
+      b.onclick=function(){MENU.active=c;Array.prototype.forEach.call(chips.children,function(x){x.setAttribute('aria-pressed',String(x===b))});renderMenu()};chips.appendChild(b)});
+    renderMenu();
+  }).catch(function(){failBox($('menuBox'),'The menu',loadMenu)});
+}
+$('q').addEventListener('input',renderMenu);
 
-// ---- add-ons: customer-facing categories only (no suppliers, no rentals)
-var UNIT={per_pax:'/guest',per_piece:'each',per_day:'/day',fixed:'flat'};
+/* add-ons: customer-facing categories only */
 function unitOf(raw){var v=String(raw||'').toLowerCase().replace(/\s+/g,'_');
-  if(v.indexOf('pax')>-1||v.indexOf('head')>-1||v.indexOf('guest')>-1)return UNIT.per_pax;
-  if(v.indexOf('day')>-1)return UNIT.per_day;
-  if(v.indexOf('fix')>-1||v.indexOf('flat')>-1||v.indexOf('lot')>-1||v.indexOf('once')>-1)return UNIT.fixed;
-  return UNIT.per_piece;}
-readSheet(SERVICES_SHEET_ID,SERVICES_GID).then(function(d){
-  var L=d.labels, nameI=colIndex(L,['serviceitemname','servicename','service','itemname','item','name'],1),
-      catI=colIndex(L,['eventservicescategory','category','subcategory'],2), rateI=colIndex(L,['rate','price','amount'],3), billI=colIndex(L,['billingtype','unit'],4);
-  var show={catering:'Catering',styling:'Styling'}, by={catering:[],styling:[]};
-  d.rows.forEach(function(r){
-    var name=(r[nameI]||'').trim(); if(!name) return;
-    var low=name.toLowerCase(); if(low==='service / item name'||low==='service item name'||low==='id') return;
-    var c=norm(r[catI]); if(!show[c]) return;
-    by[c].push({name:name,price:num(r[rateI]),unit:unitOf(r[billI])});
-  });
-  var html=['catering','styling'].filter(function(k){return by[k].length}).map(function(k){
-    return '<div class="cat"><h3>'+show[k]+'</h3>'+by[k].map(function(i){return '<div class="row"><span>'+esc(i.name)+'</span><span class="p">'+php(i.price)+'<span class="u"> '+i.unit+'</span></span></div>'}).join('')+'</div>';
-  }).join('');
-  if(!html){fail($('addonBox'),'Add-ons are not available right now.');return}
-  $('addonBox').innerHTML=html;
-}).catch(function(){fail($('addonBox'),'Add-ons could not be loaded.')});
+  if(/pax|head|guest/.test(v))return '/guest'; if(/day/.test(v))return '/day'; if(/fix|flat|lot|once/.test(v))return 'flat'; return 'each'}
+function loadAddons(){
+  $('addonBox').innerHTML='<div class="state">Loading add-ons&hellip;</div>';
+  readSheet(SERVICES_SHEET_ID,SERVICES_GID).then(function(d){
+    var L=d.labels,nI=colIndex(L,['serviceitemname','servicename','service','itemname','item','name'],1),cI=colIndex(L,['eventservicescategory','category','subcategory'],2),rI=colIndex(L,['rate','price','amount'],3),bI=colIndex(L,['billingtype','unit'],4);
+    var groups={catering:{t:'Catering',a:[]},styling:{t:'Styling',a:[]}};
+    d.rows.forEach(function(r){var name=(r[nI]||'').trim();if(!name)return;var low=name.toLowerCase();if(low==='service / item name'||low==='service item name'||low==='id')return;
+      var g=groups[norm(r[cI])];if(!g)return;g.a.push({name:name,price:num(r[rI]),unit:unitOf(r[bI])})});
+    var html=['catering','styling'].filter(function(k){return groups[k].a.length}).map(function(k){
+      return '<div class="cat"><h3>'+groups[k].t+'</h3>'+groups[k].a.map(function(i){return '<div class="item"><span class="nm">'+esc(i.name)+'</span><span class="lead" aria-hidden="true"></span><span class="pr">'+php(i.price)+'<small> '+i.unit+'</small></span></div>'}).join('')+'</div>'}).join('');
+    if(!html){failBox($('addonBox'),'Add-ons',loadAddons);return}
+    $('addonBox').innerHTML='<div class="board">'+html+'</div>';
+  }).catch(function(){failBox($('addonBox'),'Add-ons',loadAddons)});
+}
+
+buildPackages(); setGuests(state.guests); loadMenu(); loadAddons();
 </script>
 </body>
 </html>
