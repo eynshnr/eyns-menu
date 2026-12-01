@@ -36,7 +36,7 @@ button:active,a.btn:active{transform:scale(.97)}
 .hero-bg i.on{opacity:1;transform:scale(1.09)}
 .hero.has-photo::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(7,20,14,.62) 0%,rgba(7,20,14,.12) 26%,rgba(7,20,14,.30) 52%,rgba(7,20,14,.84) 82%,rgba(7,20,14,.94) 100%)}
 .brand{display:flex;align-items:center;gap:12px}
-.brand img{height:46px;width:auto;border-radius:8px;background:#fff;padding:3px}
+.brand img{height:52px;width:auto;filter:drop-shadow(0 1px 6px rgba(0,0,0,.45))}
 .brand b{font:600 18px/1.1 var(--display)}
 .brand span{display:block;font-size:13px;opacity:.82;font-weight:500;margin-top:2px}
 .hero h1{font:600 clamp(42px,10.5vw,92px)/.97 var(--display);margin:0 0 14px;letter-spacing:-.025em;max-width:12em;text-wrap:balance;text-shadow:0 2px 28px rgba(0,0,0,.35)}
@@ -52,7 +52,9 @@ button:active,a.btn:active{transform:scale(.97)}
 .guests input{width:100%;background:transparent;border:0;color:#fff;text-align:center;font:600 46px/1 var(--display);font-variant-numeric:lining-nums tabular-nums;padding:2px 0;-moz-appearance:textfield}
 .guests input::-webkit-outer-spin-button,.guests input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .guests small{font-size:13px;opacity:.8;margin-top:-2px}
-.quick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hero-main{display:flex;flex-direction:column;align-items:stretch;text-align:left}
+.counter{flex-direction:column;align-items:center;gap:14px}
+.quick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
 .quick button{min-height:46px;padding:0 18px;border-radius:999px;border:1.5px solid rgba(255,255,255,.5);background:rgba(8,24,17,.28);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font:600 16px var(--body);cursor:pointer}
 .quick button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 
@@ -114,6 +116,8 @@ h3.group{font:600 24px/1.15 var(--display);margin:30px 0 0;letter-spacing:-.01em
 .chips button{flex:none;min-height:40px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 15px var(--body);cursor:pointer}
 .chips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .board{columns:2;column-gap:44px}
+.sheet-body .board{columns:1}
+@media(min-width:700px){.sheet-body .board{columns:2}}
 @media(max-width:700px){.board{columns:1}}
 .cat{break-inside:avoid;margin-bottom:22px}
 .cat h3{font:600 22px/1.2 var(--display);margin:0 0 6px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
@@ -147,7 +151,32 @@ button.item[aria-pressed="true"] .chk{background:var(--accent);border-color:var(
 .band{position:relative;isolation:isolate;width:100vw;margin:64px 0 0 calc(50% - 50vw);min-height:clamp(280px,48vw,480px);display:grid;place-content:center;justify-items:center;text-align:center;color:#fff;background:var(--leaf) center/cover no-repeat;padding:40px 18px}
 .band::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,20,14,.5),rgba(7,20,14,.62))}
 .band p{font:600 clamp(28px,6vw,56px)/1.06 var(--display);letter-spacing:-.02em;max-width:15em;margin:0;text-shadow:0 2px 24px rgba(0,0,0,.45)}
-.band .btn{margin-top:22px}
+.band .band-btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:22px}
+.toast{position:fixed;left:50%;bottom:104px;z-index:12;transform:translate(-50%,16px);max-width:min(92vw,420px);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:14px;font:600 15px var(--body);box-shadow:0 12px 30px -8px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.qhint{font-size:13.5px;color:var(--muted);margin:10px 0 0}
+footer a{font-weight:600}
+/* dish picker sheet */
+.dishpick{margin:10px 0 0;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.dishpick p{margin:0 0 10px;font-size:15px;color:var(--muted)}
+.dishpick .btn{width:100%;min-height:48px}
+.dishpick .cnt{display:block;margin-top:8px;font-size:14.5px;font-weight:600}
+body.lock{overflow:hidden}
+.sheet{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet-bg{position:absolute;inset:0;background:rgba(7,20,14,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fadein .25s ease both}
+.sheet-panel{position:relative;width:min(100%,780px);max-height:92svh;display:flex;flex-direction:column;background:var(--paper);border-radius:26px 26px 0 0;padding:20px 20px 0;box-shadow:0 -20px 60px -10px rgba(0,0,0,.5);animation:slideup .32s cubic-bezier(.2,.8,.2,1) both;outline:0}
+@media(min-width:820px){.sheet{align-items:center}.sheet-panel{border-radius:26px;max-height:86vh}}
+@keyframes slideup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.sheet-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+.sheet-head h2{font:600 28px/1.1 var(--display);margin:0 0 4px;letter-spacing:-.015em}
+.sheet-sub{margin:0;color:var(--muted);font-size:15px}
+.sheet-x{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:400 28px/1 var(--body);cursor:pointer}
+.sheet-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 16px}
+.sheet-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0 calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
+.sf-sum b{display:block;font:600 20px/1.15 var(--display)}
+.sf-sum span{display:block;font-size:14px;color:var(--muted)}
+@media print{.sheet{display:none!important}}
 /* quote */
 .quote{border:1.5px solid var(--line);border-radius:26px;padding:10px 22px 22px;background:var(--card);box-shadow:0 24px 50px -30px rgba(15,46,33,.55)}
 .qline{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px dashed var(--line)}
@@ -169,7 +198,7 @@ button.item[aria-pressed="true"] .chk{background:var(--accent);border-color:var(
 .qnote{font-size:13.5px;color:var(--muted);margin:12px 0 0}
 .printhead{display:none}
 @media print{
-  body.pq .hero,body.pq .band,body.pq nav.jump,body.pq main>section:not(#quote),body.pq footer,body.pq .bar,body.pq .qform,body.pq .qbtns,body.pq .rm,body.pq .sub{display:none!important}
+  body.pq .hero,body.pq .band,body.pq nav.jump,body.pq main>section:not(#quote),body.pq footer,body.pq .bar,body.pq .qhint,body.pq .toast,body.pq .qform,body.pq .qbtns,body.pq .rm,body.pq .sub{display:none!important}
   body.pq .printhead{display:block;margin-bottom:10px}
   body.pq .quote{border:0;padding:0}
 }
@@ -222,7 +251,7 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
 </div></header>
 
 <nav class="jump" aria-label="Page sections"><div class="wrap">
-  <a href="#packages">Packages</a><a href="#designs">Styling</a><a href="#menu">Menu</a><a href="#addons">Add-ons</a><a href="#quote">Your quote</a><a href="#booking">Booking</a>
+  <a href="#packages">Packages</a><a href="#designs">Styling</a><a href="#addons">Add-ons</a><a href="#quote">Your quote</a><a href="#booking">Booking</a>
 </div></nav>
 
 <main class="wrap">
@@ -243,14 +272,6 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
     <p class="fine"><a href="https://drive.google.com/drive/folders/1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL" target="_blank" rel="noopener">Open the full folder in Google Drive</a></p>
   </section>
 
-  <section id="menu">
-    <h2>Menu</h2>
-    <p class="sub">Dish prices are per guest. Tap a dish to add it to your quote.</p>
-    <div class="tools"><div class="search"><input id="q" type="search" placeholder="Search dishes" aria-label="Search dishes" autocomplete="off"></div></div>
-    <div class="chips" id="chips" role="group" aria-label="Menu categories"></div>
-    <div id="menuBox"><div class="state">Loading the menu&hellip;</div></div>
-  </section>
-
   <section id="addons">
     <h2>Add-ons</h2>
     <p class="sub">Extras you can add to any event. Tap to add to your quote.</p>
@@ -264,12 +285,12 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
     <div class="quote" id="quoteBox"></div>
   </section>
 
-  <div class="band" id="band2" role="img" aria-label="An EYNS styled event" hidden><p>Ready to plan yours?</p><a class="btn" href="#quote">Review my quote</a></div>
+  <div class="band" id="band2" role="img" aria-label="An EYNS styled event" hidden><p>Ready to plan yours?</p><div class="band-btns"><a class="btn" href="#quote">Review my quote</a><a class="btn ghost" id="fbBand" href="https://m.me/eyns.since88" target="_blank" rel="noopener">Message us on Facebook</a></div></div>
 
   <section id="booking">
     <h2>How to book</h2>
     <ol class="steps">
-      <li><div><b>Tell us the basics</b><span>Your date, guest count and venue. Use the Text us button.</span></div></li>
+      <li><div><b>Tell us the basics</b><span>Your date, guest count and venue. Send it to our Facebook page, or use Send on Messenger in your quote.</span></div></li>
       <li><div><b>Get a written quotation</b><span>It lists everything and is valid for <span id="valid"></span> days.</span></div></li>
       <li><div><b>Reserve your date</b><span>Pay the reservation amount stated in your quotation to lock the date and venue.</span></div></li>
       <li><div><b>Confirm your final guest count</b><span>Five days before the event.</span></div></li>
@@ -280,6 +301,17 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
   <footer id="foot"></footer>
 </main>
 
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-panel" id="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+    <div class="sheet-head"><div><h2 id="sheetTitle">Choose your dishes</h2><p class="sheet-sub" id="sheetSub"></p></div><button type="button" class="sheet-x" data-close aria-label="Close">&times;</button></div>
+    <div class="tools"><div class="search"><input id="q" type="search" placeholder="Search dishes" aria-label="Search dishes" autocomplete="off"></div></div>
+    <div class="chips" id="chips" role="group" aria-label="Dish categories"></div>
+    <div class="sheet-body" id="menuBox"><div class="state">Loading the menu&hellip;</div></div>
+    <div class="sheet-foot"><div class="sf-sum"><b id="sheetTotal"></b><span id="sheetNote"></span></div><button type="button" class="btn" data-close>Done</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="bar" role="region" aria-label="Contact us"><div class="wrap">
   <div class="sum" aria-live="polite"><b id="barTitle">Ask about your event</b><span id="barSub"></span></div>
   <div class="go"><a class="btn ghost" id="callBtn" href="#">Call</a><a class="btn" id="mainBtn" href="#quote">Text us</a></div>
@@ -287,12 +319,11 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
 
 <script>
 var PROFILE = {"businessName": "EYNS Hotel & Restaurant", "address": "Catanauan, Quezon", "contactLine": "Contact Person: Jem Medina (0917-841-7553)", "terms": "1. 50% Reservation Downpayment is required to officially lock your event date and venue.\n2. Remaining 50% balance is due at least 3 days prior to the event (or per approved LGU/Corporate PO terms).\n3. Final guest count (pax) must be confirmed 5 days before the event. Prices are subject to change after quote validity."};
-var PACKAGES = [{"id":"pkg_entry","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Entry","tagline":"Open-Air Venue, Classic Menu A, Basic Stage Backdrop & Dedicated Service Staff","venue":"Eyns Open-Air Venue","foodIncluded":true,"tiers":[{"pax":50,"price":45000},{"pax":100,"price":60000},{"pax":150,"price":75000}],"inclusions":["Classic Menu A included","Open-Air Venue","Dedicated Service Staff","Tables & Chairs Setup","Buffet, Cake, & Souvenir Tables","Wine Bucket and Birdcage","Basic Sound System","Basic Stage Backdrop (Fabric Drapes)"]},{"id":"pkg_essential","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Essential","tagline":"Air-conditioned Venue (4 hrs), Themed Stage Setup, Prep Room & Professional Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":60000},{"pax":100,"price":75000},{"pax":150,"price":90000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Themed Stage Setup","Themed Tables & Chairs Setup","Complete Buffet & Specialty Tables","Basic Lights & Sound System","Prep Room Included","Professional Host"]},{"id":"pkg_signature","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Anna's Signature","tagline":"Air-conditioned Venue (4 hrs), Triple-Zone Styling, Grazing Table (50 Pax) & Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":90000},{"pax":100,"price":105000},{"pax":150,"price":120000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Triple-Zone Styling (Entrance, Ceiling, Stage)","Professional Lights & Sound","Prep Room Included","Grazing Table (50 Pax)","Professional Host"]},{"id":"any_venue_styling","section":"2. FULL EVENT STYLING & SERVICE CATERING ONLY","name":"Full Event Styling & Service Package (Food Excluded)","tagline":"Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue — Triple Zone Setup","venue":"Eyns Restaurant, Eyns Resort, or Your Choice of Venue","foodIncluded":false,"flatPrice":65000,"inclusions":["Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue","Dedicated Servers","Thematic Triple Zone Setup (Entrance, Ceiling & Stage Styling)","Themed Tables & Chairs Setup","Complete Buffet / Cake / Souvenir Tables","Professional Lights & Sound System"]},{"id":"seminar_custom","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Seminar / Conference (Custom Per-Day Meal Build)","tagline":"₱0 base fee — select meals & dishes per day below","venue":"Eyns Air-Conditioned Function Hall","foodIncluded":false,"flatPrice":0,"inclusions":["Custom Per-Day Meal Period Selection (Breakfast, AM Snack, Lunch, PM Snack, Dinner)","Function Hall, Audio-Visual & Equipment Rentals","Optional Overnight Hotel Rooms"]},{"id":"from_scratch","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Custom / From Scratch (₱0 Base Fee)","tagline":"Itemized custom food, rentals & services only — no fixed package fee","venue":"Eyns Function Hall / Client Venue","foodIncluded":false,"flatPrice":0,"inclusions":["No Fixed Package Base Fee (₱0)","Itemized Custom A La Carte Dishes, Rentals & Rooms"]}]
-;
+var PACKAGES = [{"id": "pkg_entry", "section": "1. ALL-INCLUSIVE CATERING & STYLING PACKAGES", "name": "Package Entry", "tagline": "Open-Air Venue, Classic Menu A, Basic Stage Backdrop & Dedicated Service Staff", "venue": "Eyns Open-Air Venue", "foodIncluded": true, "tiers": [{"pax": 50, "price": 45000}, {"pax": 100, "price": 60000}, {"pax": 150, "price": 75000}], "inclusions": ["Classic Menu A included", "Open-Air Venue", "Dedicated Service Staff", "Tables & Chairs Setup", "Buffet, Cake, & Souvenir Tables", "Wine Bucket and Birdcage", "Basic Sound System", "Basic Stage Backdrop (Fabric Drapes)"]}, {"id": "pkg_essential", "section": "1. ALL-INCLUSIVE CATERING & STYLING PACKAGES", "name": "Package Essential", "tagline": "Air-conditioned Venue (4 hrs), Themed Stage Setup, Prep Room & Professional Host", "venue": "Eyns Air-Conditioned Venue (4 Hours)", "foodIncluded": true, "tiers": [{"pax": 50, "price": 60000}, {"pax": 100, "price": 75000}, {"pax": 150, "price": 90000}], "inclusions": ["Classic Menu A included", "Air-conditioned Venue (4 hrs)", "Dedicated Service Staff", "Themed Stage Setup", "Themed Tables & Chairs Setup", "Complete Buffet & Specialty Tables", "Basic Lights & Sound System", "Prep Room Included", "Professional Host"]}, {"id": "pkg_signature", "section": "1. ALL-INCLUSIVE CATERING & STYLING PACKAGES", "name": "Anna's Signature", "tagline": "Air-conditioned Venue (4 hrs), Triple-Zone Styling, Grazing Table (50 Pax) & Host", "venue": "Eyns Air-Conditioned Venue (4 Hours)", "foodIncluded": true, "tiers": [{"pax": 50, "price": 90000}, {"pax": 100, "price": 105000}, {"pax": 150, "price": 120000}], "inclusions": ["Classic Menu A included", "Air-conditioned Venue (4 hrs)", "Dedicated Service Staff", "Triple-Zone Styling (Entrance, Ceiling, Stage)", "Professional Lights & Sound", "Prep Room Included", "Grazing Table (50 Pax)", "Professional Host"]}, {"id": "any_venue_styling", "section": "2. FULL EVENT STYLING & SERVICE CATERING ONLY", "name": "Full Event Styling & Service Package (Food Excluded)", "tagline": "Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue — Triple Zone Setup", "venue": "Eyns Restaurant, Eyns Resort, or Your Choice of Venue", "foodIncluded": false, "flatPrice": 65000, "inclusions": ["Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue", "Dedicated Servers", "Thematic Triple Zone Setup (Entrance, Ceiling & Stage Styling)", "Themed Tables & Chairs Setup", "Complete Buffet / Cake / Souvenir Tables", "Professional Lights & Sound System"]}];
 var MENUS = [{"id":"menu_a","name":"Sample Menu A (Classic)","badge":"INCLUDED IN BASE","addonPerPax":0,"dishes":["Garden Salad","Roast Chicken w/ Dripping Sauce","Fish Fillet w/ Tartar Sauce","Plain Rice & Bottomless Iced Tea","Coffee Jelly"]},{"id":"menu_b","name":"Sample Menu B (Deluxe)","badge":"+₱250 PER PAX","addonPerPax":250,"dishes":["Vietnamese Spring Roll w/ Peanut Sauce","Hainanese Chicken & Peach BBQ","Creamy Garlic Butter Baked Salmon","Honey Calamansi Juice & Buko Pandan"]},{"id":"menu_c","name":"Sample Menu C (Grand)","badge":"+₱600 PER PAX","addonPerPax":600,"dishes":["Clam Soup & Garden Salad","Paella & Plain Rice | Chicken Kebab & Lengua","Lechon w/ Carving Station","Chami Tamis-Anghang (Live Cooking)","Calumpit Juice & Assorted Fruits"]}]
 ;
 var MENU_SHEET_ID="100fRNyT3vE96lz6TsaA-os9rwp0S4EUdqpJFaKR7S9k", MENU_GID="0", SERVICES_SHEET_ID="1ru6tBcBPMrbP66VlYHZT-vrcT0mGSfgfUbVM2VBOjZw", SERVICES_GID="0";
-var EXCESS_RATE = 400, VALID_DAYS = 15, CUSTOM_CREDIT = 300, STORE = 'eyns_guest_quote_v1';
+var FB_PAGE='eyns.since88', FB_URL='https://www.facebook.com/'+FB_PAGE, MSGR='https://m.me/'+FB_PAGE, EXCESS_RATE = 400, VALID_DAYS = 15, CUSTOM_CREDIT = 300, STORE = 'eyns_guest_quote_v1';
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -300,11 +331,12 @@ function php(n){return '\u20B1'+Math.round(Number(n)||0).toLocaleString('en-PH')
 
 /* ---------- header, contact, terms ---------- */
 $('bizName').textContent=PROFILE.businessName; $('bizWhere').textContent=PROFILE.address;
-$('phName').textContent=PROFILE.businessName+' quote estimate'; $('phSub').textContent=PROFILE.address+'. '+PROFILE.contactLine;
+$('phName').textContent=PROFILE.businessName+' quote estimate'; $('phSub').textContent=PROFILE.address+'. '+PROFILE.contactLine+'. facebook.com/'+FB_PAGE;
 $('termsText').textContent=PROFILE.terms; $('valid').textContent=VALID_DAYS;
-$('foot').textContent=PROFILE.businessName+', '+PROFILE.address+'. '+PROFILE.contactLine+'.';
+$('foot').innerHTML=esc(PROFILE.businessName+', '+PROFILE.address+'. '+PROFILE.contactLine+'. ')+'<a href="'+FB_URL+'" target="_blank" rel="noopener">facebook.com/'+FB_PAGE+'</a>';
 var phone=(PROFILE.contactLine.match(/\+?\d[\d\s\-()]{7,}\d/)||[''])[0].replace(/[^\d+]/g,'');
 $('callBtn').href=phone?'tel:'+phone:'#'; if(!phone){$('callBtn').style.display='none'}
+$('fbBand').href=MSGR;
 
 /* ---------- optional hero photos: upload assets/hero-1.jpg ... hero-12.jpg and they appear on their own ---------- */
 (function(){
@@ -369,7 +401,10 @@ function inclusionsFor(p){
 function menuDetailFor(p){
   if(!hasMenuChoice(p)) return '';
   var m=menuOf(p);
-  if(m==='custom_menu') return '<p class="menudetail">Tick your own dishes in the <a href="#menu">Menu</a> section. Your package price drops by '+php(CUSTOM_CREDIT)+' for every guest, and the dishes you tick are added to your quote.</p>';
+  if(m==='custom_menu'){
+    var ks=Object.keys(state.dishes), per=ks.reduce(function(a,k){return a+state.dishes[k].price},0);
+    return '<div class="dishpick"><p>The package price drops by '+php(CUSTOM_CREDIT)+' per guest. Dishes you choose are added at their own price.</p><button type="button" class="btn out" data-dishes="'+esc(p.id)+'">'+(ks.length?'Change your dishes':'Choose your dishes')+'</button>'+(ks.length?'<span class="cnt">'+ks.length+(ks.length===1?' dish':' dishes')+', '+php(per)+' per guest</span>':'')+'</div>';
+  }
   var mm=MENUS.filter(function(x){return x.id===m})[0]; if(!mm) return '';
   return '<p class="menudetail"><b>'+esc(mm.name)+'</b> serves: '+esc(mm.dishes.join(', '))+'.</p>';
 }
@@ -386,8 +421,9 @@ function quoteLines(){
     var amt=e.kind==='custom'?0:e.total;
     lines.push({group:'Package',label:label,detail:det,amount:amt,rm:'pkg'}); total+=amt;
   }
-  Object.keys(state.dishes).forEach(function(k){var d=state.dishes[k],amt=d.price*n;
-    lines.push({group:'Dishes',label:d.name,detail:d.price?php(d.price)+' x '+n+' guests':'Price on request',amount:amt,rm:'dish',key:k}); total+=amt});
+  var ownMenu=p&&hasMenuChoice(p)&&menuOf(p)==='custom_menu';
+  Object.keys(ownMenu?state.dishes:{}).forEach(function(k){var d=state.dishes[k],amt=d.price*n;
+    lines.push({group:'Your chosen dishes',label:d.name,detail:d.price?php(d.price)+' x '+n+' guests':'Price on request',amount:amt,rm:'dish',key:k}); total+=amt});
   Object.keys(state.addons).forEach(function(k){var a=state.addons[k],q=a.qty||1,amt,det;
     if(a.unit==='/guest'){amt=a.price*n;det=php(a.price)+' x '+n+' guests'}
     else if(a.unit==='each'||a.unit==='/day'){amt=a.price*q;det=php(a.price)+' x '+q+(a.unit==='/day'?' day'+(q>1?'s':''):'')}
@@ -422,18 +458,20 @@ function renderQuote(){
 function formHtml(hasLines){
   var w=state.who;
   return '<div class="qform"><label>Your name<input id="fName" autocomplete="name" value="'+esc(w.name)+'"></label><label>Event date<input id="fDate" type="date" value="'+esc(w.date)+'"></label><label>Venue<input id="fVenue" placeholder="Where is the event?" value="'+esc(w.venue)+'"></label></div>'+
-    (hasLines?'<div class="qbtns"><a class="btn" id="qSms" href="#">Text this quote to us</a><button type="button" class="btn out" id="qCopy">Copy quote</button><button type="button" class="btn out" id="qPrint">Print or save as PDF</button></div>':'');
+    (hasLines?'<div class="qbtns"><a class="btn" id="qFb" href="'+MSGR+'" target="_blank" rel="noopener">Send on Messenger</a><button type="button" class="btn out" id="qCopy">Copy quote</button><a class="btn out" id="qSms" href="#">Text by SMS</a><button type="button" class="btn out" id="qPrint">Print or save as PDF</button></div><p class="qhint">Messenger opens with your quote copied. Paste it into the chat and send.</p>':'');
 }
 function bindForm(){
   var f={fName:'name',fDate:'date',fVenue:'venue'};
   Object.keys(f).forEach(function(id){var el=$(id); if(!el) return; el.addEventListener('input',function(){state.who[f[id]]=el.value;save();refreshSms()})});
   refreshSms();
-  if($('qCopy')) $('qCopy').onclick=function(){
-    var text=quoteText(quoteLines()), btn=this;
-    function ok(){btn.textContent='Copied. Paste it in Messenger.';setTimeout(function(){btn.textContent='Copy quote'},2600)}
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(ok,function(){fallback(text);ok()})}else{fallback(text);ok()}
-  };
+  if($('qFb')) $('qFb').addEventListener('click',function(){copyText(quoteText(quoteLines()),'Quote copied. Paste it in the Messenger chat.')});
+  if($('qCopy')) $('qCopy').onclick=function(){copyText(quoteText(quoteLines()),'Quote copied.')};
   if($('qPrint')) $('qPrint').onclick=function(){document.body.classList.add('pq');window.print();setTimeout(function(){document.body.classList.remove('pq')},400)};
+}
+var toastT=null;
+function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('show')},4200)}
+function copyText(text,msg){
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast(msg)},function(){fallback(text);toast(msg)})}else{fallback(text);toast(msg)}
 }
 function fallback(text){var t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(t)}
 function refreshSms(){
@@ -449,13 +487,11 @@ function renderBar(){
   if(c){
     $('barTitle').textContent=php(q.total);
     $('barSub').textContent='Estimate, '+n+' guests, '+c+(c===1?' item':' items');
-    $('mainBtn').textContent='Review quote'; $('mainBtn').href='#quote';
+    $('mainBtn').textContent='Review quote'; $('mainBtn').href='#quote'; $('mainBtn').removeAttribute('target');
     if(lastBar!==$('barTitle').textContent){lastBar=$('barTitle').textContent;var t=$('barTitle');t.classList.remove('pop');void t.offsetWidth;t.classList.add('pop')}
   } else {
-    $('barTitle').textContent='Plan your event'; $('barSub').textContent=n+' guests';
-    $('mainBtn').textContent='Text us';
-    $('mainBtn').href=phone?'sms:'+phone+'?&body='+encodeURIComponent('Hi EYNS, I would like to ask about catering for '+n+' guests. Event date: ___  Venue: ___'):'#';
-    if(!phone) $('mainBtn').style.display='none';
+    $('barTitle').textContent='Your event'; $('barSub').textContent=n+' guests';
+    $('mainBtn').textContent='Message us'; $('mainBtn').href=MSGR; $('mainBtn').target='_blank'; $('mainBtn').rel='noopener';
   }
 }
 function refresh(focusSel){
@@ -478,7 +514,7 @@ function buildPackages(){
 }
 function renderPackages(){
   var n=state.guests;
-  $('pkgSub').textContent='Estimates for '+n+' '+(n===1?'guest':'guests')+'. Packages start at 50 guests.';
+  $('pkgSub').textContent='Estimates for '+n+' '+(n===1?'guest':'guests')+'. Packages start at 50 guests. Want your own dishes? Choose Customized menu inside a package.';
   PACKAGES.forEach(function(p){
     var el=$('pkgList').querySelector('[data-id="'+p.id+'"]'); if(!el) return;
     var e=estimate(p,n), price, how='';
@@ -514,6 +550,7 @@ $('pkgList').addEventListener('change',function(ev){
   state.menu[sel.dataset.menu]=sel.value; refresh();
 });
 $('pkgList').addEventListener('click',function(ev){
+  var d=ev.target.closest('[data-dishes]'); if(d){openSheet(d.dataset.dishes);return}
   var b=ev.target.closest('[data-pick]'); if(!b) return;
   state.pkg=(state.pkg===b.dataset.pick)?null:b.dataset.pick; refresh();
 });
@@ -553,11 +590,32 @@ function renderMenu(){
     out+='<div class="cat"><h3>'+esc(c)+'</h3>'+items.map(function(i){var k=c+'|'+i.name, on=!!state.dishes[k];
       return '<button type="button" class="item" data-dish="'+esc(k)+'" aria-pressed="'+on+'"><span class="chk" aria-hidden="true">\u2713</span><span class="nm">'+esc(i.name)+'</span><span class="lead" aria-hidden="true"></span><span class="pr">'+(i.price?php(i.price):'Ask')+'<small> /guest</small></span></button>'}).join('')+'</div>';
   });
-  $('menuBox').innerHTML=shown?'<div class="board">'+out+'</div>':'<p class="none">No dishes match. Clear the search or pick another category.</p>';
+  var box=$('menuBox'), top=box.scrollTop;
+  box.innerHTML=shown?'<div class="board">'+out+'</div>':'<p class="none">No dishes match. Clear the search or pick another category.</p>';
+  box.scrollTop=top; sheetFoot();
 }
+var sheetPkg=null, sheetOpener=null;
+function sheetFoot(){
+  var ks=Object.keys(state.dishes), per=ks.reduce(function(a,k){return a+state.dishes[k].price},0), n=state.guests;
+  $('sheetTotal').textContent=ks.length?ks.length+(ks.length===1?' dish':' dishes')+' chosen':'No dishes chosen yet';
+  $('sheetNote').textContent=ks.length?php(per)+' per guest, '+php(per*n)+' for '+n+' guests':'Tap a dish to add it';
+}
+function openSheet(id){
+  var p=pkgById(id); if(!p) return; sheetPkg=id; sheetOpener=document.activeElement;
+  $('sheetSub').textContent='For '+pkgName(p)+', '+state.guests+' guests. Dish prices are per guest.';
+  $('sheet').hidden=false; document.body.classList.add('lock'); sheetFoot(); renderMenu();
+  $('sheetPanel').focus({preventScroll:true});
+}
+function closeSheet(){
+  if($('sheet').hidden) return; $('sheet').hidden=true; document.body.classList.remove('lock');
+  var el=sheetPkg&&document.querySelector('[data-dishes="'+sheetPkg+'"]'); (el||sheetOpener||document.body).focus&&(el||sheetOpener||document.body).focus({preventScroll:true});
+}
+$('sheet').addEventListener('click',function(ev){if(ev.target.closest('[data-close]'))closeSheet()});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeSheet()});
 $('menuBox').addEventListener('click',function(ev){
   var b=ev.target.closest('[data-dish]'); if(!b) return;
   var k=b.dataset.dish, parts=k.split('|'), cat=parts[0], name=parts.slice(1).join('|');
+  if(sheetPkg&&state.pkg!==sheetPkg){state.pkg=sheetPkg; state.menu[sheetPkg]='custom_menu'}
   if(state.dishes[k]) delete state.dishes[k];
   else { var it=(MENU.by[cat]||[]).filter(function(x){return x.name===name})[0]; state.dishes[k]={name:name,price:it?it.price:0}; }
   refresh('[data-dish="'+k.replace(/"/g,'\\"')+'"]');
@@ -612,6 +670,7 @@ function loadAddons(){
     var L=d.labels,nI=colIndex(L,['serviceitemname','servicename','service','itemname','item','name'],1),cI=colIndex(L,['eventservicescategory','category','subcategory'],2),rI=colIndex(L,['rate','price','amount'],3),bI=colIndex(L,['billingtype','unit'],4);
     var groups={catering:{t:'Catering',a:[]},styling:{t:'Styling',a:[]}};
     d.rows.forEach(function(r){var name=(r[nI]||'').trim();if(!name)return;var low=name.toLowerCase();if(low==='service / item name'||low==='service item name'||low==='id')return;
+      if(/rental|canopy|\btent\b|tiffany/i.test(name))return;
       var g=groups[norm(r[cI])];if(!g)return;g.a.push({name:name,price:num(r[rI]),unit:unitOf(r[bI])})});
     if(!groups.catering.a.length&&!groups.styling.a.length){failBox($('addonBox'),'Add-ons',loadAddons);return}
     ADDONS.groups=groups; renderAddons(); renderQuote(); renderBar();
