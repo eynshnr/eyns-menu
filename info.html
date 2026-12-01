@@ -157,6 +157,23 @@ button.item[aria-pressed="true"] .chk{background:var(--accent);border-color:var(
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .qhint{font-size:13.5px;color:var(--muted);margin:10px 0 0}
 footer a{font-weight:600}
+/* styling gallery */
+.gallery{columns:2;column-gap:12px}
+@media(min-width:760px){.gallery{columns:3;column-gap:16px}}
+.gallery button{display:block;width:100%;margin:0 0 12px;padding:0;border:0;border-radius:20px;overflow:hidden;cursor:zoom-in;break-inside:avoid;background:var(--line);box-shadow:0 14px 30px -20px rgba(15,46,33,.6)}
+@media(min-width:760px){.gallery button{margin-bottom:16px}}
+.gallery img{display:block;width:100%;height:auto;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.gallery button:hover img{transform:scale(1.045)}
+.more{margin:20px 0 0}
+.more .btn.out{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.lb{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(5,14,10,.95);outline:0;animation:fadein .25s ease both}
+.lb img{max-width:min(94vw,1300px);max-height:82vh;object-fit:contain;border-radius:14px;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
+.lb-x,.lb-n{position:absolute;width:48px;height:48px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;font:400 30px/1 var(--body);cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lb-x{top:max(14px,env(safe-area-inset-top));right:14px}
+.lb-n{top:50%;transform:translateY(-50%)}.lb-n.l{left:12px}.lb-n.r{right:12px}
+.lb-n:active{transform:translateY(-50%) scale(.95)}
+.lb-c{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:rgba(255,255,255,.8);margin:0;font-size:15px}
+@media print{.lb,.gallery,.more{display:none!important}}
 /* dish picker sheet */
 .dishpick{margin:10px 0 0;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .dishpick p{margin:0 0 10px;font-size:15px;color:var(--muted)}
@@ -173,8 +190,13 @@ body.lock{overflow:hidden}
 .sheet-head h2{font:600 28px/1.1 var(--display);margin:0 0 4px;letter-spacing:-.015em}
 .sheet-sub{margin:0;color:var(--muted);font-size:15px}
 .sheet-x{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:400 28px/1 var(--body);cursor:pointer}
-.sheet-head,.sheet-panel>.tools,.sheet-panel>.chips{flex:none}
-.sheet-panel>.chips{padding:6px 2px 12px;min-height:58px}
+.sheet-head,.sheet-panel>.tools,.sheet-panel>.chipwrap{flex:none}
+.chipwrap{position:relative}
+.chipwrap .chips{padding:6px 2px 12px;min-height:58px;-webkit-user-select:none;user-select:none;cursor:grab}
+.chipwrap .chips button{cursor:pointer}
+.chev{position:absolute;top:6px;z-index:2;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:400 26px/1 var(--body);cursor:pointer;box-shadow:0 4px 14px -4px rgba(0,0,0,.4)}
+.chev.l{left:-4px}.chev.r{right:-4px}
+.chev:hover{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 16px}
 .sheet-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0 calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
 .sf-sum b{display:block;font:600 20px/1.15 var(--display)}
@@ -272,11 +294,12 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
 
   <section id="designs">
     <h2>Styling designs</h2>
-    <p class="sub">Backdrops, stages and table setups we have done. Tap a design to open it larger.</p>
-    <div class="designs">
-      <iframe title="EYNS styling designs" loading="lazy" src="https://drive.google.com/embeddedfolderview?id=1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL#grid"></iframe>
+    <p class="sub">Backdrops, stages and table setups we have done. Tap a photo to see it larger.</p>
+    <div class="gallery" id="gallery" hidden></div>
+    <div class="designs" id="designsFallback" hidden>
+      <iframe title="EYNS styling designs" loading="lazy" data-src="https://drive.google.com/embeddedfolderview?id=1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL#grid"></iframe>
     </div>
-    <p class="fine"><a href="https://drive.google.com/drive/folders/1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL" target="_blank" rel="noopener">Open the full folder in Google Drive</a></p>
+    <p class="more"><a class="btn out" href="https://drive.google.com/drive/folders/1znVs0fXXGgSH-n6IFtbelL9Z4Lqa-KIL" target="_blank" rel="noopener">See more designs in Google Drive</a></p>
   </section>
 
   <section id="addons">
@@ -313,10 +336,17 @@ footer{padding:26px 0 8px;color:var(--muted);font-size:14px}
   <div class="sheet-panel" id="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
     <div class="sheet-head"><div><h2 id="sheetTitle">Choose your dishes</h2><p class="sheet-sub" id="sheetSub"></p></div><button type="button" class="sheet-x" data-close aria-label="Close">&times;</button></div>
     <div class="tools"><div class="search"><input id="q" type="search" placeholder="Search dishes" aria-label="Search dishes" autocomplete="off"></div></div>
-    <div class="chips" id="chips" role="group" aria-label="Dish categories"></div>
+    <div class="chipwrap"><button type="button" class="chev l" id="chipL" aria-label="Scroll categories left" hidden>&lsaquo;</button><div class="chips" id="chips" role="group" aria-label="Dish categories"></div><button type="button" class="chev r" id="chipR" aria-label="Scroll categories right" hidden>&rsaquo;</button></div>
     <div class="sheet-body" id="menuBox"><div class="state">Loading the menu&hellip;</div></div>
     <div class="sheet-foot"><div class="sf-sum"><b id="sheetTotal"></b><span id="sheetNote"></span></div><button type="button" class="btn" data-close>Done</button></div>
   </div>
+</div>
+<div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Photo viewer" tabindex="-1">
+  <button type="button" class="lb-x" data-lb="close" aria-label="Close photo">&times;</button>
+  <button type="button" class="lb-n l" data-lb="prev" aria-label="Previous photo">&lsaquo;</button>
+  <img id="lbImg" alt="">
+  <button type="button" class="lb-n r" data-lb="next" aria-label="Next photo">&rsaquo;</button>
+  <p class="lb-c" id="lbCount"></p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="bar" role="region" aria-label="Contact us"><div class="wrap">
@@ -344,6 +374,33 @@ $('foot').innerHTML=esc(PROFILE.businessName+', '+PROFILE.address+'. '+PROFILE.c
 var phone=(PROFILE.contactLine.match(/\+?\d[\d\s\-()]{7,}\d/)||[''])[0].replace(/[^\d+]/g,'');
 $('callBtn').href=phone?'tel:'+phone:'#'; if(!phone){$('callBtn').style.display='none'}
 $('fbBand').href=MSGR;
+
+/* ---------- styling gallery: photos in assets/styling/1.jpg, 2.jpg ... (optional thumbs/1.jpg) ---------- */
+var GAL=[], galI=0;
+(function(){
+  var MAXG=30, jobs=[];
+  for(var i=1;i<=MAXG;i++){(function(i){var u='assets/styling/'+i+'.jpg';jobs.push(fetch(u,{method:'HEAD'}).then(function(r){return r.ok?i:0}).catch(function(){return 0}))})(i)}
+  Promise.all(jobs).then(function(r){
+    GAL=r.filter(Boolean).map(function(i){return {full:'assets/styling/'+i+'.jpg',thumb:'assets/styling/thumbs/'+i+'.jpg'}});
+    if(!GAL.length){var fb=$('designsFallback'),fr=fb.querySelector('iframe');fr.src=fr.dataset.src;fb.hidden=false;return}
+    var g=$('gallery');g.hidden=false;
+    g.innerHTML=GAL.map(function(p,k){return '<button type="button" data-g="'+k+'" aria-label="Open photo '+(k+1)+' of '+GAL.length+'"><img src="'+p.thumb+'" loading="lazy" decoding="async" alt="EYNS styled event photo '+(k+1)+'" onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\''+p.full+'\'}"></button>'}).join('');
+  });
+  $('gallery').addEventListener('click',function(ev){var b=ev.target.closest('[data-g]');if(b)openLb(+b.dataset.g)});
+})();
+var lbOpener=null;
+function showLb(){var p=GAL[galI];$('lbImg').src=p.full;$('lbImg').alt='EYNS styled event photo '+(galI+1);$('lbCount').textContent=(galI+1)+' of '+GAL.length;
+  var one=GAL.length<2;document.querySelector('.lb-n.l').hidden=one;document.querySelector('.lb-n.r').hidden=one;
+  var nx=GAL[(galI+1)%GAL.length];if(nx){new Image().src=nx.full}}
+function openLb(i){galI=i;lbOpener=document.activeElement;$('lb').hidden=false;document.body.classList.add('lock');showLb();$('lb').focus({preventScroll:true})}
+function closeLb(){if($('lb').hidden)return;$('lb').hidden=true;document.body.classList.remove('lock');if(lbOpener&&lbOpener.focus)lbOpener.focus({preventScroll:true})}
+function stepLb(d){galI=(galI+d+GAL.length)%GAL.length;showLb()}
+$('lb').addEventListener('click',function(ev){var t=ev.target.closest('[data-lb]');
+  if(t){var a=t.dataset.lb;if(a==='close')closeLb();else stepLb(a==='next'?1:-1);return}
+  if(ev.target===$('lb'))closeLb()});
+document.addEventListener('keydown',function(ev){if($('lb').hidden)return;if(ev.key==='ArrowRight')stepLb(1);else if(ev.key==='ArrowLeft')stepLb(-1)});
+(function(){var x=0;$('lb').addEventListener('touchstart',function(e){x=e.changedTouches[0].clientX},{passive:true});
+  $('lb').addEventListener('touchend',function(e){var d=e.changedTouches[0].clientX-x;if(Math.abs(d)>50&&GAL.length>1)stepLb(d<0?1:-1)},{passive:true})})();
 
 /* ---------- optional hero photos: upload assets/hero-1.jpg ... hero-12.jpg and they appear on their own ---------- */
 (function(){
@@ -631,10 +688,22 @@ function sheetFoot(){
   $('sheetTotal').textContent=ks.length?ks.length+(ks.length===1?' dish':' dishes')+' chosen':'No dishes chosen yet';
   $('sheetNote').textContent=ks.length?php(per)+' per guest, '+php(per*n)+' for '+n+' guests':'Tap a dish to add it';
 }
+function chipsUpd(){var r=$('chips');$('chipL').hidden=r.scrollLeft<4;$('chipR').hidden=r.scrollLeft+r.clientWidth>=r.scrollWidth-4}
+(function(){
+  var row=$('chips'), down=false, sx=0, sl=0, moved=false;
+  row.addEventListener('scroll',chipsUpd,{passive:true}); window.addEventListener('resize',chipsUpd);
+  $('chipL').onclick=function(){row.scrollBy({left:-row.clientWidth*.7,behavior:'smooth'})};
+  $('chipR').onclick=function(){row.scrollBy({left:row.clientWidth*.7,behavior:'smooth'})};
+  row.addEventListener('wheel',function(e){if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&row.scrollWidth>row.clientWidth){row.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+  row.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;down=true;moved=false;sx=e.clientX;sl=row.scrollLeft});
+  window.addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-sx;if(Math.abs(dx)>5)moved=true;if(moved)row.scrollLeft=sl-dx});
+  window.addEventListener('pointerup',function(){down=false});
+  row.addEventListener('click',function(e){if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
+})();
 function openSheet(id){
   var p=pkgById(id); if(!p) return; sheetPkg=id; sheetOpener=document.activeElement;
   $('sheetSub').textContent='For '+pkgName(p)+', '+state.guests+' guests. Dish prices are per guest.';
-  $('sheet').hidden=false; document.body.classList.add('lock'); sheetFoot(); renderMenu();
+  $('sheet').hidden=false; document.body.classList.add('lock'); sheetFoot(); renderMenu(); chipsUpd();
   $('sheetPanel').focus({preventScroll:true});
 }
 function closeSheet(){
@@ -642,7 +711,7 @@ function closeSheet(){
   var el=sheetPkg&&document.querySelector('[data-dishes="'+sheetPkg+'"]'); (el||sheetOpener||document.body).focus&&(el||sheetOpener||document.body).focus({preventScroll:true});
 }
 $('sheet').addEventListener('click',function(ev){if(ev.target.closest('[data-close]'))closeSheet()});
-document.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeSheet()});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape'){if(!$('lb').hidden)closeLb();else closeSheet()}});
 $('menuBox').addEventListener('click',function(ev){
   var b=ev.target.closest('[data-dish]'); if(!b) return;
   var k=b.dataset.dish, parts=k.split('|'), cat=parts[0], name=parts.slice(1).join('|');
@@ -663,7 +732,7 @@ function loadMenu(){
     var chips=$('chips');chips.innerHTML='';
     ['All'].concat(MENU.cats).forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',String(c===MENU.active));
       b.onclick=function(){MENU.active=c;Array.prototype.forEach.call(chips.children,function(x){x.setAttribute('aria-pressed',String(x===b))});renderMenu()};chips.appendChild(b)});
-    renderMenu();
+    renderMenu(); chipsUpd();
   }).catch(function(){failBox($('menuBox'),'The menu',loadMenu)});
 }
 $('q').addEventListener('input',renderMenu);
