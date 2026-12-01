@@ -1071,6 +1071,11 @@
     const POS_URL_STORAGE_KEY = 'eyns_pos_bridge_url_v1';
     const POS_KEY_STORAGE_KEY = 'eyns_pos_bridge_key_v1';
 
+    // Local calendar date (Philippine time on your devices), never the UTC date.
+    function localIsoDate(d = new Date()) {
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+
     const POS_SESSION_KEY = 'eyns_pos_session_v1';
     const posAuth = {
       get() { try { const v = JSON.parse(sessionStorage.getItem(POS_SESSION_KEY) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {} return null; },
@@ -1158,7 +1163,7 @@
       const ensure = (name, extra) => {
         const display = String(name || '').trim() || '(No account name)';
         const key = norm(display);
-        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', active: true, contacts: [], charges: [], entries: [], held: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
+        if (!map.has(key)) map.set(key, { key, name: display, id: '', contact: '', phone: '', terms: '', active: true, contacts: [], charges: [], entries: [], held: [], booked: [], charged: 0, paid: 0, balance: 0, heldTotal: 0 });
         const c = map.get(key);
         if (extra) {
           if (extra.id && !c.id) c.id = extra.id;
@@ -1204,9 +1209,13 @@
       });
 
       (pos.collections || []).forEach(col => {
+        if (/^reserved/i.test(String(col.status || ''))) {
+          ensure(col.client_name).booked.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Reservation', target: posDateStr(col.target_date), total: num(col.contract_total), notes: col.notes || '' });
+          return;
+        }
         if (!/^held/i.test(String(col.status || ''))) return;
         const c = ensure(col.client_name);
-        c.held.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Deposit', amount: num(col.amount_collected), target: posDateStr(col.target_date), notes: col.notes || '' });
+        c.held.push({ id: String(col.collection_id || ''), date: posDateStr(col.business_date), type: col.reservation_type || 'Deposit', basis: String(col.reservation_basis || ''), amount: num(col.amount_collected), target: posDateStr(col.target_date), notes: col.notes || '' });
       });
 
       (pos.clientContacts || []).forEach(k => {
@@ -1386,7 +1395,7 @@
       const defaultEventIso = useMemo(() => {
         const d = new Date();
         d.setDate(d.getDate() + 14);
-        return d.toISOString().split('T')[0];
+        return localIsoDate(d);
       }, []);
 
       const [activeTab, setActiveTab] = useState('builder');
@@ -1547,6 +1556,29 @@
       const [posStatus, setPosStatus] = useState({ ok: false, msg: '', loading: false });
       const [posAccountId, setPosAccountId] = useState(() => draft.posAccountId || '');
       const [posContactId, setPosContactId] = useState(() => draft.posContactId || '');
+      // How this booking is secured: 'half' = 50% downpayment, 'fee' = a fixed reservation fee, 'bill' = billed client, no deposit.
+      const [resMode, setResMode] = useState(() => draft.resMode || 'half');
+      const [resFee, setResFee] = useState(() => Number(draft.resFee) || 0);
+      const termsForReservation = t => {
+        t = String(t || '');
+        if (resMode === 'half') return t;
+        const first = /^1\.[^\n]*/m, second = /^2\.[^\n]*/m;
+        const fee = Math.max(0, Number(resFee) || 0);
+        const l1 = resMode === 'fee'
+          ? `1. A reservation fee${fee ? ` of ${formatCurrency(fee)}` : ''} is required to officially lock your event date and venue. It is credited to your final bill.`
+          : '1. No reservation payment is required. Your event date and venue are reserved on your approved account and billed after the event.';
+        const l2 = resMode === 'fee'
+          ? '2. The remaining balance is due at least 3 days prior to the event (or per approved LGU/Corporate PO terms).'
+          : '2. The full bill is due per your approved credit terms after the event (or per approved LGU/Corporate PO terms).';
+        let out = first.test(t) ? t.replace(first, l1) : l1 + '\n' + t;
+        out = second.test(out) ? out.replace(second, l2) : out;
+        return out;
+      };
+      const resInfo = grand => {
+        if (resMode === 'fee') return { mode: 'fee', short: 'Reservation fee', label: 'Reservation fee', amount: Math.max(0, Number(resFee) || 0), line: 'A reservation fee is required to lock the date and venue.' };
+        if (resMode === 'bill') return { mode: 'bill', short: 'Billed client', label: 'No deposit (billed after event)', amount: 0, line: 'No reservation payment. Billed after the event.' };
+        return { mode: 'half', short: '50% Downpayment', label: '50% Reservation Downpayment', amount: (Number(grand) || 0) * 0.5, line: '' };
+      };
       const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
       const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
       const [postSaleDate, setPostSaleDate] = useState('');
@@ -1646,7 +1678,7 @@
       const [discountAmount, setDiscountAmount] = useState(() => draft.discountAmount || 0);
       const [taxRatePercent, setTaxRatePercent] = useState(() => draft.taxRatePercent || 0);
       const [payments, setPayments] = useState(() => draft.payments || []);
-      const [newPayDate, setNewPayDate] = useState(() => new Date().toISOString().split('T')[0]);
+      const [newPayDate, setNewPayDate] = useState(() => localIsoDate());
       const [newPayMethod, setNewPayMethod] = useState('GCash / Bank Transfer');
       const [newPayRef, setNewPayRef] = useState('');
       const [newPayAmount, setNewPayAmount] = useState('');
@@ -1775,7 +1807,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1790,7 +1822,7 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting
       ]);
 
       async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
@@ -1876,7 +1908,11 @@
                 setServiceItems(parsed);
                 sCount = parsed.length;
                 nextDiag.servicesOk = true;
-                nextDiag.services = `Connected! Synced ${parsed.length} items.`;
+                const seenNames = {};
+                parsed.forEach(p => { const k = `${p.name.toLowerCase()}|${p.subcategory}`; seenNames[k] = (seenNames[k] || 0) + 1; });
+                const dupNames = parsed.filter((p, i) => seenNames[`${p.name.toLowerCase()}|${p.subcategory}`] > 1 && parsed.findIndex(q => q.name.toLowerCase() === p.name.toLowerCase() && q.subcategory === p.subcategory) === i).map(p => p.name);
+                const noId = rows.filter(r => { const c = r._cols || []; return !(r.id || c[0]); }).length;
+                nextDiag.services = `Connected! Synced ${parsed.length} items.` + (dupNames.length ? ` ⚠ Listed twice: ${dupNames.join(', ')}. Delete the one you do not want.` : '') + (noId ? ` ⚠ ${noId} row(s) have no ID. Give every row a unique ID.` : '');
               } else {
                 nextDiag.services = 'Connected, but 0 rows matched Row 1: ID | Service / Item Name | Event Services Category | Rate | Billing Type';
               }
@@ -2555,6 +2591,20 @@
         });
       };
 
+      // Lets the person fix how one line is multiplied (per piece / per day / per pax / fixed) for this quotation only.
+      // Public page for people asking about catering: packages, menu and add-ons only. Needs no sign-in.
+      const handleCopyGuestLink = async () => {
+        let link = '';
+        try { link = new URL('catering_info.html', window.location.href).href; } catch (e) { link = 'catering_info.html'; }
+        const text = `Hi! Here is our catering information (packages, menu and add-ons): ${link}`;
+        try { await navigator.clipboard.writeText(text); showToast('Guest link copied. Paste it into Messenger or SMS.'); }
+        catch (e) { window.prompt('Copy this message:', text); }
+      };
+
+      const handleSetServiceLineBilling = (lineKey, billingType) => {
+        setSelectedServiceLines(prev => prev.map(l => l.key === lineKey ? { ...l, billingType } : l));
+      };
+
       const handleUpdateServiceLineQty = (lineKey, nextQty) => {
         const cleanQty = Number(nextQty) || 0;
         setSelectedServiceLines(prev =>
@@ -2595,7 +2645,7 @@
 
       const handleUpdateRoomBooking = (roomId, patch) => {
         setRoomBookingsMap(prev => {
-          const defaultCheckIn = getEventStartIso() || eventDate || new Date().toISOString().split('T')[0];
+          const defaultCheckIn = getEventStartIso() || eventDate || localIsoDate();
           const existing = prev[roomId] || {
             nights: 0,
             checkIn: defaultCheckIn,
@@ -2788,7 +2838,7 @@
         securityDeposit, securityDepositMode, payments
       ]);
 
-      const todayIsoDate = useMemo(() => new Date().toISOString().split('T')[0], []);
+      const todayIsoDate = useMemo(() => localIsoDate(), []);
       const quoteValidUntilDate = useMemo(
         () => addDaysToIsoDate(todayIsoDate, Math.max(1, Number(quoteValidDays) || 15)),
         [todayIsoDate, quoteValidDays]
@@ -3006,7 +3056,7 @@
       const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [] })); showToast('Signed out.'); };
 
       const handleChangePin = async () => {
-        const v = await askForm({ title: 'Change my PIN', cancelable: true, submit: 'Change PIN', fields: [{ key: 'old_pin', label: 'Current PIN', type: 'password' }, { key: 'new_pin', label: 'New PIN (4 to 8 digits)', type: 'password' }] });
+        const v = await askForm({ title: 'Change my PIN', cancelable: true, submit: 'Change PIN', fields: [{ key: 'old_pin', label: 'Current PIN', type: 'password' }, { key: 'new_pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
         if (!v) return;
         try { await postPosAction(posUrl, posKey, 'Auth_ChangePin', { old_pin: v.old_pin, new_pin: v.new_pin }); showToast('PIN changed.'); } catch (err) { showToast(err.message); }
       };
@@ -3014,7 +3064,7 @@
       const handleSetupOwner = async () => {
         const v = await askForm({
           title: 'Create the owner account', cancelable: true, submit: 'Create owner',
-          note: 'Do this first, before anyone else. The owner can void, refund, see reports and add staff. Choose a PIN of 4 to 8 digits.',
+          note: 'Do this first, before anyone else. The owner can void, refund, see reports and add staff. Choose a PIN of 6 to 8 digits.',
           fields: [{ key: 'name', label: 'Owner name', type: 'text' }, { key: 'pin', label: 'PIN', type: 'password' }, { key: 'pin2', label: 'Repeat PIN', type: 'password' }]
         });
         if (!v) return;
@@ -3052,11 +3102,11 @@
         { value: 'owner', label: 'Owner: everything, approvals, reports' }
       ];
       const addStaff = async () => {
-        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (4 to 8 digits)', type: 'password' }] });
+        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (6 to 8 digits)', type: 'password' }] });
         if (v) staffAction('Staff_Save', { name: v.name, role: v.role, pin: v.pin }, `${v.name} added.`);
       };
       const resetStaffPin = async u => {
-        const v = await askForm({ title: `New PIN for ${u.name}`, cancelable: true, submit: 'Set PIN', fields: [{ key: 'pin', label: 'New PIN (4 to 8 digits)', type: 'password' }] });
+        const v = await askForm({ title: `New PIN for ${u.name}`, cancelable: true, submit: 'Set PIN', fields: [{ key: 'pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
         if (v) staffAction('Staff_Reset_Pin', { user_id: u.id, pin: v.pin }, `PIN reset for ${u.name}.`);
       };
 
@@ -3532,7 +3582,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, eventPosting,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -3664,6 +3714,8 @@
         setPosAccountId(q.posAccountId || '');
         setPosAccountName(q.posAccountName || '');
         setPosContactId(q.posContactId || '');
+        setResMode(q.resMode || 'half');
+        setResFee(Number(q.resFee) || 0);
         setEventPosting(asDuplicate ? null : q.eventPosting || null);
         setPostDepositIds(null);
         setPostSaleDate('');
@@ -3745,7 +3797,7 @@
         if (totals.totalPaid > 0) {
           lines.push(`✅ Paid: ${formatCurrency(totals.totalPaid)} | 📌 Rental Balance: ${formatCurrency(totals.balanceDue)}`);
         } else if (totals.grandTotal > 0) {
-          lines.push(`📌 50% Reservation Downpayment: ${formatCurrency(totals.grandTotal * 0.5)}`);
+          { const ri = resInfo(totals.grandTotal); lines.push(ri.mode === 'bill' ? '📌 No reservation payment needed. Billed after the event.' : `📌 ${ri.label}: ${formatCurrency(ri.amount)}`); }
         }
         if (bookingCategory === 'rental' && totals.deposit > 0 && totals.depositMode === 'refund') {
           lines.push(
@@ -4020,7 +4072,13 @@
                   )}
                   <div className="bg-white p-2.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-espresso-950">{line.name}</div>
+                      <div className="text-xs font-bold text-espresso-950">{line.name}
+                        {String(line.id).startsWith('custom_srv_')
+                          ? <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9px] font-bold" title="Typed in by hand with + Custom, not from the price list sheet">Typed in by hand</span>
+                          : (serviceItems.length > 0 && !serviceItems.some(x => String(x.id) === String(line.id) && x.name === line.name)
+                            ? <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-bold" title="This line was saved earlier. The item is not in the price list that is loaded now.">Not in current price list</span>
+                            : <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold">Price list</span>)}
+                      </div>
                       <div className="text-[11px] text-espresso-800/75 font-mono">
                         {formatWholeCurrency(line.price)} ({billingBadgeLabel(line.billingType)}) × {line.qty}
                         {line.billingType === 'per_pax' ? ` × ${line.dayPax}p` : ''}
@@ -4028,8 +4086,25 @@
                         {isMultiDay && line.activeDays > 1 && line.billingType !== 'fixed' ? ` × ${line.activeDays}d` : ''} ={' '}
                         <strong className="text-espresso-950">{formatWholeCurrency(line.lineTotal)}</strong>
                       </div>
+                      {line.billingType === 'per_pax' && (
+                        <div className="text-[10px] font-bold text-amber-700 mt-0.5">Multiplied by {line.dayPax} guests{bookingCategory === 'rental' ? ' — a rental is usually Per Piece. Change it here if that is not intended.' : '.'}</div>
+                      )}
+                      {bookingCategory === 'rental' && line.billingType === 'per_day' && rentalDurationDays > 1 && (
+                        <div className="text-[10px] font-bold text-amber-700 mt-0.5">Charged for {rentalDurationDays} rental days.</div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
+                      <select
+                        value={normalizeBillingType(line.billingType)}
+                        onChange={e => handleSetServiceLineBilling(line.key, e.target.value)}
+                        title="How this line is multiplied"
+                        className={`px-1.5 py-1 rounded-lg border text-[10px] font-bold ${line.billingType === 'per_pax' && bookingCategory === 'rental' ? 'border-amber-400 bg-amber-50' : 'border-cream-200 bg-white'}`}
+                      >
+                        <option value="per_piece">Per piece</option>
+                        <option value="per_day">Per day</option>
+                        <option value="per_pax">Per guest</option>
+                        <option value="fixed">Fixed / lot</option>
+                      </select>
                       {isMultiDay && serviceTotalDays > 1 && !line.allDays && (
                         <select
                           value={line.day}
@@ -4152,6 +4227,7 @@
                 ]} />
                 <HeaderMenu icon="📤" label="Share" items={[
                   { label: 'Copy for chat', hint: 'Messenger', onClick: handleCopyMessengerSummary },
+                  { label: 'Copy guest info link', hint: 'packages & menu', onClick: handleCopyGuestLink },
                   { label: 'Download JPEG', onClick: handleDownloadJpeg }
                 ]} />
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
@@ -4238,10 +4314,20 @@
                     </div>
                   </div>
                   <div className="bg-espresso-900/90 rounded-xl p-2.5 border border-espresso-800">
-                    <div className="text-[10px] font-bold uppercase text-cream-200/70">{totals.totalPaid > 0 ? 'Balance Due' : '50% Downpayment'}</div>
+                    <div className="text-[10px] font-bold uppercase text-cream-200/70">{totals.totalPaid > 0 ? 'Balance Due' : resInfo(totals.grandTotal).short}</div>
                     <div className={`font-mono text-base font-extrabold mt-0.5 ${totals.totalPaid > 0 && totals.balanceDue === 0 ? 'text-emerald-400' : 'text-amber-300'}`}>
-                      {totals.totalPaid > 0 ? formatCurrency(totals.balanceDue) : formatCurrency(totals.grandTotal * 0.5)}
+                      {totals.totalPaid > 0 ? formatCurrency(totals.balanceDue) : (resMode === 'bill' ? 'Billed later' : formatCurrency(resInfo(totals.grandTotal).amount))}
                     </div>
+                    {totals.totalPaid <= 0 && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <select value={resMode} onChange={e => setResMode(e.target.value)} className="flex-1 min-w-0 px-1.5 py-1 rounded-md bg-espresso-800 border border-espresso-700 text-[10px] font-bold text-cream-50">
+                          <option value="half">50% downpayment</option>
+                          <option value="fee">Reservation fee</option>
+                          <option value="bill">Billed client (no deposit)</option>
+                        </select>
+                        {resMode === 'fee' && <input type="number" min="0" step="0.01" value={resFee || ''} onChange={e => setResFee(parseFloat(e.target.value) || 0)} placeholder="₱ fee" className="w-20 px-1.5 py-1 rounded-md bg-espresso-800 border border-espresso-700 text-[10px] font-mono text-cream-50" />}
+                      </div>
+                    )}
                   </div>
                   <div className="bg-espresso-900/90 rounded-xl p-2.5 border border-espresso-800 flex flex-col justify-between">
                     <label className="text-[10px] font-bold uppercase text-cream-200/70">Deal Status</label>
@@ -6600,7 +6686,7 @@
                             showPaymentTermsOnPrint && (
                               <div className="p-3 rounded-xl bg-cream-50 border border-cream-200 text-[10px] space-y-1">
                                 <div className="font-extrabold uppercase">Booking Terms &amp; Payment Channels</div>
-                                <div className="whitespace-pre-line">{businessProfile.cateringTerms}</div>
+                                <div className="whitespace-pre-line">{termsForReservation(businessProfile.cateringTerms)}</div>
                                 {businessProfile.paymentAccounts && (
                                   <div className="pt-1 border-t border-cream-200 font-semibold">{businessProfile.paymentAccounts}</div>
                                 )}
@@ -6644,7 +6730,7 @@
                           ) : (
                             totals.grandTotal > 0 && (
                               <div className="flex justify-between pt-1 border-t border-cream-200 text-[11px] font-bold text-gold-600">
-                                <span>50% Reservation:</span><span className="font-mono">{formatCurrency(totals.grandTotal * 0.5)}</span>
+                                <span>{resMode === 'half' ? '50% Reservation:' : resMode === 'fee' ? 'Reservation Fee:' : 'Reservation:'}</span><span className="font-mono">{resMode === 'bill' ? 'Billed after event' : formatCurrency(resInfo(totals.grandTotal).amount)}</span>
                               </div>
                             )
                           )}
@@ -8015,11 +8101,20 @@
                               </div>
                             ))}
 
+                            {c.booked.length > 0 && (
+                              <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-950 space-y-0.5">
+                                <div className="font-extrabold">Reserved, to be billed (no deposit taken)</div>
+                                {c.booked.map(b => (
+                                  <div key={b.id}>{b.target ? `Event ${ledgerDate(b.target)}` : `Booked ${ledgerDate(b.date)}`} &middot; {b.type}{b.total > 0 ? ` · est. ${formatCurrency(b.total)}` : ''}{b.notes ? ` · ${b.notes}` : ''} <span className="font-mono text-sky-800/70">({b.id})</span></div>
+                                ))}
+                              </div>
+                            )}
+
                             {c.held.length > 0 && (
                               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-0.5">
                                 <div className="font-extrabold">Deposits held, not yet billed ({formatCurrency(c.heldTotal)})</div>
                                 {c.held.map(h => (
-                                  <div key={h.id}>{ledgerDate(h.date)} &middot; {h.type}{h.notes ? ` · ${h.notes}` : ''} &mdash; <strong>{formatCurrency(h.amount)}</strong></div>
+                                  <div key={h.id}>{ledgerDate(h.date)} &middot; {h.type}{h.basis ? ` · ${h.basis}` : ''}{h.notes ? ` · ${h.notes}` : ''} &mdash; <strong>{formatCurrency(h.amount)}</strong></div>
                                 ))}
                               </div>
                             )}
