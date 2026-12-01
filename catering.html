@@ -3439,11 +3439,13 @@
       };
       const quoteSaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
       const savedAwaiting = savedQuotes.filter(q => !q.quoteStatus || q.quoteStatus === 'Draft' || q.quoteStatus === 'Sent');
+      const savedCancelled = savedQuotes.filter(q => q.quoteStatus === 'Cancelled');
       const savedConfirmed = savedQuotes.filter(q => q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid');
       const reviewing = reviewMode && (quoteStatus === 'Draft' || quoteStatus === 'Sent');
-      const phase = reviewing ? 'review' : (flowConfirmed && !revising ? 'hub' : 'draft');
+      const cancelled = quoteStatus === 'Cancelled';
+      const phase = cancelled ? 'cancelled' : reviewing ? 'review' : (flowConfirmed && !revising ? 'hub' : 'draft');
       const showRight = phase === 'review' || (phase === 'draft' && wizKey === 'quote') || (phase === 'hub' && (hubTab === 'quotation' || hubTab === 'beo'));
-      const trackerIdx = phase === 'draft' ? 0 : phase === 'review' ? 1 : (hubTab === 'history' ? 3 : 2);
+      const trackerIdx = phase === 'cancelled' ? 2 : phase === 'draft' ? 0 : phase === 'review' ? 1 : (hubTab === 'history' ? 3 : 2);
       const openHub = tab => {
         setHubTab(tab);
         setPreviewMode(tab === 'beo' ? 'beo' : 'client');
@@ -3459,6 +3461,7 @@
       const collectionsForQuote = (posData.collections || []).filter(c => String(c.notes || '').includes(String(docNumber)) && !/void|refund/i.test(String(c.status || '')));
       const hubCollected = collectionsForQuote.reduce((t, c) => t + (Number(c.amount_collected) || 0), 0);
       const hubBalance = flowArRow ? Math.max(0, Number(flowArRow.balance) || 0) : Math.max(0, (Number(totals.grandTotal) || 0) - hubCollected);
+      const hubOver = flowArRow ? Math.max(0, -(Number(flowArRow.balance) || 0)) : 0;
       const paySuggest = k => {
         const g = Number(totals.grandTotal) || 0;
         const v = k === 'half' ? Math.max(0, g * 0.5 - hubCollected) : k === 'fee' ? Math.max(0, Number(resFee) || 0) : Math.max(0, g - hubCollected);
@@ -3504,6 +3507,29 @@
         setRevising(false);
         if (sq) handleLoadSavedQuote(sq); else showToast('Revision cancelled.');
       };
+      const cancelInfo = [...quoteHistory].reverse().find(h => h.type === 'cancelled');
+      const arMismatch = Boolean(flowArRow) && (!eventPosting || Math.abs((Number(flowArRow.amount_due) || 0) - (Number(totals.grandTotal) || 0)) > 0.005);
+      const handleCancelEvent = async () => {
+        if (eventPosting) { showToast('This event is already billed. Void the billing first (Billing tab), then cancel.'); return; }
+        if (authInfo.authRequired && !isOwner) { showToast('Only the owner can cancel a confirmed event.'); return; }
+        const fields = [{ key: 'reason', label: 'Why is it cancelled?', type: 'text' }];
+        const v = await askForm({ title: `Cancel ${docNumber}?`, cancelable: true, submit: 'Cancel this event', note: hubCollected > 0.004 ? `${formatCurrency(hubCollected)} was collected. Reservation fees and downpayments are not refundable, so it stays held in the POS. The owner decides later whether it is kept as credit or recognized as income.` : 'The quotation is locked as Cancelled and kept in History. Nothing is deleted.', fields });
+        if (!v) return;
+        const moneyTxt = hubCollected > 0.004 ? ` Deposit ${formatCurrency(hubCollected)} stays held in the POS (non-refundable).` : '';
+        const hist = addHistory('cancelled', `Event cancelled. Reason: ${v.reason}.${moneyTxt}`);
+        setQuoteStatus('Cancelled');
+        setHubTab('home');
+        await handleSaveCurrentQuoteToLog({ quoteStatus: 'Cancelled', quoteHistory: hist });
+        showToast(hubCollected > 0.004 ? `${docNumber} cancelled. The deposit stays held in the POS.` : `${docNumber} cancelled.`);
+      };
+      const handleReinstate = async () => {
+        if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reinstate a cancelled event.'); return; }
+        if (!window.confirm(`Reinstate ${docNumber}? It becomes the Confirmed quotation again.`)) return;
+        const hist = addHistory('confirmed', 'Reinstated as the Official Confirmed Quotation');
+        setQuoteStatus('Confirmed');
+        setHubTab('home');
+        await handleSaveCurrentQuoteToLog({ quoteStatus: 'Confirmed', quoteHistory: hist });
+      };
       const saveBeo = async () => {
         const hist = addHistory('beo', 'BEO details saved');
         await handleSaveCurrentQuoteToLog({ quoteHistory: hist });
@@ -3517,7 +3543,7 @@
         if (amt <= 0) { showToast('Enter the amount received.'); return; }
         const who = billingClientName;
         if (!who) { showToast('Add a client name in the quotation first (Revise quote).'); return; }
-        const basis = payForm.kind === 'half' ? '50% Downpayment' : payForm.kind === 'fee' ? 'Reservation Fee' : 'Partial Payment';
+        const basis = payForm.kind === 'fee' ? 'Reservation Fee' : '50% Downpayment';
         if (!window.confirm(`RECORD ${basis.toUpperCase()}\n\nClient: ${who}\nAmount: ${formatCurrency(amt)}\nPaid by: ${payForm.method}\nQuotation: ${docNumber} (${formatCurrency(totals.grandTotal)})\n\nThis goes to POS Collections as money held. It is not a sale yet.`)) return;
         setIsRecordingPay(true);
         try {
@@ -4500,6 +4526,19 @@
                     </div>
                   )}
                 </section>
+                {savedCancelled.length > 0 && (
+                  <details className="bg-white rounded-2xl border border-cream-200 p-4">
+                    <summary className="cursor-pointer font-bold text-sm text-espresso-950">Cancelled ({savedCancelled.length})</summary>
+                    <div className="mt-3 space-y-2">
+                      {savedCancelled.map(q => (
+                        <div key={q.docNumber} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="min-w-0 break-words">{q.clientName || 'Client'} · {q.occasion || 'Event'} <span className="text-[10px] text-espresso-800/60">{q.docNumber}</span></span>
+                          <button type="button" onClick={() => handleLoadSavedQuote(q)} className="px-3 py-1.5 rounded-xl bg-cream-100 text-xs font-extrabold">Open</button>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
                 <button type="button" onClick={() => setIsSavedQuotesOpen(true)} className="text-xs font-bold underline text-espresso-800">Manage all saved quotes (sync, duplicate, delete)</button>
               </div>
             )}
@@ -4542,8 +4581,45 @@
                     </div>
                   </section>
                 )}
+                {phase === 'cancelled' && (
+                <div className="space-y-5">
+                  <section className="bg-white rounded-2xl p-5 border-2 border-red-700/40 shadow-sm space-y-3 step-in">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-red-800 bg-red-100 rounded-full px-2.5 py-1"><i className="fa-solid fa-ban text-[10px]"></i><span>Cancelled · {docNumber}</span></div>
+                    <h2 className="font-serif text-xl font-bold text-espresso-950 break-words">{occasion || 'Event'}</h2>
+                    <p className="text-sm text-espresso-800/85 break-words">{[clientName, clientOrg].filter(Boolean).join(' · ') || 'Client not named'} · {formatPrettyDate(eventDate)}</p>
+                    <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-950">{cancelInfo ? cancelInfo.text : 'This event was cancelled.'}</div>
+                    {hubCollected > 0.004 && <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">{formatCurrency(hubCollected)} stays held in POS Collections for this client. It is non-refundable. The owner decides later whether to keep it as credit or recognize it as income.</div>}
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={handleReinstate} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/30 text-espresso-950 text-xs font-extrabold">Reinstate this event</button>
+                      <button type="button" onClick={() => setHomeOpen(true)} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Back to quotations</button>
+                    </div>
+                  </section>
+                  <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                    <h2 className="font-serif text-lg font-bold text-espresso-950">What happened</h2>
+                    <ol className="space-y-2.5">
+                      {[...quoteHistory].reverse().map((h, i) => (
+                        <li key={`${h.at}-${i}`} className="flex gap-3">
+                          <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${h.type === 'cancelled' ? 'bg-red-600' : 'bg-cream-200 border border-espresso-800/30'}`}></span>
+                          <div className="min-w-0"><div className="text-sm font-bold text-espresso-950 break-words">{h.text}</div><div className="text-[11px] text-espresso-800/65">{new Date(h.at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}{h.by ? ` · ${h.by}` : ''}</div></div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                </div>
+                )}
                 {phase === 'hub' && (
                 <div className="space-y-5">
+                  {hubOver > 0.004 && (
+                    <div className="rounded-2xl bg-sky-50 border-2 border-sky-300 px-4 py-3 text-sm text-sky-950 flex flex-wrap items-center justify-between gap-2 step-in">
+                      <span>The client paid <strong>{formatCurrency(hubOver)}</strong> more than the invoice. That excess can be refunded or carried to another event by the owner in the Client Ledger.</span>
+                      <button type="button" onClick={openThisClientLedger} className="px-3 py-1.5 rounded-xl bg-sky-900 text-white text-xs font-extrabold">Open Client Ledger</button>
+                    </div>
+                  )}
+                  {arMismatch && (
+                    <div className="rounded-2xl bg-amber-50 border-2 border-amber-400 px-4 py-3 text-sm text-amber-950 step-in">
+                      <strong>Check the POS.</strong> A charge for {docNumber} already exists there ({formatCurrency(flowArRow.amount_due)}). {eventPosting ? `This quotation now totals ${formatCurrency(totals.grandTotal)}, so they do not match.` : 'This quotation is not marked as billed here.'} Ask the owner to void or correct it in the Client Ledger before billing again.
+                    </div>
+                  )}
                   {justConfirmed && (
                     <section className="rounded-2xl bg-emerald-700 text-white p-5 shadow-md step-in">
                       <div className="flex items-start justify-between gap-3">
@@ -4570,10 +4646,16 @@
                         <p className="text-sm text-espresso-800/85 break-words">{[clientName, clientOrg].filter(Boolean).join(' · ') || 'Client not named'}</p>
                         <p className="text-xs text-espresso-800/70 mt-0.5">{formatPrettyDate(eventDate)}{eventTime ? `, ${eventTime}` : ''}{eventVenue ? ` · ${eventVenue}` : ''}</p>
                       </div>
-                      <button type="button" onClick={handleRevise} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950/60 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 transition">
-                        <i className="fa-solid fa-pen-to-square text-[11px]"></i>
-                        <span>Revise quote</span>
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={handleRevise} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950/60 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 transition">
+                          <i className="fa-solid fa-pen-to-square text-[11px]"></i>
+                          <span>Revise quote</span>
+                        </button>
+                        <button type="button" onClick={handleCancelEvent} className="px-3.5 py-2 rounded-xl bg-white border border-red-700/40 hover:border-red-700 text-red-700 text-xs font-extrabold flex items-center gap-1.5 transition">
+                          <i className="fa-solid fa-ban text-[11px]"></i>
+                          <span>Cancel event</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-xl bg-espresso-950 px-3 py-2">
@@ -4585,8 +4667,8 @@
                         <div className="font-mono text-sm sm:text-base font-extrabold text-emerald-700">{formatCurrency(hubCollected)}</div>
                       </div>
                       <div className="rounded-xl bg-cream-50 border border-cream-200 px-3 py-2">
-                        <div className="text-[10px] font-bold text-espresso-800/70">{flowArRow ? 'A/R balance' : 'Still to collect'}</div>
-                        <div className={`font-mono text-sm sm:text-base font-extrabold ${hubBalance > 0.004 ? 'text-amber-700' : 'text-emerald-700'}`}>{formatCurrency(hubBalance)}</div>
+                        <div className="text-[10px] font-bold text-espresso-800/70">{hubOver > 0.004 ? 'Overpaid' : flowArRow ? 'A/R balance' : 'Still to collect'}</div>
+                        <div className={`font-mono text-sm sm:text-base font-extrabold ${hubOver > 0.004 ? 'text-sky-700' : hubBalance > 0.004 ? 'text-amber-700' : 'text-emerald-700'}`}>{formatCurrency(hubOver > 0.004 ? hubOver : hubBalance)}</div>
                       </div>
                     </div>
                   </section>
@@ -4847,7 +4929,7 @@
                           <h2 className="font-serif text-lg font-bold text-espresso-950">Record a payment</h2>
                           <span className="font-mono text-xs font-bold text-espresso-800">Bill: {formatCurrency(totals.grandTotal)}</span>
                         </div>
-                        <p className="text-[11px] text-espresso-800/75">A downpayment or reservation fee goes straight to the POS Collections as money held. It is not a sale until the event is billed.</p>
+                        <p className="text-[11px] text-espresso-800/75">A downpayment or reservation fee goes straight to the POS Collections as money held. It is not a sale until the event is billed. Reservation fees and downpayments are not refundable. Only an overpayment on the final invoice can be refunded.</p>
                         {collectionsForQuote.length > 0 && (
                           <div className="space-y-1">
                             {collectionsForQuote.map(c => (
@@ -4863,8 +4945,8 @@
                           <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">This event is already billed. Further payments are recorded in the POS under the client's A/R (use Open Client Ledger below).</div>
                         ) : (
                           <div className="space-y-2.5">
-                            <div className="grid grid-cols-3 gap-1.5">
-                              {[['half', '50% downpayment'], ['fee', 'Reservation fee'], ['other', 'Other payment']].map(([k, label]) => (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {[['half', '50% downpayment'], ['fee', 'Reservation fee']].map(([k, label]) => (
                                 <button key={k} type="button" onClick={() => pickPayKind(k)} className={`px-2 py-2 rounded-xl text-[11px] font-extrabold border transition ${payForm.kind === k ? 'bg-espresso-950 text-gold-300 border-espresso-950' : 'bg-white text-espresso-900 border-cream-200 hover:bg-cream-100'}`}>{label}</button>
                               ))}
                             </div>
