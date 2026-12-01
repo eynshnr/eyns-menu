@@ -187,6 +187,10 @@ body.lock{overflow:hidden}
 .qline .amt{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .qline small{grid-column:1;color:var(--muted);font-size:14px}
 .qline .rm{grid-column:2;justify-self:end;background:none;border:0;color:var(--muted);text-decoration:underline;font:600 14px var(--body);cursor:pointer;min-height:32px;padding:0}
+.qpkg{grid-column:1/-1;margin-top:8px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:15px}
+.qpkg p{margin:0 0 4px}.qpkg b{font-weight:700}
+.qpkg ul{margin:2px 0 0;padding-left:20px;columns:2;column-gap:26px}.qpkg li{break-inside:avoid;margin:0 0 4px}
+@media(max-width:560px){.qpkg ul{columns:1}}
 .qgroup{font:600 17px var(--display);margin:14px 0 0;color:var(--muted)}
 .qtotal{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 4px}
 .qtotal span{font:600 20px var(--display)}
@@ -422,7 +426,7 @@ function quoteLines(){
     if(e.kind==='custom') det='Priced from the items you choose';
     var label=pkgName(p)+((e.kind==='tiered'&&hasMenuChoice(p))?' with '+(function(l){return l.charAt(0).toLowerCase()+l.slice(1)})(menuLabel(e.menu)):'');
     var amt=e.kind==='custom'?0:e.total;
-    lines.push({group:'Package',label:label,detail:det,amount:amt,rm:'pkg'}); total+=amt;
+    lines.push({group:'Package',label:label,detail:det,amount:amt,rm:'pkg',pkgInfo:pkgInfo(p,e)}); total+=amt;
   }
   var ownMenu=p&&hasMenuChoice(p)&&menuOf(p)==='custom_menu';
   Object.keys(ownMenu?state.dishes:{}).forEach(function(k){var d=state.dishes[k],amt=d.price*n;
@@ -434,14 +438,29 @@ function quoteLines(){
     lines.push({group:'Add-ons',label:a.name,detail:det,amount:amt,rm:'addon',key:k}); total+=amt});
   return {lines:lines,total:total};
 }
-function quoteText(q){
+function pkgInfo(p,e){
+  var info={incl:inclusionsFor(p),venue:p.venue||'',menu:''};
+  if(e&&e.kind==='tiered'&&hasMenuChoice(p)){
+    if(e.menu==='custom_menu') info.menu='Customized menu. Your chosen dishes are listed below.';
+    else { var mm=MENUS.filter(function(x){return x.id===e.menu})[0]; if(mm) info.menu=menuLabel(e.menu)+' serves: '+mm.dishes.join(', ')+'.'; }
+  }
+  return info;
+}
+function quoteText(q,compact){
   var w=state.who, out=[];
   out.push('Hi EYNS, here is my catering quote request.');
   if(w.name) out.push('Name: '+w.name); if(w.date) out.push('Event date: '+w.date); if(w.venue) out.push('Venue: '+w.venue);
   out.push('Guests: '+state.guests,'');
-  var g=''; q.lines.forEach(function(l){ if(l.group!==g){g=l.group;out.push(g+':')} out.push('- '+l.label+(l.amount?' '+php(l.amount):' (price on request)')); });
+  var g=''; q.lines.forEach(function(l){ if(l.group!==g){g=l.group;out.push(g+':')} out.push('- '+l.label+(l.amount?' '+php(l.amount):' (price on request)'));
+    if(!compact&&l.pkgInfo){ if(l.detail) out.push('  How it is priced: '+l.detail); if(l.pkgInfo.venue) out.push('  Venue: '+l.pkgInfo.venue); if(l.pkgInfo.menu) out.push('  Menu: '+l.pkgInfo.menu); if(l.pkgInfo.incl.length){out.push('  Included:'); l.pkgInfo.incl.forEach(function(i){out.push('   * '+i)})} }
+  });
   out.push('','Estimate total: '+php(q.total),'(Estimate only. Please send me a written quotation.)');
   return out.join('\n');
+}
+function pkgHtml(l){
+  var i=l.pkgInfo; if(!i) return '';
+  return '<div class="qpkg">'+(i.venue?'<p><b>Venue</b> '+esc(i.venue)+'</p>':'')+(i.menu?'<p><b>Menu</b> '+esc(i.menu)+'</p>':'')+
+    (i.incl.length?'<p><b>What is included</b></p><ul>'+i.incl.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+'</div>';
 }
 function renderQuote(){
   var q=quoteLines(), box=$('quoteBox');
@@ -452,7 +471,7 @@ function renderQuote(){
   var html='<div>', g='';
   q.lines.forEach(function(l){
     if(l.group!==g){g=l.group;html+='<div class="qgroup">'+esc(g)+'</div>'}
-    html+='<div class="qline"><b>'+esc(l.label)+'</b><span class="amt">'+(l.amount?php(l.amount):'On request')+'</span><small>'+esc(l.detail)+'</small><button type="button" class="rm" data-rm="'+l.rm+'" data-k="'+esc(l.key||'')+'" aria-label="Remove '+esc(l.label)+'">Remove</button></div>';
+    html+='<div class="qline"><b>'+esc(l.label)+'</b><span class="amt">'+(l.amount?php(l.amount):'On request')+'</span><small>'+esc(l.detail)+'</small><button type="button" class="rm" data-rm="'+l.rm+'" data-k="'+esc(l.key||'')+'" aria-label="Remove '+esc(l.label)+'">Remove</button>'+pkgHtml(l)+'</div>';
   });
   html+='</div><div class="qtotal"><span>Estimate for '+state.guests+' guests</span><strong>'+php(q.total)+'</strong></div>'+formHtml(true)+
     '<p class="qnote">This is an estimate. We confirm every price in a written quotation valid for '+VALID_DAYS+' days.</p>';
@@ -479,7 +498,7 @@ function copyText(text,msg){
 function fallback(text){var t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(t)}
 function refreshSms(){
   var el=$('qSms'); if(!el) return;
-  el.href=phone?'sms:'+phone+'?&body='+encodeURIComponent(quoteText(quoteLines())):'#';
+  el.href=phone?'sms:'+phone+'?&body='+encodeURIComponent(quoteText(quoteLines(),true)):'#';
   if(!phone) el.style.display='none';
 }
 
