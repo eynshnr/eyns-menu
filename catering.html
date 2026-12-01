@@ -3027,7 +3027,7 @@
         const alreadySaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
         const histText = { Draft: 'Moved back to Draft', Sent: 'Marked as sent to the client', Confirmed: 'Confirmed by the client. Official Confirmed Quotation', 'Fully Paid': 'Marked Fully Paid' }[nextStatus] || `Status: ${nextStatus}`;
         const hist = changed ? addHistory(nextStatus === 'Confirmed' ? 'confirmed' : 'status', note ? `${histText} (${note})` : histText) : quoteHistory;
-        if (alreadySaved) {
+        if (alreadySaved || nextStatus === 'Confirmed') {
           handleSaveCurrentQuoteToLog({ quoteStatus: nextStatus, quoteHistory: hist });
         } else {
           showToast(`Status set to ${nextStatus}. Save the quote to keep it.`);
@@ -3467,6 +3467,18 @@
       const pickPayKind = k => setPayForm(f => ({ ...f, kind: k, amount: String(paySuggest(k) || '') }));
       const confirmFromReview = () => { if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; } setReviewMode(false); setHubTab('home'); setPreviewMode('client'); setJustConfirmed(true); handleQuoteStatusChange('Confirmed', agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : ''); setAgreeOk(false); setAgreedBy(''); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
       const editFromReview = () => { setReviewMode(false); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+      const confirmPanel = (
+        <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
+          <div className="font-serif text-lg font-bold text-emerald-950">Confirm this quotation</div>
+          <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Quotation</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" checked={agreeOk} onChange={e => setAgreeOk(e.target.checked)} className="mt-1 w-4 h-4 accent-emerald-700" />
+            <span className="text-sm font-bold text-emerald-950">The client agreed to this quotation and the total of {formatCurrency(totals.grandTotal)}.</span>
+          </label>
+          <input type="text" value={agreedBy} onChange={e => setAgreedBy(e.target.value)} placeholder="Who agreed? (e.g. Mrs. Santos, by phone) Optional" className="w-full px-3 py-2 rounded-xl border border-emerald-700/30 bg-white text-xs" />
+          <button type="button" disabled={!agreeOk} onClick={confirmFromReview} className="w-full px-5 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"><i className="fa-solid fa-circle-check mr-2"></i>Confirm quotation</button>
+        </div>
+      );
       const handleRevise = () => {
         if (eventPosting) { showToast('This quote is already billed. Void the billing first (Billing tab), then revise.'); return; }
         if (!window.confirm('Revise this confirmed quotation?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
@@ -4522,16 +4534,7 @@
                       <span className="text-sm font-bold">Total</span>
                       <span className="font-mono text-xl font-extrabold text-gold-300">{formatCurrency(totals.grandTotal)}</span>
                     </div>
-                    <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
-                      <div className="font-serif text-lg font-bold text-emerald-950">Confirm this quotation</div>
-                      <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Quotation</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
-                      <label className="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" checked={agreeOk} onChange={e => setAgreeOk(e.target.checked)} className="mt-1 w-4 h-4 accent-emerald-700" />
-                        <span className="text-sm font-bold text-emerald-950">The client agreed to this quotation and the total of {formatCurrency(totals.grandTotal)}.</span>
-                      </label>
-                      <input type="text" value={agreedBy} onChange={e => setAgreedBy(e.target.value)} placeholder="Who agreed? (e.g. Mrs. Santos, by phone) Optional" className="w-full px-3 py-2 rounded-xl border border-emerald-700/30 bg-white text-xs" />
-                      <button type="button" disabled={!agreeOk} onClick={confirmFromReview} className="w-full px-5 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"><i className="fa-solid fa-circle-check mr-2"></i>Confirm quotation</button>
-                    </div>
+                    {confirmPanel}
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button type="button" onClick={editFromReview} className="px-4 py-2.5 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950/60 text-espresso-950 text-sm font-extrabold transition">Edit details</button>
                       {quoteStatus === 'Draft' && <button type="button" onClick={() => handleQuoteStatusChange('Sent')} className="px-3 py-2.5 rounded-xl text-espresso-800 text-xs font-extrabold underline">Not agreed yet. Mark as sent</button>}
@@ -6705,7 +6708,7 @@
                   <section className="bg-white rounded-2xl p-5 sm:p-6 border-2 border-gold-400/70 shadow-md space-y-4">
                     <div>
                       <h2 className="font-serif text-xl font-bold text-espresso-950">{revising ? 'Revised quotation' : 'Your quotation is ready'}</h2>
-                      <p className="text-sm text-espresso-800/80 mt-1">{revising ? 'Check the printout on the right, then save the revision. The quote locks again and the change is recorded in History.' : 'The printout is on the right. Save it, then send it to the client. When the client agrees, open it from Saved and confirm.'}</p>
+                      <p className="text-sm text-espresso-800/80 mt-1">{revising ? 'Check the printout on the right, then save the revision. The quote locks again and the change is recorded in History.' : 'The printout is on the right. Save it, then send it to the client. When the client agrees, confirm it below.'}</p>
                     </div>
                     <div className="flex items-center justify-between rounded-xl bg-espresso-950 text-cream-50 px-4 py-3">
                       <span className="text-sm font-bold">Total</span>
@@ -6725,6 +6728,7 @@
                         </>
                       )}
                     </div>
+                    {!revising && (quoteStatus === 'Draft' || quoteStatus === 'Sent') && confirmPanel}
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button type="button" onClick={() => window.print()} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Print A4</button>
                       <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Copy for chat</button>
