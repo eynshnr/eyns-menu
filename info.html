@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EYNS Catering Information</title>
+<meta name="description" content="Catering packages, menu and add-ons from EYNS Hotel & Restaurant, Catanauan, Quezon.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#faf6ef; --card:#ffffff; --ink:#2a1a12; --muted:#6f5a4d; --line:#eadfce;
+  --accent:#c8962e; --accent-ink:#2a1a12; --deep:#2a1a12; --deep-ink:#f7e7c4; --ok:#2e6b4a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#17100c; --card:#221813; --ink:#f4e9d8; --muted:#c2ac96; --line:#3a2b22; --accent:#d9a93d; --accent-ink:#17100c; --deep:#0f0a07; --deep-ink:#f7e7c4; --ok:#6fcf9b; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px}
+header.hero{background:var(--deep);color:var(--deep-ink);padding:28px 0 24px}
+.hero h1{font:700 clamp(26px,6vw,38px)/1.1 Fraunces,Georgia,serif;margin:0 0 6px;letter-spacing:.01em}
+.hero p{margin:0;opacity:.85;font-size:15px}
+.hero .where{margin-top:10px;font-size:13px;opacity:.7}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
+nav.tabs a{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;background:var(--card)}
+nav.tabs a:active,nav.tabs a:hover{border-color:var(--accent)}
+section{padding:26px 0 6px;scroll-margin-top:60px}
+h2{font:700 24px/1.2 Fraunces,Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 2px;font-size:18px}
+.tag{color:var(--muted);font-size:14px;margin:0 0 10px}
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:10px 0 12px}
+.tier{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
+.tier b{display:block;font-size:clamp(16px,4.6vw,20px);font-variant-numeric:tabular-nums}
+.tier span{font-size:12px;color:var(--muted)}
+.flat{display:inline-block;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums;margin:6px 0 10px}
+ul.inc{margin:0;padding-left:18px;columns:2;column-gap:24px;font-size:14px}
+ul.inc li{break-inside:avoid;margin:0 0 4px}
+@media(max-width:560px){ul.inc{columns:1}}
+.venue{font-size:13px;color:var(--muted);margin-top:10px}
+.cat h3{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 6px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.row:last-child{border-bottom:0}
+.row .p{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .u{font-size:12px;color:var(--muted);font-weight:400}
+.terms{white-space:pre-line;font-size:15px}
+.note{font-size:13px;color:var(--muted)}
+.state{padding:18px;text-align:center;color:var(--muted);font-size:14px}
+.err{color:#b4412f}
+.cta{position:sticky;bottom:0;z-index:6;background:var(--deep);color:var(--deep-ink);margin-top:30px;padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.cta .wrap{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.cta .who{font-size:14px;opacity:.9;min-width:0}
+.btns{display:flex;gap:8px}
+.btn{display:inline-block;padding:11px 18px;border-radius:12px;font-weight:700;text-decoration:none;font-size:15px;background:var(--accent);color:var(--accent-ink)}
+.btn.alt{background:transparent;color:var(--deep-ink);border:1px solid rgba(247,231,196,.45)}
+footer{padding:20px 0 10px;font-size:12px;color:var(--muted)}
+@media print{nav.tabs,.cta{display:none}body{background:#fff;color:#000}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <h1 id="bizName">EYNS Hotel &amp; Restaurant</h1>
+  <p id="bizTag"></p>
+  <p class="where" id="bizWhere"></p>
+</div></header>
+
+<nav class="tabs" aria-label="Sections"><div class="wrap">
+  <a href="#packages">Packages</a><a href="#menu">Menu</a><a href="#addons">Add-ons</a><a href="#terms">Terms</a>
+</div></nav>
+
+<main class="wrap">
+  <section id="packages">
+    <h2>Packages</h2>
+    <p class="sub">Choose a package, or ask us to build one around your event.</p>
+    <div id="pkgList"></div>
+  </section>
+
+  <section id="menu">
+    <h2>Menu</h2>
+    <p class="sub">Dish prices are per guest (per pax).</p>
+    <div class="card" id="menuBox"><div class="state">Loading the menu…</div></div>
+  </section>
+
+  <section id="addons">
+    <h2>Add-ons</h2>
+    <p class="sub">Extras you can add to any event.</p>
+    <div class="card" id="addonBox"><div class="state">Loading add-ons…</div></div>
+  </section>
+
+  <section id="terms">
+    <h2>How booking works</h2>
+    <div class="card"><div class="terms" id="termsText"></div></div>
+    <p class="note">Prices shown are a guide and may change. Ask us for a written quotation for your date and guest count.</p>
+  </section>
+  <footer>Information only. Nothing here is a booking or a confirmed price until we send you a quotation.</footer>
+</main>
+
+<div class="cta"><div class="wrap">
+  <div class="who" id="ctaWho"></div>
+  <div class="btns"><a class="btn" id="callBtn" href="#">Call us</a><a class="btn alt" id="smsBtn" href="#">Send a text</a></div>
+</div></div>
+
+<script>
+var PROFILE = {"businessName": "EYNS HOTEL & RESTAURANT", "tagline": "Catering Services, Event Styling, Hotel Accommodations & Equipment Rentals", "address": "Catanauan, Quezon", "contactLine": "Contact Person: Jem Medina (0917-841-7553)", "terms": "1. 50% Reservation Downpayment is required to officially lock your event date and venue.\n2. Remaining 50% balance is due at least 3 days prior to the event (or per approved LGU/Corporate PO terms).\n3. Final guest count (pax) must be confirmed 5 days before the event. Prices are subject to change after quote validity."};
+var PACKAGES = [{"id":"pkg_entry","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Entry","tagline":"Open-Air Venue, Classic Menu A, Basic Stage Backdrop & Dedicated Service Staff","venue":"Eyns Open-Air Venue","foodIncluded":true,"tiers":[{"pax":50,"price":45000},{"pax":100,"price":60000},{"pax":150,"price":75000}],"inclusions":["Classic Menu A included","Open-Air Venue","Dedicated Service Staff","Tables & Chairs Setup","Buffet, Cake, & Souvenir Tables","Wine Bucket and Birdcage","Basic Sound System","Basic Stage Backdrop (Fabric Drapes)"]},{"id":"pkg_essential","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Package Essential","tagline":"Air-conditioned Venue (4 hrs), Themed Stage Setup, Prep Room & Professional Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":60000},{"pax":100,"price":75000},{"pax":150,"price":90000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Themed Stage Setup","Themed Tables & Chairs Setup","Complete Buffet & Specialty Tables","Basic Lights & Sound System","Prep Room Included","Professional Host"]},{"id":"pkg_signature","section":"1. ALL-INCLUSIVE CATERING & STYLING PACKAGES","name":"Anna's Signature","tagline":"Air-conditioned Venue (4 hrs), Triple-Zone Styling, Grazing Table (50 Pax) & Host","venue":"Eyns Air-Conditioned Venue (4 Hours)","foodIncluded":true,"tiers":[{"pax":50,"price":90000},{"pax":100,"price":105000},{"pax":150,"price":120000}],"inclusions":["Classic Menu A included","Air-conditioned Venue (4 hrs)","Dedicated Service Staff","Triple-Zone Styling (Entrance, Ceiling, Stage)","Professional Lights & Sound","Prep Room Included","Grazing Table (50 Pax)","Professional Host"]},{"id":"any_venue_styling","section":"2. FULL EVENT STYLING & SERVICE CATERING ONLY","name":"Full Event Styling & Service Package (Food Excluded)","tagline":"Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue — Triple Zone Setup","venue":"Eyns Restaurant, Eyns Resort, or Your Choice of Venue","foodIncluded":false,"flatPrice":65000,"inclusions":["Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue","Dedicated Servers","Thematic Triple Zone Setup (Entrance, Ceiling & Stage Styling)","Themed Tables & Chairs Setup","Complete Buffet / Cake / Souvenir Tables","Professional Lights & Sound System"]},{"id":"seminar_custom","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Seminar / Conference (Custom Per-Day Meal Build)","tagline":"₱0 base fee — select meals & dishes per day below","venue":"Eyns Air-Conditioned Function Hall","foodIncluded":false,"flatPrice":0,"inclusions":["Custom Per-Day Meal Period Selection (Breakfast, AM Snack, Lunch, PM Snack, Dinner)","Function Hall, Audio-Visual & Equipment Rentals","Optional Overnight Hotel Rooms"]},{"id":"from_scratch","section":"2. CUSTOM SEMINAR & A LA CARTE BUILDS","name":"Custom / From Scratch (₱0 Base Fee)","tagline":"Itemized custom food, rentals & services only — no fixed package fee","venue":"Eyns Function Hall / Client Venue","foodIncluded":false,"flatPrice":0,"inclusions":["No Fixed Package Base Fee (₱0)","Itemized Custom A La Carte Dishes, Rentals & Rooms"]}]
+;
+var MENU_SHEET_ID = "100fRNyT3vE96lz6TsaA-os9rwp0S4EUdqpJFaKR7S9k", MENU_GID = "0";
+var SERVICES_SHEET_ID = "1ru6tBcBPMrbP66VlYHZT-vrcT0mGSfgfUbVM2VBOjZw", SERVICES_GID = "0";
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function php(n){return '₱'+Number(n||0).toLocaleString('en-PH',{maximumFractionDigits:2})}
+function $(id){return document.getElementById(id)}
+
+// ---- header + contact
+$('bizName').textContent = PROFILE.businessName;
+$('bizTag').textContent = PROFILE.tagline;
+$('bizWhere').textContent = PROFILE.address;
+$('ctaWho').textContent = PROFILE.contactLine;
+var phone = (PROFILE.contactLine.match(/\+?[\d][\d\s\-()]{7,}\d/)||[''])[0].replace(/[^\d+]/g,'');
+$('callBtn').href = phone ? 'tel:'+phone : '#';
+$('smsBtn').href = phone ? 'sms:'+phone+'?&body='+encodeURIComponent('Hi EYNS, I would like to ask about catering. Date: ___  Guests: ___  Venue: ___') : '#';
+if(!phone){ $('callBtn').style.display='none'; $('smsBtn').style.display='none'; }
+$('termsText').textContent = PROFILE.terms;
+
+// ---- packages
+(function(){
+  var html='', lastSection='';
+  PACKAGES.forEach(function(p){
+    if(p.section!==lastSection){ lastSection=p.section; html+='<h3 style="margin:18px 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">'+esc(p.section.replace(/^\d+\.\s*/,''))+'</h3>'; }
+    var name = p.name.replace(/\s*\(₱0 Base Fee\)/,'');
+    var price='';
+    if(p.tiers&&p.tiers.length){
+      price='<div class="tiers">'+p.tiers.map(function(t){return '<div class="tier"><b>'+php(t.price)+'</b><span>'+t.pax+' guests</span></div>'}).join('')+'</div>';
+    } else if(p.flatPrice>0){
+      price='<div class="flat">'+php(p.flatPrice)+'</div>';
+    } else {
+      price='<div class="flat" style="font-size:16px;font-weight:600">Priced to your build</div>';
+    }
+    html+='<div class="card"><h3>'+esc(name)+'</h3><p class="tag">'+esc(p.tagline)+'</p>'+price+
+      '<ul class="inc">'+(p.inclusions||[]).map(function(i){return '<li>'+esc(i)+'</li>'}).join('')+'</ul>'+
+      (p.venue?'<div class="venue">Venue: '+esc(p.venue)+'</div>':'')+'</div>';
+  });
+  $('pkgList').innerHTML=html;
+})();
+
+// ---- Google Sheet reader (same method the quotation app uses; sheet must be shared "Anyone with the link: Viewer")
+function readSheet(id,gid){
+  return new Promise(function(resolve,reject){
+    var cb='__g'+Date.now()+Math.floor(Math.random()*1e4), s=document.createElement('script');
+    var t=setTimeout(function(){clean();reject(new Error('timeout'))},12000);
+    function clean(){clearTimeout(t);delete window[cb];if(s.parentNode)s.parentNode.removeChild(s)}
+    window[cb]=function(r){clean();
+      if(!r||r.status==='error'){reject(new Error('blocked'));return}
+      var tb=r.table||{}, labels=(tb.cols||[]).map(function(c){return c&&c.label?String(c.label).trim():''});
+      var rows=(tb.rows||[]).map(function(x){return (x.c||[]).map(function(c){return !c||c.v==null?'':(c.f!=null?String(c.f).trim():String(c.v).trim())})});
+      resolve({labels:labels,rows:rows});
+    };
+    s.src='https://docs.google.com/spreadsheets/d/'+id+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=0'+(gid?'&gid='+gid:'');
+    s.onerror=function(){clean();reject(new Error('network'))};
+    document.head.appendChild(s);
+  });
+}
+function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function colIndex(labels,names,fallback){
+  for(var i=0;i<labels.length;i++){ if(names.indexOf(norm(labels[i]))>-1) return i; }
+  return fallback;
+}
+function num(v){var n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
+function fail(box,msg){box.innerHTML='<div class="state err">'+esc(msg)+'<br><span class="note">Please ask us directly and we will send it to you.</span></div>'}
+
+// ---- menu
+readSheet(MENU_SHEET_ID,MENU_GID).then(function(d){
+  var L=d.labels, nameI=colIndex(L,['dishname','dish','menuitem','name'],1), catI=colIndex(L,['category'],2), priceI=colIndex(L,['priceperpax','price','rate'],3);
+  var by={}, order=[];
+  d.rows.forEach(function(r){
+    var name=(r[nameI]||'').trim(); if(!name) return;
+    var low=name.toLowerCase(); if(low==='dish name'||low==='dish'||low==='name'||low==='id') return;
+    var cat=(r[catI]||'Menu').trim()||'Menu'; if(!by[cat]){by[cat]=[];order.push(cat)}
+    by[cat].push({name:name,price:num(r[priceI])});
+  });
+  if(!order.length){fail($('menuBox'),'The menu is not available right now.');return}
+  $('menuBox').innerHTML=order.map(function(c){
+    return '<div class="cat"><h3>'+esc(c)+'</h3>'+by[c].map(function(i){return '<div class="row"><span>'+esc(i.name)+'</span><span class="p">'+(i.price?php(i.price):'—')+'<span class="u"> /guest</span></span></div>'}).join('')+'</div>';
+  }).join('');
+}).catch(function(){fail($('menuBox'),'The menu could not be loaded.')});
+
+// ---- add-ons: customer-facing categories only (no suppliers, no rentals)
+var UNIT={per_pax:'/guest',per_piece:'each',per_day:'/day',fixed:'flat'};
+function unitOf(raw){var v=String(raw||'').toLowerCase().replace(/\s+/g,'_');
+  if(v.indexOf('pax')>-1||v.indexOf('head')>-1||v.indexOf('guest')>-1)return UNIT.per_pax;
+  if(v.indexOf('day')>-1)return UNIT.per_day;
+  if(v.indexOf('fix')>-1||v.indexOf('flat')>-1||v.indexOf('lot')>-1||v.indexOf('once')>-1)return UNIT.fixed;
+  return UNIT.per_piece;}
+readSheet(SERVICES_SHEET_ID,SERVICES_GID).then(function(d){
+  var L=d.labels, nameI=colIndex(L,['serviceitemname','servicename','service','itemname','item','name'],1),
+      catI=colIndex(L,['eventservicescategory','category','subcategory'],2), rateI=colIndex(L,['rate','price','amount'],3), billI=colIndex(L,['billingtype','unit'],4);
+  var show={catering:'Catering',styling:'Styling'}, by={catering:[],styling:[]};
+  d.rows.forEach(function(r){
+    var name=(r[nameI]||'').trim(); if(!name) return;
+    var low=name.toLowerCase(); if(low==='service / item name'||low==='service item name'||low==='id') return;
+    var c=norm(r[catI]); if(!show[c]) return;
+    by[c].push({name:name,price:num(r[rateI]),unit:unitOf(r[billI])});
+  });
+  var html=['catering','styling'].filter(function(k){return by[k].length}).map(function(k){
+    return '<div class="cat"><h3>'+show[k]+'</h3>'+by[k].map(function(i){return '<div class="row"><span>'+esc(i.name)+'</span><span class="p">'+php(i.price)+'<span class="u"> '+i.unit+'</span></span></div>'}).join('')+'</div>';
+  }).join('');
+  if(!html){fail($('addonBox'),'Add-ons are not available right now.');return}
+  $('addonBox').innerHTML=html;
+}).catch(function(){fail($('addonBox'),'Add-ons could not be loaded.')});
+</script>
+</body>
+</html>
