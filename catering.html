@@ -95,6 +95,9 @@
       }
     }
 
+    .step-in { animation: stepIn .35s cubic-bezier(.2,.7,.2,1) both; }
+    @keyframes stepIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .step-in { animation: none; } }
     @media print {
       body {
         background: #FFFFFF !important;
@@ -1404,6 +1407,13 @@
       const [isSavedQuotesOpen, setIsSavedQuotesOpen] = useState(false);
       const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
       const [previewMode, setPreviewMode] = useState('client');
+      const [showExtraDishes, setShowExtraDishes] = useState(false);
+      const [reviewMode, setReviewMode] = useState(false);
+      const [homeOpen, setHomeOpen] = useState(true);
+      const [agreeOk, setAgreeOk] = useState(false);
+      const [agreedBy, setAgreedBy] = useState('');
+      const [justConfirmed, setJustConfirmed] = useState(false);
+      const [showSpecsEarly, setShowSpecsEarly] = useState(false);
 
       // Team-Specific BEO State & Self-Fillable Worksheets for Assigned Leads
       const [beoTeam, setBeoTeam] = useState('all');
@@ -1581,6 +1591,12 @@
       };
       const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
       const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
+      const [quoteHistory, setQuoteHistory] = useState(() => Array.isArray(draft.quoteHistory) ? draft.quoteHistory : []);
+      const [hubTab, setHubTab] = useState('home');
+      const [revising, setRevising] = useState(false);
+      const [reviseFrom, setReviseFrom] = useState(0);
+      const [payForm, setPayForm] = useState({ kind: 'half', amount: '', method: 'Cash', ref: '', note: '' });
+      const [isRecordingPay, setIsRecordingPay] = useState(false);
       const [postSaleDate, setPostSaleDate] = useState('');
       const [postPayMethod, setPostPayMethod] = useState('Cash');
       const [postOrNumber, setPostOrNumber] = useState('');
@@ -1702,7 +1718,7 @@
         if (bookingCategory !== 'rental') steps.push({ key: 'menu', label: bookingCategory === 'packed_meals' ? 'Meals' : 'Menu' });
         if (bookingCategory !== 'seminar' || showRoomsStep) steps.push({ key: 'services', label: showRoomsStep ? 'Services & Rooms' : 'Services' });
         steps.push({ key: 'pricing', label: 'Pricing & Terms' });
-        steps.push({ key: 'billing', label: 'Billing' });
+        steps.push({ key: 'quote', label: 'Quotation' });
         return steps;
       }, [bookingCategory, showRoomsStep]);
       const [wiz, setWiz] = useState('client');
@@ -1715,8 +1731,8 @@
       };
       const gotoBilling = () => {
         setActiveTab('builder');
-        setWiz('billing');
-        setTimeout(() => { const el = document.getElementById('billing-panel'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+        setHubTab('billing');
+        setPreviewMode('client');
       };
 
       const stepNumbers = useMemo(() => {
@@ -1807,7 +1823,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, quoteHistory
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1822,7 +1838,7 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, quoteHistory
       ]);
 
       async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
@@ -2101,6 +2117,8 @@
         isTieredAllInclusivePackage(selectedPackage.id) &&
         selectedPackage.foodIncluded &&
         selectedBuffetMenuId === 'custom_menu';
+      const foodAlreadyInPackage = bookingCategory === 'celebration' && showPackageStep && isTieredAllInclusivePackage(selectedPackage.id) && Boolean(selectedPackage.foodIncluded) && selectedBuffetMenuId !== 'custom_menu';
+      const extraDishesCollapsed = foodAlreadyInPackage && !showExtraDishes && (selectedMenuLines || []).length === 0;
 
       const effectiveDayForBuilder = bookingCategory === 'seminar' ? activeScheduleDay : 1;
       const isMultiDay = bookingCategory === 'seminar' || bookingCategory === 'packed_meals';
@@ -2252,6 +2270,9 @@
       };
 
       const handleNewQuotationReset = () => {
+        setReviewMode(false);
+        setHomeOpen(false);
+        setJustConfirmed(false);
         try {
           localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT);
         } catch (e) {}
@@ -2285,6 +2306,9 @@
         setPosAccountId('');
         setPosAccountName('');
         setEventPosting(null);
+        setQuoteHistory([]);
+        setRevising(false);
+        setHubTab('home');
         setPostDepositIds(null);
         setPostSaleDate('');
         setPostOrNumber('');
@@ -2991,11 +3015,22 @@
       // =======================================================================
       // 9. SAVED QUOTES (CLOUD + LOCAL), CHAT COPY, PAYMENTS & JPEG EXPORT
       // =======================================================================
-      const handleQuoteStatusChange = nextStatus => {
+      const addHistory = (type, text) => {
+        const entry = { at: new Date().toISOString(), type, text, by: (authUser && authUser.name) || '' };
+        const next = [...quoteHistory, entry];
+        setQuoteHistory(next);
+        return next;
+      };
+      const handleQuoteStatusChange = (nextStatus, note) => {
+        const changed = nextStatus !== quoteStatus;
         setQuoteStatus(nextStatus);
-        if ((nextStatus === 'Confirmed' || nextStatus === 'Fully Paid') && (bookingCategory === 'celebration' || bookingCategory === 'seminar')) {
-          setIsStylingSpecsOpen(true);
-          showToast(`Status set to ${nextStatus}. Styling Specs & Internal BEO worksheets are ready!`);
+        const alreadySaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
+        const histText = { Draft: 'Moved back to Draft', Sent: 'Marked as sent to the client', Confirmed: 'Confirmed by the client. Official Confirmed Quotation', 'Fully Paid': 'Marked Fully Paid' }[nextStatus] || `Status: ${nextStatus}`;
+        const hist = changed ? addHistory(nextStatus === 'Confirmed' ? 'confirmed' : 'status', note ? `${histText} (${note})` : histText) : quoteHistory;
+        if (alreadySaved) {
+          handleSaveCurrentQuoteToLog({ quoteStatus: nextStatus, quoteHistory: hist });
+        } else {
+          showToast(`Status set to ${nextStatus}. Save the quote to keep it.`);
         }
       };
 
@@ -3017,6 +3052,7 @@
       const myRole = authInfo.authRequired ? (authUser ? authUser.role : '') : 'owner';
       const isOwner = myRole === 'owner';
       const canBillEvents = myRole === 'owner' || myRole === 'sales';
+      const canCollect = myRole === 'owner' || myRole === 'cashier';
 
       const askForm = cfg => new Promise(resolve => {
         formResolveRef.current = resolve;
@@ -3229,9 +3265,15 @@
             cashier: 'Events Builder'
           });
           const postedMode = out.mode || mode;
-          setEventPosting({ mode: postedMode, postedAt: new Date().toLocaleString('en-PH'), date: saleDate, total, depositsApplied: out.depositsApplied || 0, duplicate: Boolean(out.duplicate) });
+          const posting = { mode: postedMode, postedAt: new Date().toLocaleString('en-PH'), date: saleDate, total, depositsApplied: out.depositsApplied || 0, duplicate: Boolean(out.duplicate) };
+          setEventPosting(posting);
           if (postedMode === 'fully_paid') setQuoteStatus('Fully Paid');
-          showToast(out.duplicate ? `${docNumber} was already posted to the POS.` : `Posted ${docNumber} to the POS.`);
+          if (!out.duplicate) {
+            const hist = addHistory('billed', postedMode === 'fully_paid' ? `Billed as a Fully Paid sale, ${formatCurrency(total)}` : `Billed to A/R, ${formatCurrency(total)}${out.depositsApplied ? ` (deposits applied ${formatCurrency(out.depositsApplied)})` : ''}`);
+            handleSaveCurrentQuoteToLog({ eventPosting: posting, quoteHistory: hist, ...(postedMode === 'fully_paid' ? { quoteStatus: 'Fully Paid' } : {}) });
+          } else {
+            showToast(`${docNumber} was already posted to the POS.`);
+          }
           refreshPosData(true);
         } catch (err) {
           showToast(`Could not confirm the posting (${err.message}). Safe to press again — it will not post twice.`);
@@ -3300,8 +3342,12 @@
         const reason = askReason(`VOID ${docNumber}. This cancels the sale/charge and releases any deposits back to "held". It cannot be done if payments were received.`);
         if (!reason) return;
         const out = await runPosAction('Void_Charge', { txn_id: docNumber, reason }, `${docNumber} voided.`);
-        if (out) setEventPosting(null);
-        if (out) showToast(`${docNumber} voided. To bill this event again, save it as a copy (new document number) and post that.`);
+        if (out) {
+          const hist = addHistory('void', `Billing voided. Reason: ${reason}`);
+          setEventPosting(null);
+          handleSaveCurrentQuoteToLog({ eventPosting: null, quoteHistory: hist });
+          showToast(`${docNumber} voided. To bill this event again, save it as a copy (new document number) and post that.`);
+        }
       };
 
       const handleVoidCharge = ch => {
@@ -3391,25 +3437,105 @@
         setIsLedgerOpen(true);
         refreshPosData(true);
       };
-      const flowDone = [quoteStatus !== 'Draft', flowConfirmed, flowConfirmed && flowBeoStarted, flowPosted, flowPaid];
-      const flowCurrent = flowDone.indexOf(false);
+      const quoteSaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
+      const savedAwaiting = savedQuotes.filter(q => !q.quoteStatus || q.quoteStatus === 'Draft' || q.quoteStatus === 'Sent');
+      const savedConfirmed = savedQuotes.filter(q => q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid');
+      const reviewing = reviewMode && (quoteStatus === 'Draft' || quoteStatus === 'Sent');
+      const phase = reviewing ? 'review' : (flowConfirmed && !revising ? 'hub' : 'draft');
+      const showRight = phase === 'review' || (phase === 'draft' && wizKey === 'quote') || (phase === 'hub' && (hubTab === 'quotation' || hubTab === 'beo'));
+      const trackerIdx = phase === 'draft' ? 0 : phase === 'review' ? 1 : (hubTab === 'history' ? 3 : 2);
+      const openHub = tab => {
+        setHubTab(tab);
+        setPreviewMode(tab === 'beo' ? 'beo' : 'client');
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      };
       const flowStages = [
-        { key: 'quote', label: 'Quote', hint: 'Build and send the quotation', go: () => setWiz('client') },
-        { key: 'confirmed', label: 'Confirmed', hint: 'Client agreed', go: () => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} } },
-        { key: 'beo', label: 'BEO', hint: 'Team handouts and checklists', go: openBeo },
-        { key: 'billed', label: 'Billed', hint: 'Posted to the POS as a sale or A/R', go: gotoBilling },
-        { key: 'paid', label: 'Paid', hint: 'Fully collected', go: flowPosted ? openThisClientLedger : gotoBilling }
-      ].map((st, i) => ({ ...st, state: flowDone[i] ? 'done' : i === flowCurrent ? 'current' : 'todo' }));
-      const flowNext = (() => {
-        if (quoteStatus === 'Draft') return { label: 'Mark as sent', note: 'Save the quote, then send it to the client.', action: () => handleQuoteStatusChange('Sent') };
-        if (quoteStatus === 'Sent') return { label: 'Mark as confirmed', note: 'Waiting for the client to agree.', action: () => handleQuoteStatusChange('Confirmed') };
-        if (!flowPosted && !flowPaid) {
-          if (!flowBeoStarted) return { label: 'Open BEO', note: 'Confirmed. Prepare the team handouts.', action: openBeo, alt: { label: 'Skip to billing', action: gotoBilling } };
-          return { label: 'Bill this event', note: 'BEO started. Ready to bill.', action: gotoBilling };
+        { key: 'quote', label: revising ? 'Revising' : 'Quote', hint: 'Build it step by step' },
+        { key: 'confirm', label: 'Confirm', hint: 'Open the saved quote, review it, confirm' },
+        { key: 'confirmed', label: 'Confirmed: BEO or Billing', hint: 'Make the BEO, record payments, in any order' },
+        { key: 'history', label: 'History', hint: 'The whole transaction at a glance' }
+      ].map((st, i) => ({ ...st, state: i < trackerIdx ? 'done' : i === trackerIdx ? 'current' : 'todo', go: i === 1 ? () => setHomeOpen(true) : phase === 'hub' && i >= 2 ? () => { setHomeOpen(false); openHub(i === 2 ? 'home' : 'history'); } : () => setHomeOpen(false) }));
+      const billingClientName = posAccountName || clientOrg || clientName || '';
+      const collectionsForQuote = (posData.collections || []).filter(c => String(c.notes || '').includes(String(docNumber)) && !/void|refund/i.test(String(c.status || '')));
+      const hubCollected = collectionsForQuote.reduce((t, c) => t + (Number(c.amount_collected) || 0), 0);
+      const hubBalance = flowArRow ? Math.max(0, Number(flowArRow.balance) || 0) : Math.max(0, (Number(totals.grandTotal) || 0) - hubCollected);
+      const paySuggest = k => {
+        const g = Number(totals.grandTotal) || 0;
+        const v = k === 'half' ? Math.max(0, g * 0.5 - hubCollected) : k === 'fee' ? Math.max(0, Number(resFee) || 0) : Math.max(0, g - hubCollected);
+        return Math.round(v * 100) / 100;
+      };
+      const pickPayKind = k => setPayForm(f => ({ ...f, kind: k, amount: String(paySuggest(k) || '') }));
+      const confirmFromReview = () => { if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; } setReviewMode(false); setHubTab('home'); setPreviewMode('client'); setJustConfirmed(true); handleQuoteStatusChange('Confirmed', agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : ''); setAgreeOk(false); setAgreedBy(''); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+      const editFromReview = () => { setReviewMode(false); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+      const handleRevise = () => {
+        if (eventPosting) { showToast('This quote is already billed. Void the billing first (Billing tab), then revise.'); return; }
+        if (!window.confirm('Revise this confirmed quotation?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
+        setReviseFrom(Number(totals.grandTotal) || 0);
+        setRevising(true);
+        setPreviewMode('client');
+        setWiz('client');
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+        showToast('Unlocked for revision. Save the revision when you are done.');
+      };
+      const saveRevision = async () => {
+        const now = Number(totals.grandTotal) || 0;
+        const hist = [...quoteHistory, { at: new Date().toISOString(), type: 'revised', text: Math.abs(now - reviseFrom) < 0.005 ? `Revised. Total stays ${formatCurrency(now)}` : `Revised. Total ${formatCurrency(reviseFrom)} to ${formatCurrency(now)}`, by: (authUser && authUser.name) || '' }];
+        setQuoteHistory(hist);
+        setRevising(false);
+        setHubTab('home');
+        setPreviewMode('client');
+        await handleSaveCurrentQuoteToLog({ quoteHistory: hist });
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      };
+      const cancelRevision = () => {
+        const sq = savedQuotes.find(x => String(x.docNumber) === String(docNumber));
+        setRevising(false);
+        if (sq) handleLoadSavedQuote(sq); else showToast('Revision cancelled.');
+      };
+      const saveBeo = async () => {
+        const hist = addHistory('beo', 'BEO details saved');
+        await handleSaveCurrentQuoteToLog({ quoteHistory: hist });
+      };
+      const recordPayment = async () => {
+        if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
+        if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Press Record again.'); return; }
+        if (!canCollect) { showToast('Payments are recorded by the cashier or the owner.'); return; }
+        if (eventPosting) { showToast('This event is already billed. Record further payments in the POS.'); return; }
+        const amt = Math.round((Number(payForm.amount) || 0) * 100) / 100;
+        if (amt <= 0) { showToast('Enter the amount received.'); return; }
+        const who = billingClientName;
+        if (!who) { showToast('Add a client name in the quotation first (Revise quote).'); return; }
+        const basis = payForm.kind === 'half' ? '50% Downpayment' : payForm.kind === 'fee' ? 'Reservation Fee' : 'Partial Payment';
+        if (!window.confirm(`RECORD ${basis.toUpperCase()}\n\nClient: ${who}\nAmount: ${formatCurrency(amt)}\nPaid by: ${payForm.method}\nQuotation: ${docNumber} (${formatCurrency(totals.grandTotal)})\n\nThis goes to POS Collections as money held. It is not a sale yet.`)) return;
+        setIsRecordingPay(true);
+        try {
+          const iss = await postPosAction(posUrl, posKey, 'Number_Issue', { prefix: 'COL' });
+          const id = `COL-${String(iss.number).padStart(3, '0')}`;
+          await postPosAction(posUrl, posKey, 'Collections_Log', {
+            id, date: todayIsoDate, clientName: who, type: 'Event / Catering Downpayment', basis, amount: amt,
+            contractTotal: Math.round((Number(totals.grandTotal) || 0) * 100) / 100, method: payForm.method, targetDate: eventDate || '',
+            notes: `${docNumber}${payForm.ref ? ` · Ref ${payForm.ref}` : ''}${payForm.note ? ` · ${payForm.note}` : ''}`,
+            status: 'Held (Unbilled)', cashier: (authUser && authUser.name) || 'Events Builder'
+          });
+          const hist = addHistory('payment', `${basis} ${formatCurrency(amt)} recorded (${id}, ${payForm.method})`);
+          setPayForm({ kind: payForm.kind, amount: '', method: payForm.method, ref: '', note: '' });
+          showToast(`Recorded ${formatCurrency(amt)} (${id}) in POS Collections.`);
+          refreshPosData(true);
+          handleSaveCurrentQuoteToLog({ quoteHistory: hist });
+        } catch (err) {
+          if (err.code === 'LOGIN_REQUIRED') { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Press Record again.'); }
+          else showToast(`Could not record it (${err.message}). Nothing was saved. Check the POS before trying again.`);
+        } finally {
+          setIsRecordingPay(false);
         }
-        if (flowPosted && !flowPaid) return { label: 'View client ledger', note: 'Billed. Waiting for payment, recorded in the POS.', action: openThisClientLedger };
-        return { label: 'Complete ✓', note: 'Billed and fully paid.', action: null };
-      })();
+      };
+      const WIZ_HINTS = {
+        client: 'Who is the event for, and when is it?',
+        menu: bookingCategory === 'celebration' ? 'Choose the package and its menu. Dishes only need picking for a Customized Menu.' : 'Choose what will be served.',
+        services: 'Add styling, equipment and other services.',
+        pricing: 'Discounts, payment terms and notes for the client.',
+        quote: revising ? 'Check the revised printout, then save the revision.' : 'Your quotation is ready. Check the printout, save it, then send it.'
+      };
 
       // ---- Audit & Reports ----
       const [isAuditOpen, setIsAuditOpen] = useState(false);
@@ -3566,11 +3692,20 @@
         w.document.close();
       };
 
-      const handleSaveCurrentQuoteToLog = async () => {
+      const handleSaveCurrentQuoteToLog = async override => {
+        const savedStatus = override && typeof override.quoteStatus === 'string' ? override.quoteStatus : quoteStatus;
+        const hasO = k => Boolean(override) && Object.prototype.hasOwnProperty.call(override, k);
+        const wasSaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
+        let savedHistory = hasO('quoteHistory') ? override.quoteHistory : quoteHistory;
+        if (!wasSaved && !hasO('quoteHistory')) {
+          savedHistory = [...savedHistory, { at: new Date().toISOString(), type: 'saved', text: savedStatus === 'Draft' ? 'Quote saved as a draft' : `Quote saved (${savedStatus})`, by: (authUser && authUser.name) || '' }];
+          setQuoteHistory(savedHistory);
+        }
+        const savedPosting = hasO('eventPosting') ? override.eventPosting : eventPosting;
         const record = {
           id: docNumber,
           savedAt: new Date().toLocaleString('en-PH'),
-          bookingCategory, docType, quoteStatus, quoteValidDays, docNumber,
+          bookingCategory, docType, quoteStatus: savedStatus, quoteValidDays, docNumber,
           clientName: clientName || 'Walk-In Client',
           clientOrg, clientContact, occasion, eventMotif, specialNotes,
           showInclusionsOnPrint, showPaymentTermsOnPrint,
@@ -3582,7 +3717,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting: savedPosting, quoteHistory: savedHistory,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -3717,6 +3852,13 @@
         setResMode(q.resMode || 'half');
         setResFee(Number(q.resFee) || 0);
         setEventPosting(asDuplicate ? null : q.eventPosting || null);
+        setQuoteHistory(asDuplicate ? [] : (Array.isArray(q.quoteHistory) ? q.quoteHistory : []));
+        setHomeOpen(false);
+        setJustConfirmed(false);
+        setAgreeOk(false);
+        setAgreedBy('');
+        setRevising(false);
+        setHubTab('home');
         setPostDepositIds(null);
         setPostSaleDate('');
         setPostOrNumber('');
@@ -3734,7 +3876,13 @@
         }
         setIsSavedQuotesOpen(false);
         setActiveTab('builder');
-        showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : `Loaded ${q.docNumber}.`);
+        setPreviewMode('client');
+        setWiz('client');
+        setReviewMode(!asDuplicate && (!q.quoteStatus || q.quoteStatus === 'Draft' || q.quoteStatus === 'Sent'));
+        setShowExtraDishes(false);
+        setShowSpecsEarly(false);
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+        showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : (q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid') ? `Opened ${q.docNumber}, the confirmed quotation.` : `Opened ${q.docNumber}. Review it, then confirm.`);
       };
 
       const handleCopyMessengerSummary = () => {
@@ -4210,7 +4358,8 @@
                 <button
                   type="button"
                   onClick={() => {
-                    setIsSavedQuotesOpen(true);
+                    setActiveTab('builder');
+                    setHomeOpen(true);
                     if (quotesSheetUrl) {
                       syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true, quotesSheetUrl);
                     }
@@ -4228,7 +4377,7 @@
                 <HeaderMenu icon="📤" label="Share" items={[
                   { label: 'Copy for chat', hint: 'Messenger', onClick: handleCopyMessengerSummary },
                   { label: 'Copy guest info link', hint: 'packages & menu', onClick: handleCopyGuestLink },
-                  { label: 'Download JPEG', onClick: handleDownloadJpeg }
+                  { label: 'Download JPEG', onClick: () => (showRight ? handleDownloadJpeg() : showToast('Open the quotation first, then download it as a JPEG.')) }
                 ]} />
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
                   { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
@@ -4241,10 +4390,10 @@
                   ...(isOwner && authInfo.authRequired ? [{ label: 'Staff & access', hint: 'owner', onClick: openStaff }] : []),
                   ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
                 ]} />
-                <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
+                {showRight && <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
                   <i className="fa-solid fa-print"></i>
                   <span>Print A4</span>
-                </button>
+                </button>}
               </div>
             </div>
           </header>
@@ -4259,29 +4408,665 @@
 
           {activeTab === 'builder' && (<>
             <div className="no-print bg-white border-b border-cream-200">
-              <div className="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-3">
-                <ol className="flex items-center gap-1 sm:gap-2 flex-1 min-w-[280px] overflow-x-auto">
+              <div className="max-w-[1600px] mx-auto px-4 py-3 ">
+                <ol className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
                   {flowStages.map((st, i) => (
-                    <li key={st.key} className="flex items-center gap-1 sm:gap-2 shrink-0">
-                      <button type="button" onClick={st.go} title={st.hint} className="flex items-center gap-1.5 group">
-                        <span className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center border ${st.state === 'done' ? 'bg-emerald-600 border-emerald-600 text-white' : st.state === 'current' ? 'bg-espresso-950 border-espresso-950 text-gold-300 ring-2 ring-gold-400/60' : 'bg-white border-cream-200 text-espresso-800/60'}`}>{st.state === 'done' ? '✓' : i + 1}</span>
-                        <span className={`text-xs font-bold hidden sm:inline ${st.state === 'current' ? 'text-espresso-950' : st.state === 'done' ? 'text-emerald-700' : 'text-espresso-800/60'}`}>{st.label}</span>
+                    <li key={st.key} className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      <button type="button" onClick={st.go} title={st.hint} className="flex items-center gap-1.5">
+                        <span className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center border transition ${st.state === 'done' ? 'bg-emerald-600 border-emerald-600 text-white' : st.state === 'current' ? 'bg-espresso-950 border-espresso-950 text-gold-300 ring-2 ring-gold-400/60' : 'bg-white border-cream-200 text-espresso-800/60'}`}>{st.state === 'done' ? '✓' : i + 1}</span>
+                        <span className={`text-[11px] sm:text-xs font-bold ${st.state === 'current' ? 'text-espresso-950' : st.state === 'done' ? 'text-emerald-700' : 'text-espresso-800/60'}`}>{st.label}</span>
                       </button>
-                      {i < flowStages.length - 1 && <span className={`w-4 sm:w-8 h-px ${st.state === 'done' ? 'bg-emerald-500' : 'bg-cream-200'}`}></span>}
+                      {i < flowStages.length - 1 && <span className={`w-3 sm:w-8 h-px ${st.state === 'done' ? 'bg-emerald-500' : 'bg-cream-200'}`}></span>}
                     </li>
                   ))}
                 </ol>
-                <div className="flex items-center gap-2 ml-auto">
-                  <span className="text-[11px] text-espresso-800/75 hidden md:inline">{flowNext.note}</span>
-                  {flowNext.alt && <button type="button" onClick={flowNext.alt.action} className="text-[11px] font-bold text-espresso-800 underline">{flowNext.alt.label}</button>}
-                  {flowNext.action && <button type="button" onClick={flowNext.action} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold shadow">{flowNext.label}</button>}
-                  {!flowNext.action && <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold">{flowNext.label}</span>}
-                </div>
               </div>
             </div>
-            <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {homeOpen && (
+              <div className="no-print flex-1 max-w-[1100px] w-full mx-auto px-4 py-6 space-y-6 step-in">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h1 className="font-serif text-2xl font-bold text-espresso-950">Quotations</h1>
+                    <p className="text-sm text-espresso-800/80">Start a new quote, or open a saved one to review and confirm it.</p>
+                  </div>
+                  <button type="button" onClick={() => { handleNewQuotationReset(); setHomeOpen(false); }} className="px-5 py-3 rounded-xl bg-espresso-950 hover:bg-espresso-800 text-gold-300 text-sm font-extrabold shadow transition active:scale-95"><i className="fa-solid fa-file-circle-plus mr-2"></i>New quotation</button>
+                </div>
+                {!quoteSaved && (clientName || occasion) && (
+                  <section className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-espresso-800/70">Unsaved quotation in progress</div>
+                      <div className="font-bold text-espresso-950 break-words">{docNumber} · {[clientName, clientOrg].filter(Boolean).join(' · ') || 'No client yet'} · {formatCurrency(totals.grandTotal)}</div>
+                    </div>
+                    <button type="button" onClick={() => setHomeOpen(false)} className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Continue</button>
+                  </section>
+                )}
+                <section className="space-y-3">
+                  <h2 className="font-serif text-lg font-bold text-espresso-950">Waiting for confirmation <span className="text-sm font-sans font-bold text-espresso-800/60">({savedAwaiting.length})</span></h2>
+                  {savedAwaiting.length === 0 ? (
+                    <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">No saved quotes are waiting. Build a quote and save it. It will appear here for confirmation.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {savedAwaiting.map(q => (
+                        <div key={q.docNumber} className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-espresso-950 break-words">{q.clientName || 'Client'}{q.clientOrg ? ` · ${q.clientOrg}` : ''}</div>
+                              <div className="text-xs text-espresso-800/75 break-words">{q.occasion || 'Event'} · {q.eventDate ? formatPrettyDate(q.eventDate) : 'no date'}</div>
+                            </div>
+                            <span className={`shrink-0 text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Sent' ? 'bg-sky-100 text-sky-800' : 'bg-cream-100 text-espresso-800'}`}>{q.quoteStatus === 'Sent' ? 'Sent' : 'Draft'}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-auto">
+                            <div className="font-mono text-sm font-extrabold text-espresso-950">{formatCurrency(q.grandTotal || 0)} <span className="text-[10px] font-sans font-bold text-espresso-800/60">{q.docNumber}</span></div>
+                            <button type="button" onClick={() => handleLoadSavedQuote(q)} className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold active:scale-95 transition">Open &amp; confirm</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <section className="space-y-3">
+                  <h2 className="font-serif text-lg font-bold text-espresso-950">Confirmed <span className="text-sm font-sans font-bold text-espresso-800/60">({savedConfirmed.length})</span></h2>
+                  {savedConfirmed.length === 0 ? (
+                    <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">Confirmed quotations will appear here. Open one to make the BEO or record payments.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {savedConfirmed.map(q => (
+                        <div key={q.docNumber} className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-espresso-950 break-words">{q.clientName || 'Client'}{q.clientOrg ? ` · ${q.clientOrg}` : ''}</div>
+                              <div className="text-xs text-espresso-800/75 break-words">{q.occasion || 'Event'} · {q.eventDate ? formatPrettyDate(q.eventDate) : 'no date'}</div>
+                            </div>
+                            <span className={`shrink-0 text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{q.quoteStatus === 'Fully Paid' ? 'Paid' : q.eventPosting ? 'Billed' : 'Confirmed'}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-auto">
+                            <div className="font-mono text-sm font-extrabold text-espresso-950">{formatCurrency(q.grandTotal || 0)} <span className="text-[10px] font-sans font-bold text-espresso-800/60">{q.docNumber}</span></div>
+                            <button type="button" onClick={() => handleLoadSavedQuote(q)} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Open</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <button type="button" onClick={() => setIsSavedQuotesOpen(true)} className="text-xs font-bold underline text-espresso-800">Manage all saved quotes (sync, duplicate, delete)</button>
+              </div>
+            )}
+            <main className={`flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start ${homeOpen ? 'hidden' : ''}`}>
               {/* LEFT PANE: FORM BUILDER */}
-              <div className="no-print xl:col-span-6 space-y-5">
+              <div className={`no-print ${showRight ? 'xl:col-span-6' : 'xl:col-span-12 xl:max-w-3xl xl:mx-auto'} w-full space-y-5`}>
+                {reviewing && (
+                  <section className="bg-white rounded-2xl p-5 sm:p-6 border-2 border-gold-400/70 shadow-md space-y-4 step-in">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-widest text-espresso-800/70">{quoteStatus === 'Sent' ? 'Sent to the client' : 'Saved draft'} · {docNumber}</div>
+                      <h2 className="font-serif text-xl font-bold text-espresso-950 mt-0.5">Review, then confirm</h2>
+                      <p className="text-sm text-espresso-800/80 mt-1">Check that the details are right. The client's printout is on the right. Confirming opens the BEO and billing.</p>
+                    </div>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                      {[
+                        ['Client', [clientName, clientOrg].filter(Boolean).join(' · ') || 'Not set'],
+                        ['Event', occasion || 'Not set'],
+                        ['Date', `${formatPrettyDate(eventDate)}${eventTime ? ', ' + eventTime : ''}`],
+                        ['Venue', eventVenue || 'Not set'],
+                        [bookingCategory === 'celebration' ? 'Guests' : 'Headcount', bookingCategory === 'celebration' ? `${paxCount} guests` : (bookingCategory === 'rental' ? `${rentalDurationDays} day${rentalDurationDays === 1 ? '' : 's'}` : `${paxCount} pax`)],
+                        ...(showPackageStep ? [['Package', `${selectedPackage.name}${selectedPackage.foodIncluded ? ' · ' + (isCustomReplacedMenu ? 'Customized menu' : ((packageBreakdown.buffetPlan && packageBreakdown.buffetPlan.name) || 'Menu')) : ''}`]] : []),
+                        ['Reservation', totals.totalPaid > 0 ? `${formatCurrency(totals.totalPaid)} paid` : (resMode === 'bill' ? 'Billed after the event' : `${resInfo(totals.grandTotal).short}: ${formatCurrency(resInfo(totals.grandTotal).amount)}`)],
+                        ['Valid until', formatPrettyDate(quoteValidUntilDate)]
+                      ].map(([k, v]) => (
+                        <div key={k}>
+                          <dt className="text-[11px] font-bold text-espresso-800/60">{k}</dt>
+                          <dd className="font-bold text-espresso-950 break-words">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <div className="flex items-center justify-between rounded-xl bg-espresso-950 text-cream-50 px-4 py-3">
+                      <span className="text-sm font-bold">Total</span>
+                      <span className="font-mono text-xl font-extrabold text-gold-300">{formatCurrency(totals.grandTotal)}</span>
+                    </div>
+                    <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
+                      <div className="font-serif text-lg font-bold text-emerald-950">Confirm this quotation</div>
+                      <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Quotation</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" checked={agreeOk} onChange={e => setAgreeOk(e.target.checked)} className="mt-1 w-4 h-4 accent-emerald-700" />
+                        <span className="text-sm font-bold text-emerald-950">The client agreed to this quotation and the total of {formatCurrency(totals.grandTotal)}.</span>
+                      </label>
+                      <input type="text" value={agreedBy} onChange={e => setAgreedBy(e.target.value)} placeholder="Who agreed? (e.g. Mrs. Santos, by phone) Optional" className="w-full px-3 py-2 rounded-xl border border-emerald-700/30 bg-white text-xs" />
+                      <button type="button" disabled={!agreeOk} onClick={confirmFromReview} className="w-full px-5 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"><i className="fa-solid fa-circle-check mr-2"></i>Confirm quotation</button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button type="button" onClick={editFromReview} className="px-4 py-2.5 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950/60 text-espresso-950 text-sm font-extrabold transition">Edit details</button>
+                      {quoteStatus === 'Draft' && <button type="button" onClick={() => handleQuoteStatusChange('Sent')} className="px-3 py-2.5 rounded-xl text-espresso-800 text-xs font-extrabold underline">Not agreed yet. Mark as sent</button>}
+                      <button type="button" onClick={() => setHomeOpen(true)} className="px-3 py-2.5 rounded-xl text-espresso-800 text-xs font-extrabold underline">Back to saved quotes</button>
+                    </div>
+                  </section>
+                )}
+                {phase === 'hub' && (
+                <div className="space-y-5">
+                  {justConfirmed && (
+                    <section className="rounded-2xl bg-emerald-700 text-white p-5 shadow-md step-in">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="font-serif text-xl font-bold"><i className="fa-solid fa-circle-check mr-2"></i>Quotation confirmed</div>
+                          <p className="text-sm text-emerald-50/90 mt-1">{docNumber} is now the Official Confirmed Quotation. What next? Make the BEO, or record the downpayment. Either one first.</p>
+                        </div>
+                        <button type="button" onClick={() => setJustConfirmed(false)} className="text-emerald-50/80 text-xs font-bold underline shrink-0">Dismiss</button>
+                      </div>
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        <button type="button" onClick={() => { setJustConfirmed(false); openHub('billing'); }} className="px-4 py-2 rounded-xl bg-white text-emerald-900 text-xs font-extrabold">Record a payment</button>
+                        <button type="button" onClick={() => { setJustConfirmed(false); openHub('beo'); }} className="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Make the BEO</button>
+                      </div>
+                    </section>
+                  )}
+                  <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4 step-in">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 basis-60">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-800 bg-emerald-100 rounded-full px-2.5 py-1">
+                          <i className="fa-solid fa-lock text-[10px]"></i>
+                          <span>Official Confirmed {docType} · {docNumber}</span>
+                        </div>
+                        <h2 className="font-serif text-xl font-bold text-espresso-950 mt-2 break-words">{occasion || 'Event'}</h2>
+                        <p className="text-sm text-espresso-800/85 break-words">{[clientName, clientOrg].filter(Boolean).join(' · ') || 'Client not named'}</p>
+                        <p className="text-xs text-espresso-800/70 mt-0.5">{formatPrettyDate(eventDate)}{eventTime ? `, ${eventTime}` : ''}{eventVenue ? ` · ${eventVenue}` : ''}</p>
+                      </div>
+                      <button type="button" onClick={handleRevise} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950/60 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 transition">
+                        <i className="fa-solid fa-pen-to-square text-[11px]"></i>
+                        <span>Revise quote</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-espresso-950 px-3 py-2">
+                        <div className="text-[10px] font-bold text-cream-200/75">Bill</div>
+                        <div className="font-mono text-sm sm:text-base font-extrabold text-gold-300">{formatCurrency(totals.grandTotal)}</div>
+                      </div>
+                      <div className="rounded-xl bg-cream-50 border border-cream-200 px-3 py-2">
+                        <div className="text-[10px] font-bold text-espresso-800/70">Collected</div>
+                        <div className="font-mono text-sm sm:text-base font-extrabold text-emerald-700">{formatCurrency(hubCollected)}</div>
+                      </div>
+                      <div className="rounded-xl bg-cream-50 border border-cream-200 px-3 py-2">
+                        <div className="text-[10px] font-bold text-espresso-800/70">{flowArRow ? 'A/R balance' : 'Still to collect'}</div>
+                        <div className={`font-mono text-sm sm:text-base font-extrabold ${hubBalance > 0.004 ? 'text-amber-700' : 'text-emerald-700'}`}>{formatCurrency(hubBalance)}</div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <nav className="bg-white rounded-2xl p-1.5 border border-cream-200 shadow-sm flex gap-1 overflow-x-auto">
+                    {[['home', 'Overview'], ['quotation', 'Quotation'], ['beo', 'BEO'], ['billing', 'Billing'], ['history', 'History']].map(([k, label]) => (
+                      <button key={k} type="button" onClick={() => openHub(k)} className={`flex-1 min-w-[84px] px-2.5 py-2 rounded-xl text-xs font-extrabold transition ${hubTab === k ? 'bg-espresso-950 text-gold-300 shadow' : 'text-espresso-800 hover:bg-cream-100'}`}>{label}</button>
+                    ))}
+                  </nav>
+
+                  {hubTab === 'home' && (
+                    <div className="space-y-4 step-in">
+                      <p className="text-xs text-espresso-800/80 px-1">This quotation is locked. From here you can make the team BEO, or record payments. They are separate. You can do either one first.</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
+                          <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-clipboard-check text-gold-600"></i><span>Team BEO</span></div>
+                          <p className="text-[11px] text-espresso-800/75 flex-1">Handouts for the kitchen, styling and catering teams. No prices. Made from this confirmed quotation.</p>
+                          <div className="text-[11px] font-bold text-espresso-800">{flowBeoStarted ? 'In progress' : 'Not started'}</div>
+                          <button type="button" onClick={() => openHub('beo')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">{flowBeoStarted ? 'Continue the BEO' : 'Make the BEO'}</button>
+                        </div>
+                        <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
+                          <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-peso-sign text-gold-600"></i><span>Billing &amp; payments</span></div>
+                          <p className="text-[11px] text-espresso-800/75 flex-1">Record a downpayment, reservation fee or payment whenever the client pays. Post the bill to the POS when the event is done.</p>
+                          <div className="text-[11px] font-bold text-espresso-800">{flowPaid ? 'Paid in full' : eventPosting ? 'Billed' : hubCollected > 0 ? `${formatCurrency(hubCollected)} collected` : 'No payment yet'}</div>
+                          <button type="button" onClick={() => openHub('billing')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Open billing</button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => openHub('quotation')} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 hover:border-espresso-950/60 text-xs font-extrabold text-espresso-950">View the quotation</button>
+                        <button type="button" onClick={() => openHub('history')} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 hover:border-espresso-950/60 text-xs font-extrabold text-espresso-950">History &amp; summary</button>
+                      </div>
+                    </div>
+                  )}
+
+                  {hubTab === 'quotation' && (
+                    <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3 step-in">
+                      <h2 className="font-serif text-lg font-bold text-espresso-950">Confirmed quotation</h2>
+                      <p className="text-xs text-espresso-800/80">This is the official copy the client agreed to. To change anything, press <strong>Revise quote</strong> above. The change is recorded in History.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Print A4</button>
+                        <button type="button" onClick={handleCopyMessengerSummary} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 text-xs font-extrabold text-espresso-950">Copy for chat</button>
+                        <button type="button" onClick={handleDownloadJpeg} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 text-xs font-extrabold text-espresso-950">Download JPEG</button>
+                      </div>
+                    </section>
+                  )}
+
+                  {hubTab === 'beo' && (
+                    <div className="space-y-5 step-in">
+                      <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1 basis-56">
+                            <h2 className="font-serif text-lg font-bold text-espresso-950">Team BEO</h2>
+                            <p className="text-xs text-espresso-800/80 mt-0.5">Made from the confirmed quotation. The team handouts are on the right, with no prices. Add a note for each team there, then print the sheets.</p>
+                          </div>
+                          <button type="button" onClick={saveBeo} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Save BEO</button>
+                        </div>
+                        {!(bookingCategory === 'celebration' || bookingCategory === 'seminar') && (
+                          <p className="text-[11px] text-espresso-800/70">This kind of booking has no styling or seating details. Use the notes on the right.</p>
+                        )}
+                      </section>
+                {(bookingCategory === 'celebration' || bookingCategory === 'seminar') && ((quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid') || showSpecsEarly) && (
+                  <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-serif text-base font-bold text-espresso-950 flex items-center gap-2">
+                          <i className="fa-solid fa-wand-magic-sparkles text-gold-600"></i>
+                          <span>Event Styling &amp; Seating Specs (For Styling &amp; Catering BEO)</span>
+                        </h2>
+                        <p className="text-[11px] text-espresso-800/75 mt-0.5">
+                          {quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid'
+                            ? 'Confirmed event — review seating, zone details & open Internal BEO worksheets for your team leads.'
+                            : 'Optional during quoting — auto-expands once Deal Status is marked Confirmed.'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewMode('beo');
+                              setBeoTeam('all');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
+                          >
+                            <i className="fa-solid fa-clipboard-check"></i>
+                            <span>Open Internal BEO →</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsStylingSpecsOpen(v => !v)}
+                          className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold flex items-center gap-1.5"
+                        >
+                          <i className={`fa-solid ${isStylingSpecsOpen ? 'fa-chevron-up' : 'fa-sliders'}`}></i>
+                          <span>{isStylingSpecsOpen ? 'Hide Specs' : 'Edit Styling Specs'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Seating Summary Pill Bar */}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] bg-cream-50 px-3 py-2 rounded-xl border border-cream-200">
+                      <span className="font-bold text-espresso-950">
+                        VIP / Presidential: <span className="font-mono text-gold-600">{beoOpsData.presidentialTables} tbl • {beoOpsData.presidentialSeaters} seaters</span>
+                      </span>
+                      <span className="text-cream-200">|</span>
+                      <span className="font-bold text-espresso-950">
+                        Guests: <span className="font-mono text-gold-600">{beoOpsData.guestTableCount} tbl × {beoOpsData.paxPerGuestTable} = {beoOpsData.totalGuestSeaters} seaters</span>
+                      </span>
+                      {beoOpsData.coupleSeaters > 0 && (
+                        <>
+                          <span className="text-cream-200">|</span>
+                          <span className="font-bold text-espresso-950">
+                            Sweetheart: <span className="font-mono text-gold-600">{beoOpsData.coupleSeaters}</span>
+                          </span>
+                        </>
+                      )}
+                      <span className="ml-auto font-mono font-extrabold px-2 py-0.5 rounded-lg bg-white border border-cream-200">
+                        Total Seated: {beoOpsData.totalConfiguredSeaters} / {beoOpsData.peakPax} Pax
+                      </span>
+                    </div>
+
+                    {isStylingSpecsOpen && (
+                      <div className="bg-cream-50 p-4 rounded-2xl border border-gold-400/50 space-y-3.5 text-xs">
+                        {/* 1. Ingress, Ready-By & Egress + Theme Palette */}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Ingress Time</label>
+                            <input type="text" value={stylingSpecs.ingressTime} onChange={e => updateStylingSpec('ingressTime', e.target.value)} placeholder="6:00 AM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Ready By</label>
+                            <input type="text" value={stylingSpecs.readyByTime} onChange={e => updateStylingSpec('readyByTime', e.target.value)} placeholder="9:30 AM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Egress Time</label>
+                            <input type="text" value={stylingSpecs.egressTime} onChange={e => updateStylingSpec('egressTime', e.target.value)} placeholder="3:00 PM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
+                          </div>
+                          <div className="col-span-2 sm:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Color Palette / Shades</label>
+                            <input type="text" value={stylingSpecs.colorPalette} onChange={e => updateStylingSpec('colorPalette', e.target.value)} placeholder="e.g., Sage Green, Ivory, Warm Gold" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                        </div>
+
+                        {/* 2. VIP / Presidential & Sweetheart Table Seating */}
+                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-1.5">
+                            <span className="text-[11px] font-extrabold uppercase text-espresso-950">VIP / Presidential &amp; Celebrant Table Allocation</span>
+                            <button
+                              type="button"
+                              onClick={handleAutoCalculateGuestTables}
+                              className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[10px] font-extrabold"
+                            >
+                              Auto-Fit Guest Tables to {beoOpsData.peakPax} Pax
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Tables</label>
+                              <SmoothNumberInput value={stylingSpecs.presidentialTables} min={0} max={20} onValueChange={v => updateStylingSpec('presidentialTables', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Seaters</label>
+                              <SmoothNumberInput value={stylingSpecs.presidentialSeaters} min={0} max={200} onValueChange={v => updateStylingSpec('presidentialSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Couple / VIP Chair Pax</label>
+                              <SmoothNumberInput value={stylingSpecs.coupleSeaters} min={0} max={10} onValueChange={v => updateStylingSpec('coupleSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Floral Spec</label>
+                              <input type="text" value={stylingSpecs.flowerType} onChange={e => updateStylingSpec('flowerType', e.target.value)} placeholder="Fresh / Faux Mix" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Presidential Table Setup Description</label>
+                              <input type="text" value={stylingSpecs.presidentialTableStyle} onChange={e => updateStylingSpec('presidentialTableStyle', e.target.value)} placeholder="e.g., Long Rectangular VIP Table w/ Floral Garland & Charger Plates" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Sweetheart / Celebrant Table Setup</label>
+                              <input type="text" value={stylingSpecs.coupleTableSpec} onChange={e => updateStylingSpec('coupleTableSpec', e.target.value)} placeholder="e.g., 2-Seater Sweetheart Table w/ Loveseat (or None)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 3. Regular Guest Tables, Chairs & Linens */}
+                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
+                          <div className="text-[11px] font-extrabold uppercase text-espresso-950 border-b border-cream-200 pb-1.5">
+                            Regular Guest Tables, Chairs &amp; Linens
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">No. of Guest Tables</label>
+                              <SmoothNumberInput value={stylingSpecs.guestTableCount} min={0} max={100} onValueChange={v => updateStylingSpec('guestTableCount', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Seaters / Table</label>
+                              <SmoothNumberInput value={stylingSpecs.paxPerGuestTable} min={1} max={20} onValueChange={v => updateStylingSpec('paxPerGuestTable', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
+                            </div>
+                            <div className="col-span-2">
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Guest Table Shape / Layout</label>
+                              <input type="text" value={stylingSpecs.tableShape} onChange={e => updateStylingSpec('tableShape', e.target.value)} placeholder="e.g., Round Tables (10-Seaters)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Chair Type &amp; Styling</label>
+                              <input type="text" value={stylingSpecs.chairType} onChange={e => updateStylingSpec('chairType', e.target.value)} placeholder="e.g., Gold Tiffany Chairs w/ White Cushion" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Tablecloths, Runners &amp; Napkins</label>
+                              <input type="text" value={stylingSpecs.linenColors} onChange={e => updateStylingSpec('linenColors', e.target.value)} placeholder="e.g., White Floor-Length Cloth + Sage Runner" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 4. Zone-by-Zone Styling Notes */}
+                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2">
+                          <div className="text-[11px] font-extrabold uppercase text-espresso-950 border-b border-cream-200 pb-1.5">
+                            Zone-by-Zone Styling &amp; Client-Supplied Props
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Stage &amp; Backdrop Details</label>
+                              <input type="text" value={stylingSpecs.stageBackdropDetails} onChange={e => updateStylingSpec('stageBackdropDetails', e.target.value)} placeholder="e.g., Arch backdrop, monogram 'J & M', couch, spotlights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Entrance / Welcome Area</label>
+                              <input type="text" value={stylingSpecs.entranceTunnelDetails} onChange={e => updateStylingSpec('entranceTunnelDetails', e.target.value)} placeholder="e.g., Welcome signage easel, floral arch, tunnel lights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Ceiling Treatment</label>
+                              <input type="text" value={stylingSpecs.ceilingDetails} onChange={e => updateStylingSpec('ceilingDetails', e.target.value)} placeholder="e.g., White chiffon drapes + warm fairy lights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Specialty Tables</label>
+                              <input type="text" value={stylingSpecs.specialtyTablesDetails} onChange={e => updateStylingSpec('specialtyTablesDetails', e.target.value)} placeholder="Cake, Gift/Souvenir, Registration, Photobooth" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Client-Supplied Items / Special Props</label>
+                              <input type="text" value={stylingSpecs.clientSuppliedItems} onChange={e => updateStylingSpec('clientSuppliedItems', e.target.value)} placeholder="e.g., Client providing own cake stand, standee, LED neon sign, guestbook" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+                    </div>
+                  )}
+
+                  {hubTab === 'billing' && (
+                    <div className="space-y-5 step-in">
+                      <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between border-b border-cream-200 pb-3">
+                          <h2 className="font-serif text-lg font-bold text-espresso-950">Record a payment</h2>
+                          <span className="font-mono text-xs font-bold text-espresso-800">Bill: {formatCurrency(totals.grandTotal)}</span>
+                        </div>
+                        <p className="text-[11px] text-espresso-800/75">A downpayment or reservation fee goes straight to the POS Collections as money held. It is not a sale until the event is billed.</p>
+                        {collectionsForQuote.length > 0 && (
+                          <div className="space-y-1">
+                            {collectionsForQuote.map(c => (
+                              <div key={c.collection_id} className="flex items-center justify-between gap-2 bg-cream-50 border border-cream-200 rounded-lg px-3 py-1.5 text-xs">
+                                <span className="min-w-0 break-words">{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_basis || c.reservation_type || 'Payment'} &middot; {c.payment_method || 'n/a'} <span className="text-espresso-800/60">({c.collection_id} · {c.status})</span></span>
+                                <span className="font-mono font-bold text-emerald-700 shrink-0">{formatCurrency(c.amount_collected)}</span>
+                              </div>
+                            ))}
+                            <div className="flex justify-between text-xs font-extrabold px-3 pt-1"><span>Collected so far</span><span className="font-mono text-emerald-700">{formatCurrency(hubCollected)}</span></div>
+                          </div>
+                        )}
+                        {eventPosting ? (
+                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">This event is already billed. Further payments are recorded in the POS under the client's A/R (use Open Client Ledger below).</div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {[['half', '50% downpayment'], ['fee', 'Reservation fee'], ['other', 'Other payment']].map(([k, label]) => (
+                                <button key={k} type="button" onClick={() => pickPayKind(k)} className={`px-2 py-2 rounded-xl text-[11px] font-extrabold border transition ${payForm.kind === k ? 'bg-espresso-950 text-gold-300 border-espresso-950' : 'bg-white text-espresso-900 border-cream-200 hover:bg-cream-100'}`}>{label}</button>
+                              ))}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[11px] font-bold text-espresso-900 mb-1">Amount received (₱) <button type="button" onClick={() => pickPayKind(payForm.kind)} className="font-semibold underline text-espresso-800/80 ml-1">use {formatCurrency(paySuggest(payForm.kind))}</button></label>
+                                <input type="number" min="0" step="0.01" value={payForm.amount} onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-espresso-900 mb-1">Paid by</label>
+                                <select value={payForm.method} onChange={e => setPayForm(f => ({ ...f, method: e.target.value }))} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
+                                  <option value="Cash">Cash</option>
+                                  <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
+                                  <option value="Check / LGU ADA">Check / LGU ADA</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-espresso-900 mb-1">Reference / OR number</label>
+                                <input type="text" value={payForm.ref} onChange={e => setPayForm(f => ({ ...f, ref: e.target.value }))} placeholder="Optional" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-espresso-900 mb-1">Note</label>
+                                <input type="text" value={payForm.note} onChange={e => setPayForm(f => ({ ...f, note: e.target.value }))} placeholder="Optional" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button type="button" disabled={isRecordingPay} onClick={recordPayment} className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-50 active:scale-95 transition">{isRecordingPay ? 'Recording…' : 'Record in POS Collections'}</button>
+                              <span className="text-[11px] text-espresso-800/70">Under: <strong>{billingClientName || 'no client name yet'}</strong></span>
+                            </div>
+                            {!canCollect && <div className="text-[11px] font-semibold text-amber-900">Payments are recorded by the cashier or the owner. Your role can view this only.</div>}
+                          </div>
+                        )}
+                      </section>
+                <div className="space-y-5">
+                <section id="billing-panel" className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between border-b border-cream-200 pb-3">
+                    <h2 className="font-serif text-lg font-bold text-espresso-950">Billing &amp; Payments</h2>
+                    <span className="font-mono text-xs font-bold text-espresso-800">Bill: {formatCurrency(totals.grandTotal)}</span>
+                  </div>
+                  <div className="rounded-2xl border border-gold-400/60 bg-cream-50 p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="font-serif text-base font-bold text-espresso-950">Post to POS &mdash; Sales &amp; A/R</div>
+                        <div className="text-[11px] text-espresso-800/75 max-w-xl">
+                          Posts the <strong>full bill once</strong>, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
+                    </div>
+
+                    {eventPosting ? (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
+                        <div className="font-extrabold">
+                          ✓ Posted as {eventPosting.mode === 'fully_paid' ? 'a Fully Paid sale' : 'Charge to A/R'} &middot; {formatPrettyDate(eventPosting.date)} &middot; {formatCurrency(eventPosting.total)}
+                        </div>
+                        {eventPosting.depositsApplied > 0 && <div>Deposits applied: {formatCurrency(eventPosting.depositsApplied)}</div>}
+                        <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
+                        <div className="flex flex-wrap gap-3">
+                          <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
+                          <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
+                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid' && (
+                          <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">Set Deal Status to <strong>Confirmed</strong> to enable posting.</div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Sale / billing date</label>
+                            <input type="date" value={postSaleDate || eventDate || ''} onChange={e => setPostSaleDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Bill-to</label>
+                            <div className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold">{posAccountName || 'Walk-in (Fully Paid only)'}{postContact ? <span className="font-normal text-espresso-800/70"> · {postContact.name}{postContact.dept ? ` (${postContact.dept})` : ''}</span> : null}</div>
+                          </div>
+                        </div>
+
+                        {posAccountName && (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-bold text-espresso-900">Held deposits for this account <span className="font-normal text-espresso-800/70">&mdash; tick the ones that belong to this event</span></div>
+                            {heldDeposits.length === 0 ? (
+                              <div className="text-[11px] text-espresso-800/70 italic">No held deposits found in the POS Collections for this account.</div>
+                            ) : (
+                              heldDeposits.map(c => {
+                                const on = selectedDeposits.some(x => String(x.collection_id) === String(c.collection_id));
+                                return (
+                                  <label key={c.collection_id} className="flex items-center justify-between gap-2 bg-white border border-cream-200 rounded-lg px-3 py-1.5 text-xs cursor-pointer">
+                                    <span className="flex items-center gap-2">
+                                      <input type="checkbox" checked={on} onChange={() => toggleDepositSelection(c.collection_id)} className="accent-espresso-950" />
+                                      <span>{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_type || 'Deposit'}{c.notes ? ` · ${c.notes}` : ''}</span>
+                                    </span>
+                                    <span className="font-mono font-bold">{formatCurrency(c.amount_collected)}</span>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Bill</div><div className="font-mono font-extrabold">{formatCurrency(totals.grandTotal)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Deposits applied</div><div className="font-mono font-extrabold text-emerald-700">{formatCurrency(depositsToApply)}</div></div>
+                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">A/R balance if charged</div><div className="font-mono font-extrabold text-amber-700">{formatCurrency(Math.max(0, totals.grandTotal - depositsToApply))}</div></div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; payment method</label>
+                            <select value={postPayMethod} onChange={e => setPostPayMethod(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
+                              <option value="Cash">Cash</option>
+                              <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
+                              <option value="Check / LGU ADA">Check / LGU ADA</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
+                            <input type="text" value={postOrNumber} onChange={e => setPostOrNumber(e.target.value)} placeholder="Official receipt no. (optional)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('charge_ar')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Charge to A/R'}
+                          </button>
+                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('fully_paid')} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">
+                            {isPostingEvent ? 'Posting…' : 'Post as Fully Paid'}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {payments.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-extrabold uppercase text-espresso-800/70">Earlier payment entries (from older versions of this quote)</div>
+                      {payments.map(p => (
+                        <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
+                          <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
+                            <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                </div>
+
+                    </div>
+                  )}
+
+                  {hubTab === 'history' && (
+                    <div className="space-y-5 step-in">
+                      <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                        <h2 className="font-serif text-lg font-bold text-espresso-950">Summary</h2>
+                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
+                          {[
+                            ['Document', `${docType} ${docNumber}`],
+                            ['Status', flowPaid ? 'Paid in full' : eventPosting ? (eventPosting.mode === 'fully_paid' ? 'Billed, fully paid' : 'Billed to A/R') : 'Confirmed, not yet billed'],
+                            ['Client', [clientName, clientOrg].filter(Boolean).join(' · ') || 'Not set'],
+                            ['Event', `${occasion || 'Event'}, ${formatPrettyDate(eventDate)}`],
+                            ['Bill total', formatCurrency(totals.grandTotal)],
+                            ['Collected', formatCurrency(hubCollected)],
+                            [flowArRow ? 'A/R balance' : 'Still to collect', formatCurrency(hubBalance)],
+                            ['Team BEO', flowBeoStarted ? 'Started' : 'Not started']
+                          ].map(([k, v]) => (
+                            <div key={k}>
+                              <dt className="text-[11px] font-bold text-espresso-800/60">{k}</dt>
+                              <dd className="font-bold text-espresso-950 break-words">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button type="button" onClick={() => openHub('quotation')} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Open the quotation</button>
+                          <button type="button" onClick={() => openHub('beo')} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Open the BEO</button>
+                          {posAccountName && <button type="button" onClick={openThisClientLedger} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Client ledger</button>}
+                        </div>
+                      </section>
+                      <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+                        <h2 className="font-serif text-lg font-bold text-espresso-950">What happened</h2>
+                        {quoteHistory.length === 0 ? (
+                          <p className="text-xs text-espresso-800/70 italic">Nothing is recorded yet. Saves, confirmation, revisions, payments and billing will appear here.</p>
+                        ) : (
+                          <ol className="space-y-2.5">
+                            {[...quoteHistory].reverse().map((h, i) => (
+                              <li key={`${h.at}-${i}`} className="flex gap-3">
+                                <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${h.type === 'confirmed' ? 'bg-emerald-600' : h.type === 'payment' ? 'bg-gold-500' : h.type === 'billed' ? 'bg-espresso-950' : h.type === 'void' ? 'bg-red-600' : h.type === 'revised' ? 'bg-amber-500' : 'bg-cream-200 border border-espresso-800/30'}`}></span>
+                                <div className="min-w-0">
+                                  <div className="text-sm font-bold text-espresso-950 break-words">{h.text}</div>
+                                  <div className="text-[11px] text-espresso-800/65">{new Date(h.at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}{h.by ? ` · ${h.by}` : ''}</div>
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </section>
+                    </div>
+                  )}
+                </div>
+                )}
+
+                <div className={phase === 'draft' ? 'space-y-5' : 'hidden'}>
                 {/* Executive KPI Strip */}
                 <section className="bg-espresso-950 text-cream-50 rounded-2xl p-4 border border-gold-500/30 shadow-md grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-espresso-900/90 rounded-xl p-2.5 border border-espresso-800">
@@ -4330,13 +5115,8 @@
                     )}
                   </div>
                   <div className="bg-espresso-900/90 rounded-xl p-2.5 border border-espresso-800 flex flex-col justify-between">
-                    <label className="text-[10px] font-bold uppercase text-cream-200/70">Deal Status</label>
-                    <select value={quoteStatus} onChange={e => handleQuoteStatusChange(e.target.value)} className="mt-0.5 bg-espresso-950 text-gold-300 border border-gold-500/30 rounded-lg px-2 py-1 text-xs font-extrabold">
-                      <option value="Draft">Draft</option>
-                      <option value="Sent">Sent to Client</option>
-                      <option value="Confirmed">Confirmed</option>
-                      <option value="Fully Paid">Fully Paid</option>
-                    </select>
+                    <label className="text-[10px] font-bold uppercase text-cream-200/70">Status</label>
+                    <div className="mt-0.5 text-xs font-extrabold text-gold-300">{revising ? 'Confirmed (revising)' : quoteStatus === 'Sent' ? 'Sent to client' : 'Draft'}</div>
                   </div>
                 </section>
 
@@ -4349,7 +5129,9 @@
                   ))}
                 </nav>
 
-                <div className={wizKey === 'client' ? 'space-y-5' : 'hidden'}>
+                <p className="no-print text-xs text-espresso-800/75 px-1 -mt-2">Step {wizIndex + 1} of {wizSteps.length}. {WIZ_HINTS[wizKey]}</p>
+
+                <div className={wizKey === 'client' ? 'space-y-5 step-in' : 'hidden'}>
                 {/* STEP 1: BOOKING CATEGORY & CLIENT DETAILS */}
                 <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -4632,7 +5414,7 @@
 
                 </div>
 
-                <div className={wizKey === 'menu' ? 'space-y-5' : 'hidden'}>
+                <div className={wizKey === 'menu' ? 'space-y-5 step-in' : 'hidden'}>
                 {/* STEP 2: PACKAGE & BUILT-IN BUFFET MENU PLAN (CELEBRATIONS) */}
                 {showPackageStep && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
@@ -4854,198 +5636,6 @@
                         </div>
                       )}
                     </div>
-                  </section>
-                )}
-
-                {/* EVENT STYLING & SEATING DETAILS CARD (FOR STYLING & CATERING BEOs) */}
-                {(bookingCategory === 'celebration' || bookingCategory === 'seminar') && (
-                  <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-serif text-base font-bold text-espresso-950 flex items-center gap-2">
-                          <i className="fa-solid fa-wand-magic-sparkles text-gold-600"></i>
-                          <span>Event Styling &amp; Seating Specs (For Styling &amp; Catering BEO)</span>
-                        </h2>
-                        <p className="text-[11px] text-espresso-800/75 mt-0.5">
-                          {quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid'
-                            ? 'Confirmed event — review seating, zone details & open Internal BEO worksheets for your team leads.'
-                            : 'Optional during quoting — auto-expands once Deal Status is marked Confirmed.'}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPreviewMode('beo');
-                              setBeoTeam('all');
-                            }}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
-                          >
-                            <i className="fa-solid fa-clipboard-check"></i>
-                            <span>Open Internal BEO →</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setIsStylingSpecsOpen(v => !v)}
-                          className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold flex items-center gap-1.5"
-                        >
-                          <i className={`fa-solid ${isStylingSpecsOpen ? 'fa-chevron-up' : 'fa-sliders'}`}></i>
-                          <span>{isStylingSpecsOpen ? 'Hide Specs' : 'Edit Styling Specs'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Quick Seating Summary Pill Bar */}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] bg-cream-50 px-3 py-2 rounded-xl border border-cream-200">
-                      <span className="font-bold text-espresso-950">
-                        VIP / Presidential: <span className="font-mono text-gold-600">{beoOpsData.presidentialTables} tbl • {beoOpsData.presidentialSeaters} seaters</span>
-                      </span>
-                      <span className="text-cream-200">|</span>
-                      <span className="font-bold text-espresso-950">
-                        Guests: <span className="font-mono text-gold-600">{beoOpsData.guestTableCount} tbl × {beoOpsData.paxPerGuestTable} = {beoOpsData.totalGuestSeaters} seaters</span>
-                      </span>
-                      {beoOpsData.coupleSeaters > 0 && (
-                        <>
-                          <span className="text-cream-200">|</span>
-                          <span className="font-bold text-espresso-950">
-                            Sweetheart: <span className="font-mono text-gold-600">{beoOpsData.coupleSeaters}</span>
-                          </span>
-                        </>
-                      )}
-                      <span className="ml-auto font-mono font-extrabold px-2 py-0.5 rounded-lg bg-white border border-cream-200">
-                        Total Seated: {beoOpsData.totalConfiguredSeaters} / {beoOpsData.peakPax} Pax
-                      </span>
-                    </div>
-
-                    {isStylingSpecsOpen && (
-                      <div className="bg-cream-50 p-4 rounded-2xl border border-gold-400/50 space-y-3.5 text-xs">
-                        {/* 1. Ingress, Ready-By & Egress + Theme Palette */}
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Ingress Time</label>
-                            <input type="text" value={stylingSpecs.ingressTime} onChange={e => updateStylingSpec('ingressTime', e.target.value)} placeholder="6:00 AM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Ready By</label>
-                            <input type="text" value={stylingSpecs.readyByTime} onChange={e => updateStylingSpec('readyByTime', e.target.value)} placeholder="9:30 AM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Egress Time</label>
-                            <input type="text" value={stylingSpecs.egressTime} onChange={e => updateStylingSpec('egressTime', e.target.value)} placeholder="3:00 PM" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
-                          </div>
-                          <div className="col-span-2 sm:col-span-2">
-                            <label className="block text-[10px] font-bold uppercase text-espresso-800 mb-1">Color Palette / Shades</label>
-                            <input type="text" value={stylingSpecs.colorPalette} onChange={e => updateStylingSpec('colorPalette', e.target.value)} placeholder="e.g., Sage Green, Ivory, Warm Gold" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
-                          </div>
-                        </div>
-
-                        {/* 2. VIP / Presidential & Sweetheart Table Seating */}
-                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-1.5">
-                            <span className="text-[11px] font-extrabold uppercase text-espresso-950">VIP / Presidential &amp; Celebrant Table Allocation</span>
-                            <button
-                              type="button"
-                              onClick={handleAutoCalculateGuestTables}
-                              className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[10px] font-extrabold"
-                            >
-                              Auto-Fit Guest Tables to {beoOpsData.peakPax} Pax
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Tables</label>
-                              <SmoothNumberInput value={stylingSpecs.presidentialTables} min={0} max={20} onValueChange={v => updateStylingSpec('presidentialTables', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Seaters</label>
-                              <SmoothNumberInput value={stylingSpecs.presidentialSeaters} min={0} max={200} onValueChange={v => updateStylingSpec('presidentialSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Couple / VIP Chair Pax</label>
-                              <SmoothNumberInput value={stylingSpecs.coupleSeaters} min={0} max={10} onValueChange={v => updateStylingSpec('coupleSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Floral Spec</label>
-                              <input type="text" value={stylingSpecs.flowerType} onChange={e => updateStylingSpec('flowerType', e.target.value)} placeholder="Fresh / Faux Mix" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Presidential Table Setup Description</label>
-                              <input type="text" value={stylingSpecs.presidentialTableStyle} onChange={e => updateStylingSpec('presidentialTableStyle', e.target.value)} placeholder="e.g., Long Rectangular VIP Table w/ Floral Garland & Charger Plates" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Sweetheart / Celebrant Table Setup</label>
-                              <input type="text" value={stylingSpecs.coupleTableSpec} onChange={e => updateStylingSpec('coupleTableSpec', e.target.value)} placeholder="e.g., 2-Seater Sweetheart Table w/ Loveseat (or None)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 3. Regular Guest Tables, Chairs & Linens */}
-                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
-                          <div className="text-[11px] font-extrabold uppercase text-espresso-950 border-b border-cream-200 pb-1.5">
-                            Regular Guest Tables, Chairs &amp; Linens
-                          </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">No. of Guest Tables</label>
-                              <SmoothNumberInput value={stylingSpecs.guestTableCount} min={0} max={100} onValueChange={v => updateStylingSpec('guestTableCount', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Seaters / Table</label>
-                              <SmoothNumberInput value={stylingSpecs.paxPerGuestTable} min={1} max={20} onValueChange={v => updateStylingSpec('paxPerGuestTable', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div className="col-span-2">
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Guest Table Shape / Layout</label>
-                              <input type="text" value={stylingSpecs.tableShape} onChange={e => updateStylingSpec('tableShape', e.target.value)} placeholder="e.g., Round Tables (10-Seaters)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Chair Type &amp; Styling</label>
-                              <input type="text" value={stylingSpecs.chairType} onChange={e => updateStylingSpec('chairType', e.target.value)} placeholder="e.g., Gold Tiffany Chairs w/ White Cushion" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Tablecloths, Runners &amp; Napkins</label>
-                              <input type="text" value={stylingSpecs.linenColors} onChange={e => updateStylingSpec('linenColors', e.target.value)} placeholder="e.g., White Floor-Length Cloth + Sage Runner" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 4. Zone-by-Zone Styling Notes */}
-                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2">
-                          <div className="text-[11px] font-extrabold uppercase text-espresso-950 border-b border-cream-200 pb-1.5">
-                            Zone-by-Zone Styling &amp; Client-Supplied Props
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Stage &amp; Backdrop Details</label>
-                              <input type="text" value={stylingSpecs.stageBackdropDetails} onChange={e => updateStylingSpec('stageBackdropDetails', e.target.value)} placeholder="e.g., Arch backdrop, monogram 'J & M', couch, spotlights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Entrance / Welcome Area</label>
-                              <input type="text" value={stylingSpecs.entranceTunnelDetails} onChange={e => updateStylingSpec('entranceTunnelDetails', e.target.value)} placeholder="e.g., Welcome signage easel, floral arch, tunnel lights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Ceiling Treatment</label>
-                              <input type="text" value={stylingSpecs.ceilingDetails} onChange={e => updateStylingSpec('ceilingDetails', e.target.value)} placeholder="e.g., White chiffon drapes + warm fairy lights" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Specialty Tables</label>
-                              <input type="text" value={stylingSpecs.specialtyTablesDetails} onChange={e => updateStylingSpec('specialtyTablesDetails', e.target.value)} placeholder="Cake, Gift/Souvenir, Registration, Photobooth" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Client-Supplied Items / Special Props</label>
-                              <input type="text" value={stylingSpecs.clientSuppliedItems} onChange={e => updateStylingSpec('clientSuppliedItems', e.target.value)} placeholder="e.g., Client providing own cake stand, standee, LED neon sign, guestbook" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </section>
                 )}
 
@@ -5451,7 +6041,21 @@
                 )}
 
                 {/* STEP 3B: STANDARD A LA CARTE MENU SELECTION (SEMINAR & CELEBRATION ADD-ONS) */}
-                {showMenuStep && bookingCategory !== 'packed_meals' && (
+                {showMenuStep && bookingCategory !== 'packed_meals' && extraDishesCollapsed && (
+                  <section className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-64">
+                      <div className="font-serif text-base font-bold text-espresso-950 flex items-center gap-2">
+                        <i className="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>Food is already in the package</span>
+                      </div>
+                      <p className="text-[11px] text-espresso-800/75 mt-0.5">
+                        {(packageBreakdown.buffetPlan && packageBreakdown.buffetPlan.name) || 'The chosen menu'} is included, so there are no dishes to pick. To choose dishes yourself, pick Customized Menu above. Add extras only if the client wants more.
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => setShowExtraDishes(true)} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950 transition">+ Add extra dishes</button>
+                  </section>
+                )}
+                {showMenuStep && bookingCategory !== 'packed_meals' && !extraDishesCollapsed && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
                       <div>
@@ -5463,7 +6067,7 @@
                             <span>
                               {bookingCategory === 'seminar'
                                 ? 'Seminar Program — Meals & Services per Day'
-                                : 'A La Carte Menu & VIP Add-On Dishes'}
+                                : isCustomReplacedMenu ? 'Your Customized Menu: Choose the Dishes' : foodAlreadyInPackage ? 'Extra Dishes (on top of the package)' : 'A La Carte Menu & VIP Add-On Dishes'}
                             </span>
                           </h2>
                           <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${syncDiagnostics.menuOk ? 'bg-emerald-100 text-emerald-800' : 'bg-cream-100 text-espresso-800'}`}>
@@ -5473,7 +6077,7 @@
                         <p className="text-[11px] text-espresso-800/75 mt-0.5">
                           {bookingCategory === 'seminar'
                             ? 'Choose a day, tap the meals served that day to add dishes, then tap Services & Rentals for that same day.'
-                            : 'Add dishes below and customize the Pax per dish (great for VIP tables or partial guest counts).'}
+                            : isCustomReplacedMenu ? 'Tap the dishes the client wants. They replace the package menu, and the food credit is deducted.' : 'Add dishes below and customize the Pax per dish (great for VIP tables or partial guest counts).'}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -5782,7 +6386,7 @@
 
                 </div>
 
-                <div className={wizKey === 'services' ? 'space-y-5' : 'hidden'}>
+                <div className={wizKey === 'services' ? 'space-y-5 step-in' : 'hidden'}>
                 {/* STEP 4: EVENT SERVICES / RENTALS */}
                 {bookingCategory !== 'seminar' && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
@@ -5933,7 +6537,7 @@
 
                 </div>
 
-                <div className={wizKey === 'pricing' ? 'space-y-5' : 'hidden'}>
+                <div className={wizKey === 'pricing' ? 'space-y-5 step-in' : 'hidden'}>
                 {/* STEP 6: DISCOUNTS, TAXES & PAYMENT LEDGER */}
                 <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
                   <div className="flex items-center justify-between border-b border-cream-200 pb-3">
@@ -6097,155 +6701,51 @@
                 </section>
                 </div>
 
-                <div className={wizKey === 'billing' ? 'space-y-5' : 'hidden'}>
-                <section id="billing-panel" className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between border-b border-cream-200 pb-3">
-                    <h2 className="font-serif text-lg font-bold text-espresso-950">Billing &amp; Payments</h2>
-                    <span className="font-mono text-xs font-bold text-espresso-800">Bill: {formatCurrency(totals.grandTotal)}</span>
-                  </div>
-                  <div className="rounded-2xl border border-gold-400/60 bg-cream-50 p-4 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="font-serif text-base font-bold text-espresso-950">Post to POS &mdash; Sales &amp; A/R</div>
-                        <div className="text-[11px] text-espresso-800/75 max-w-xl">
-                          Posts the <strong>full bill once</strong>, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
-                        </div>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
+                <div className={wizKey === 'quote' ? 'space-y-5 step-in' : 'hidden'}>
+                  <section className="bg-white rounded-2xl p-5 sm:p-6 border-2 border-gold-400/70 shadow-md space-y-4">
+                    <div>
+                      <h2 className="font-serif text-xl font-bold text-espresso-950">{revising ? 'Revised quotation' : 'Your quotation is ready'}</h2>
+                      <p className="text-sm text-espresso-800/80 mt-1">{revising ? 'Check the printout on the right, then save the revision. The quote locks again and the change is recorded in History.' : 'The printout is on the right. Save it, then send it to the client. When the client agrees, open it from Saved and confirm.'}</p>
                     </div>
-
-                    {eventPosting ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
-                        <div className="font-extrabold">
-                          ✓ Posted as {eventPosting.mode === 'fully_paid' ? 'a Fully Paid sale' : 'Charge to A/R'} &middot; {formatPrettyDate(eventPosting.date)} &middot; {formatCurrency(eventPosting.total)}
-                        </div>
-                        {eventPosting.depositsApplied > 0 && <div>Deposits applied: {formatCurrency(eventPosting.depositsApplied)}</div>}
-                        <div className="text-[11px]">Record payments in the POS. They show up in the Client Ledger and the SOA. Save this quote so other devices see it as posted.</div>
-                        <div className="flex flex-wrap gap-3">
-                          <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
-                          <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
-                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid' && (
-                          <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-950">Set Deal Status to <strong>Confirmed</strong> to enable posting.</div>
-                        )}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Sale / billing date</label>
-                            <input type="date" value={postSaleDate || eventDate || ''} onChange={e => setPostSaleDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Bill-to</label>
-                            <div className="px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold">{posAccountName || 'Walk-in (Fully Paid only)'}{postContact ? <span className="font-normal text-espresso-800/70"> · {postContact.name}{postContact.dept ? ` (${postContact.dept})` : ''}</span> : null}</div>
-                          </div>
-                        </div>
-
-                        {posAccountName && (
-                          <div className="space-y-1">
-                            <div className="text-[11px] font-bold text-espresso-900">Held deposits for this account <span className="font-normal text-espresso-800/70">&mdash; tick the ones that belong to this event</span></div>
-                            {heldDeposits.length === 0 ? (
-                              <div className="text-[11px] text-espresso-800/70 italic">No held deposits found in the POS Collections for this account.</div>
-                            ) : (
-                              heldDeposits.map(c => {
-                                const on = selectedDeposits.some(x => String(x.collection_id) === String(c.collection_id));
-                                return (
-                                  <label key={c.collection_id} className="flex items-center justify-between gap-2 bg-white border border-cream-200 rounded-lg px-3 py-1.5 text-xs cursor-pointer">
-                                    <span className="flex items-center gap-2">
-                                      <input type="checkbox" checked={on} onChange={() => toggleDepositSelection(c.collection_id)} className="accent-espresso-950" />
-                                      <span>{ledgerDate(posDateStr(c.business_date))} &middot; {c.reservation_type || 'Deposit'}{c.notes ? ` · ${c.notes}` : ''}</span>
-                                    </span>
-                                    <span className="font-mono font-bold">{formatCurrency(c.amount_collected)}</span>
-                                  </label>
-                                );
-                              })
-                            )}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-3 gap-2 text-[11px]">
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Bill</div><div className="font-mono font-extrabold">{formatCurrency(totals.grandTotal)}</div></div>
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">Deposits applied</div><div className="font-mono font-extrabold text-emerald-700">{formatCurrency(depositsToApply)}</div></div>
-                          <div className="bg-white border border-cream-200 rounded-lg px-2.5 py-1.5"><div className="font-bold uppercase text-[9px] text-espresso-800/70">A/R balance if charged</div><div className="font-mono font-extrabold text-amber-700">{formatCurrency(Math.max(0, totals.grandTotal - depositsToApply))}</div></div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; payment method</label>
-                            <select value={postPayMethod} onChange={e => setPostPayMethod(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs">
-                              <option value="Cash">Cash</option>
-                              <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
-                              <option value="Check / LGU ADA">Check / LGU ADA</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
-                            <input type="text" value={postOrNumber} onChange={e => setPostOrNumber(e.target.value)} placeholder="Official receipt no. (optional)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs" />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('charge_ar')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">
-                            {isPostingEvent ? 'Posting…' : 'Post as Charge to A/R'}
-                          </button>
-                          <button type="button" disabled={isPostingEvent} onClick={() => handlePostEvent('fully_paid')} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">
-                            {isPostingEvent ? 'Posting…' : 'Post as Fully Paid'}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {payments.length > 0 && (
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-extrabold uppercase text-espresso-800/70">Earlier payment entries (from older versions of this quote)</div>
-                      {payments.map(p => (
-                        <div key={p.id} className="flex items-center justify-between text-xs bg-cream-50 px-3 py-1.5 rounded-lg border border-cream-200">
-                          <span>{formatPrettyDate(p.date)} • <strong>{p.method}</strong> ({p.reference})</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-emerald-700">{formatCurrency(p.amount)}</span>
-                            <button type="button" onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))} className="text-red-600 font-bold">×</button>
-                          </div>
-                        </div>
-                      ))}
+                    <div className="flex items-center justify-between rounded-xl bg-espresso-950 text-cream-50 px-4 py-3">
+                      <span className="text-sm font-bold">Total</span>
+                      <span className="font-mono text-xl font-extrabold text-gold-300">{formatCurrency(totals.grandTotal)}</span>
                     </div>
-                  )}
-                </section>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {revising ? (
+                        <>
+                          <button type="button" onClick={saveRevision} className="flex-1 min-w-[180px] px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95">Save revision</button>
+                          <button type="button" onClick={cancelRevision} className="px-4 py-3 rounded-xl bg-white border border-espresso-950/30 text-espresso-950 text-sm font-extrabold">Cancel revision</button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => handleSaveCurrentQuoteToLog()} className="flex-1 min-w-[180px] px-5 py-3 rounded-xl bg-espresso-950 hover:bg-espresso-800 text-gold-300 text-base font-extrabold shadow transition active:scale-95">{quoteSaved ? 'Save changes' : 'Save quote'}</button>
+                          {quoteSaved && quoteStatus === 'Draft' && <button type="button" onClick={() => handleQuoteStatusChange('Sent')} className="px-4 py-3 rounded-xl bg-white border border-espresso-950/30 text-espresso-950 text-sm font-extrabold">Mark as sent</button>}
+                          {quoteSaved && quoteStatus === 'Sent' && <span className="px-3 py-3 rounded-xl bg-emerald-100 text-emerald-800 text-sm font-extrabold">Sent to the client</span>}
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button type="button" onClick={() => window.print()} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Print A4</button>
+                      <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Copy for chat</button>
+                      <button type="button" onClick={handleDownloadJpeg} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Download JPEG</button>
+                    </div>
+                  </section>
                 </div>
 
                 <div className="flex items-center justify-between gap-3 bg-white rounded-2xl p-3 border border-cream-200 shadow-sm">
                   <button type="button" disabled={wizIndex <= 0} onClick={() => goWiz(-1)} className="px-4 py-2 rounded-xl bg-cream-100 text-xs font-extrabold disabled:opacity-40">← Back{wizIndex > 0 ? `: ${wizSteps[wizIndex - 1].label}` : ''}</button>
                   <span className="text-[11px] text-espresso-800/70 hidden sm:inline">Step {wizIndex + 1} of {wizSteps.length}</span>
-                  <button type="button" disabled={wizIndex >= wizSteps.length - 1} onClick={() => goWiz(1)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-40">{wizIndex < wizSteps.length - 1 ? `Next: ${wizSteps[wizIndex + 1].label} →` : 'Last step'}</button>
+                  <button type="button" disabled={wizIndex >= wizSteps.length - 1} onClick={() => goWiz(1)} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-40 transition active:scale-95">{wizIndex < wizSteps.length - 1 ? (wizSteps[wizIndex + 1].key === 'quote' ? 'Make the quotation →' : `Next: ${wizSteps[wizIndex + 1].label} →`) : 'Last step'}</button>
+                </div>
                 </div>
               </div>
 
               {/* RIGHT PANE: LIVE A4 CLIENT PRINTOUT OR TEAM-SPECIFIC ZERO-PRICE BEO GUIDES */}
-              <div className="xl:col-span-6 print-only-container a4-wrapper xl:sticky xl:top-20 space-y-3">
+              <div className={`xl:col-span-6 print-only-container a4-wrapper xl:sticky xl:top-20 space-y-3 ${showRight ? '' : 'hidden'}`}>
                 <div className="no-print bg-white px-3.5 py-2.5 rounded-2xl border border-cream-200 shadow-sm space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 bg-cream-100 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewMode('client')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${
-                          previewMode === 'client' ? 'bg-espresso-950 text-gold-300 shadow' : 'text-espresso-800'
-                        }`}
-                      >
-                        Client {docType}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewMode('beo')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${
-                          previewMode === 'beo' ? 'bg-espresso-950 text-gold-300 shadow' : 'text-espresso-800'
-                        }`}
-                      >
-                        Internal BEO / Team Guides (No Prices)
-                      </button>
-                    </div>
+                    <div className="font-serif text-sm font-bold text-espresso-950">{previewMode === 'beo' ? 'Team BEO (no prices)' : (phase === 'hub' ? `Confirmed ${docType}` : `${docType} preview`)}</div>
                     <span className="text-[11px] font-bold text-espresso-800/75">
                       {previewMode === 'beo' ? 'Zero-price team handouts' : `Valid until ${formatPrettyDate(quoteValidUntilDate)}`}
                     </span>
