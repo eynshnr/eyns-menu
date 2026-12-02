@@ -3202,6 +3202,20 @@
         try {
           const d = await fetchPosData(posUrl, posKey);
           if (d.control) setPayDevice({ id: d.control.builderDeviceId || '', name: d.control.builderDeviceName || '' });
+          // When the owner uses "Start fresh", every device clears its own saved quotes the next time it connects.
+          // A device that has never seen an epoch just remembers it, so nothing is lost the first time.
+          if (d.control && d.control.epoch) {
+            try {
+              const EK = 'eyns_builder_epoch'; const local = localStorage.getItem(EK);
+              if (!local) localStorage.setItem(EK, d.control.epoch);
+              else if (local !== d.control.epoch) {
+                localStorage.setItem(EK, d.control.epoch);
+                localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT);
+                window.alert('The owner started fresh. This device cleared its saved quotes and will reload.');
+                window.location.reload(); return;
+              }
+            } catch (e) {}
+          }
           setPosData({
             clientAccounts: d.clientAccounts || [],
             arLedger: d.arLedger || [],
