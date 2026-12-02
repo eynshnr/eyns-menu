@@ -1004,8 +1004,9 @@
             <div class="space-y-1.5">
               <div class="flex items-center justify-between py-1 border-b border-stone-100">
                 <span class="text-slate-700 font-medium">Base Opening Float</span>
-                <input type="number" id="opening-float-input" onchange="updateOpeningFloat(this.value)" value="5000" class="w-24 text-right font-mono font-bold text-slate-900 bg-stone-100 border border-stone-300 rounded-lg px-2 py-0.5 focus:bg-white focus:outline-none" />
+                <input type="number" id="opening-float-input" onchange="updateOpeningFloat(this.value)" value="0" class="w-24 text-right font-mono font-bold text-slate-900 bg-stone-100 border border-stone-300 rounded-lg px-2 py-0.5 focus:bg-white focus:outline-none" />
               </div>
+              <p id="opening-float-note" class="text-[10px] text-slate-500 -mt-0.5 mb-1"></p>
               <div class="flex justify-between py-0.5 text-emerald-800">
                 <span>(+) Cash Box Inflows (From Management)</span>
                 <span id="box-mgmt-inflows" class="font-mono font-semibold">+₱0.00</span>
@@ -1034,8 +1035,8 @@
 
             <div class="pt-1.5 border-t border-stone-200 space-y-1">
               <div class="flex items-center justify-between">
-                <span class="font-bold text-slate-700">Actual Physical Count (₱)</span>
-                <input type="number" id="actual-cash-input" oninput="calculateDrawerVariance()" placeholder="Enter count..." class="w-28 text-right font-mono font-bold text-slate-900 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1 focus:bg-white focus:outline-none" />
+                <span class="font-bold text-slate-700">Actual Physical Count (₱)<br/><span class="font-normal text-[10px] text-slate-500">Count after the cash-out to management. What stays in the box carries over.</span></span>
+                <input type="number" id="actual-cash-input" oninput="calculateDrawerVariance()" onchange="saveActualCount()" placeholder="Enter count..." class="w-28 text-right font-mono font-bold text-slate-900 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1 focus:bg-white focus:outline-none" />
               </div>
               <div class="flex justify-between items-center">
                 <span class="font-semibold text-slate-600">Over / (Short) Variance</span>
@@ -1861,7 +1862,11 @@
       if (!(tillAllowed() || isOwnerRole())) { showToast('Only the POS tablet or the owner can close the day.', 'warning'); return; }
       const closing = getTodayDateStr(); let next = nextDateStr(closing); const cal = calendarDateStr(); if (cal > next) next = cal;
       const open = (appState.parkedTabs || []).length;
-      showConfirmDialog(`Close ${closing}?`, `Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
+      const dcz = (appState.dayCash || {})[closing] || {}; const expectedLeft = openingFor(closing) + cashMovementFor(closing);
+      const left = dcz.actual !== undefined ? dcz.actual : expectedLeft;
+      const remitted = (appState.mgmtCashOuts || []).filter(m => m.date === closing).reduce((s, m) => s + m.amount, 0);
+      const boxNote = `Cash staying in the box: ${formatPHP(left)} (${dcz.actual !== undefined ? 'counted' : 'expected, nothing counted yet'}). This becomes ${next}'s opening float.${remitted <= 0 && left > 0 ? ' No cash-out to management is recorded for this day.' : ''}`;
+      showConfirmDialog(`Close ${closing}?`, `${boxNote} Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
         control = Object.assign({}, control, { bizDate: next });
         persistControl();
         pushToGoogleSheets('Close_Day', { from: closing, to: next });
@@ -1904,6 +1909,7 @@
         transactions: [],
         cashOuts: [],
         stockMoves: [],
+        dayCash: {},
         collections: [],
         staffDeductions: [],
         cashBoxInflows: [],
@@ -1926,6 +1932,7 @@
     if (!Array.isArray(appState.suppliers)) appState.suppliers = [];
     if (!Array.isArray(appState.supplierBills)) appState.supplierBills = [];
     if (!Array.isArray(appState.stockMoves)) appState.stockMoves = [];
+    if (!appState.dayCash || typeof appState.dayCash !== 'object' || Array.isArray(appState.dayCash)) appState.dayCash = {};
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
     let selectedClientAccountName = '';
@@ -2145,6 +2152,11 @@
             cashier: String(c.cashier || appState.cashier)
           }));
         }
+        if (Array.isArray(payload.dayCash)) {
+          const m = {};
+          payload.dayCash.forEach(r => { const d = formatAnyDate(r.business_date); if (!d) return; m[d] = {}; if (r.opening_override !== '' && r.opening_override != null) m[d].opening = Number(r.opening_override); if (r.actual_count !== '' && r.actual_count != null) m[d].actual = Number(r.actual_count); });
+          appState.dayCash = m;
+        }
         if (Array.isArray(payload.stockMoves)) {
           appState.stockMoves = payload.stockMoves.filter(x => x.move_id).map(x => ({ id: String(x.move_id), date: formatAnyDate(x.business_date || x.timestamp), time: String(x.time || ''), product: String(x.product || ''), unit: String(x.unit || ''), type: String(x.type || ''), qty: Number(x.qty) || 0, price: Number(x.unit_price) || 0, mode: String(x.price_mode || 'each'), supplierId: String(x.supplier_id || ''), supplierName: String(x.supplier_name || ''), ref: String(x.ref || ''), category: String(x.category || ''), notes: String(x.notes || ''), cashier: String(x.cashier || '') }));
         }
@@ -2234,9 +2246,7 @@
           const todayRow = payload.dailySummaries.find(s => formatAnyDate(s.business_date) === today);
           if (todayRow && todayRow.opening_fund !== '' && todayRow.opening_fund !== undefined) {
             const cleanFund = parseFloat(String(todayRow.opening_fund).replace(/[^0-9.-]/g, ''));
-            if (!isNaN(cleanFund) && cleanFund > 0) {
-              appState.openingFloat = cleanFund;
-            }
+            // (Old versions read the opening float back from the sheet here. It is now carried from the day before.)
           }
         }
 
@@ -2537,6 +2547,7 @@
           if (!arr.some(x => String(x.id) === String(d.id))) arr.push(it.sheet === 'Supplier_Bills' ? { ...d, date: d.invoiceDate, voided: false } : d);
         } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
         else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
+        else if (it.sheet === 'Day_Cash' && d.date) { const e = appState.dayCash[d.date] = appState.dayCash[d.date] || {}; if (d.opening !== undefined) { if (d.opening === null) delete e.opening; else e.opening = d.opening; } if (d.actual !== undefined) { if (d.actual === null) delete e.actual; else e.actual = d.actual; } }
         else if (it.sheet === 'Purchase_Void') { const c = (appState.cashOuts || []).find(x => x.id === d.cashout_id); if (c) { c.voided = true; c.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Bill_Void') { const b = (appState.supplierBills || []).find(x => x.id === d.bill_id); if (b) { b.voided = true; b.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Save' && d.name && !d.supplier_id) {
@@ -6185,10 +6196,49 @@
     // =========================================================================
     // 9. MODULE 4: DAILY RECONCILIATION & Z-READING
     // =========================================================================
+    // ---- Cash box carry-over ----
+    // The opening float of a day is the cash left in the box when the day before closed (after the remittance to management).
+    // If the cash was counted at close, the counted amount is used. Otherwise the expected cash is. The owner can override a day by hand.
+    function cashMovementFor(date) {
+      const tx = (appState.transactions || []).filter(t => t.date === date && !t.voided);
+      let cash = 0, arPay = 0;
+      tx.forEach(t => { if (t.source === 'A/R Collection') arPay += t.netAmount; else if (t.paymentMethod === 'Cash') cash += receivedNow(t); });
+      const colCash = (appState.collections || []).filter(c => c.date === date && c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
+      const mgmtIn = (appState.cashBoxInflows || []).filter(c => c.date === date).reduce((s, c) => s + c.amount, 0);
+      const purch = (appState.cashOuts || []).filter(c => c.date === date && !c.voided && c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
+      const adv = (appState.staffDeductions || []).filter(d => d.date === date && d.type.includes('Cash Advance')).reduce((s, d) => s + d.amount, 0);
+      const mgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === date).reduce((s, c) => s + c.amount, 0);
+      return mgmtIn + cash + arPay + colCash - purch - adv - mgmtOut;
+    }
+    function openingFor(date) {
+      const dc = appState.dayCash || {};
+      if (dc[date] && dc[date].opening !== undefined) return dc[date].opening;
+      const days = new Set(Object.keys(dc));
+      [appState.transactions, appState.cashOuts, appState.cashBoxInflows, appState.mgmtCashOuts, appState.collections, appState.staffDeductions].forEach(arr => (arr || []).forEach(x => { if (x.date) days.add(x.date); }));
+      let running = 0;
+      [...days].filter(d => d < date).sort().forEach(d => {
+        const op = (dc[d] && dc[d].opening !== undefined) ? dc[d].opening : running;
+        const expected = op + cashMovementFor(d);
+        running = (dc[d] && dc[d].actual !== undefined) ? dc[d].actual : expected;
+      });
+      return running;
+    }
     function updateOpeningFloat(val) {
-      appState.openingFloat = Math.max(0, parseFloat(val) || 0);
-      saveAppState();
+      const date = document.getElementById('summary-date-filter').value || getTodayDateStr();
+      if (!isOwnerRole()) { showToast('Only the owner can change the opening float. It carries over from yesterday\'s closing cash.', 'warning'); renderSalesSummary(); return; }
+      const v = val === '' ? null : Math.max(0, parseFloat(val) || 0);
+      const e = appState.dayCash[date] = appState.dayCash[date] || {};
+      if (v === null) delete e.opening; else e.opening = v;
+      saveAppState(); pushToGoogleSheets('Day_Cash', { date, opening: v });
       renderSalesSummary();
+    }
+    function saveActualCount() {
+      const date = document.getElementById('summary-date-filter').value || getTodayDateStr();
+      const raw = document.getElementById('actual-cash-input').value;
+      const v = raw === '' ? null : Math.max(0, parseFloat(raw) || 0);
+      const e = appState.dayCash[date] = appState.dayCash[date] || {};
+      if (v === null) delete e.actual; else e.actual = v;
+      saveAppState(); pushToGoogleSheets('Day_Cash', { date, actual: v });
     }
 
     function renderSalesSummary() {
@@ -6198,7 +6248,10 @@
       }
       const targetDate = dateInput.value;
 
-      document.getElementById('opening-float-input').value = appState.openingFloat;
+      { const dcn = (appState.dayCash || {})[targetDate] || {}; const opIn = document.getElementById('opening-float-input');
+        opIn.value = openingFor(targetDate);
+        const note = document.getElementById('opening-float-note'); if (note) note.textContent = dcn.opening !== undefined ? 'Set by the owner for this day.' : 'Carried over from the cash left in the box when the day before closed.';
+        const ai = document.getElementById('actual-cash-input'); if (ai && document.activeElement !== ai) ai.value = dcn.actual !== undefined ? dcn.actual : ''; }
 
       const dayTx = appState.transactions.filter(t => t.date === targetDate);
       const activeDayTx = dayTx.filter(t => !t.voided);
@@ -6276,7 +6329,7 @@
       const mgmtCashOutTotal = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
 
       const expectedCash =
-        appState.openingFloat +
+        openingFor(targetDate) +
         mgmtInflowsTotal +
         cashInFromOps -
         drawerPurchasesOut -
@@ -6711,12 +6764,12 @@
       const mgmtOut = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
       const drawerPurchases = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
 
-      const expected = appState.openingFloat + mgmtIn + cashSales + arCol + cashCol - drawerPurchases - mgmtOut;
+      const expected = openingFor(targetDate) + mgmtIn + cashSales + arCol + cashCol - drawerPurchases - mgmtOut;
       const actual = parseFloat(document.getElementById('actual-cash-input').value) || 0;
 
       pushToGoogleSheets('Daily_Sales_Summary', {
         business_date: targetDate,
-        opening_fund: appState.openingFloat + mgmtIn,
+        opening_fund: openingFor(targetDate) + mgmtIn,
         dine_in_sales: restoSI,
         takeout_sales: takeouts,
         hotel_sales: hotelSI,
@@ -6990,8 +7043,8 @@
       // Cash box: float + cash added by management
       const inflows = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
       const cashBox = block('Cash Box', ['Particular', 'Amount'],
-        [`<tr>${cell('Opening float')}${cell(T(appState.openingFloat), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`)),
-        ['Total', T((Number(appState.openingFloat) || 0) + sum(inflows, c => c.amount))], 5);
+        [`<tr>${cell('Opening float')}${cell(T(openingFor(targetDate)), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`)),
+        ['Total', T((Number(openingFor(targetDate)) || 0) + sum(inflows, c => c.amount))], 5);
 
       // A/R payments received (cash / gcash / cheque)
       const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided).concat(
@@ -7209,7 +7262,7 @@
       const discounts = document.getElementById('sum-discounts').textContent;
       const netSales = document.getElementById('sum-net-sales').textContent;
 
-      const openFloat = formatPHP(appState.openingFloat);
+      const openFloat = formatPHP(openingFor(targetDate));
       const boxMgmtIn = document.getElementById('box-mgmt-inflows').textContent;
       const boxCashSales = document.getElementById('box-cash-sales').textContent;
       const boxPurchasesOut = document.getElementById('box-purchases-out').textContent;
