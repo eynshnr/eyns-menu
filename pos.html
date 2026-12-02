@@ -44,7 +44,9 @@
         box-shadow: none !important;
       }
       .no-print { display: none !important; }
-      @page { margin: 10mm; }
+      @page { size: A4; margin: 10mm; }
+      tr { page-break-inside: avoid; }
+      h3 { page-break-after: avoid; }
     }
   </style>
 </head>
@@ -149,6 +151,11 @@
         <button onclick="openClientAccountsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Client Accounts & Consolidated A/R">
           <i class="fa-solid fa-building-user"></i>
           <span class="hidden md:inline">Client A/R</span>
+        </button>
+
+        <button onclick="openSuppliersModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Supplier's List">
+          <i class="fa-solid fa-truck-field"></i>
+          <span class="hidden md:inline">Suppliers</span>
         </button>
 
         <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-xs font-semibold text-emerald-100 transition" title="Pull latest data from Google Sheets">
@@ -461,6 +468,24 @@
             </div>
           </div>
           <form id="collection-form" onsubmit="submitCollectionEntry(event)" class="space-y-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">How is this reservation secured? *</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="col-basis-group">
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="50% Downpayment" checked onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">50% downpayment</strong><span class="text-[10px] text-slate-500">Half of the contract total, collected now</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Reservation Fee" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Reservation fee</strong><span class="text-[10px] text-slate-500">A specific amount you set</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Bill Later" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Billed client</strong><span class="text-[10px] text-slate-500">No money now. Reserved, billed after the event</span></span>
+                </label>
+              </div>
+              <p id="col-basis-hint" class="text-[10px] text-slate-500 mt-1"></p>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Client / Guest Name *</label>
@@ -477,12 +502,12 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
+                <label id="col-amount-label" class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
                 <input type="number" step="0.01" min="1" id="col-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" />
               </div>
               <div>
-                <label class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
-                <input type="number" step="0.01" min="0" id="col-contract-total" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+                <label id="col-total-label" class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
+                <input type="number" step="0.01" min="0" id="col-contract-total" oninput="recomputeHalfDownpayment()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
@@ -502,7 +527,7 @@
                 <input type="text" id="col-notes" placeholder="e.g., 50% DP for 80 pax catering" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
               </div>
             </div>
-            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
+            <button type="submit" id="col-submit-btn" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
               + Record Downpayment Collection
             </button>
           </form>
@@ -576,6 +601,11 @@
               <option value="Taxes & Permits">Taxes & Permits</option>
               <option value="Representation">Representation</option>
             </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Supplier (from the Supplier's List)</label>
+            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
+            <p class="text-[10px] text-slate-500 mt-1">Required for Supplier and Utilities payments. Market and one-off purchases can be typed below.</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1282,6 +1312,81 @@
   </div>
 
   <!-- 5. CLIENT ACCOUNTS & CONSOLIDATED A/R MODAL -->
+  <div id="suppliers-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-truck-field text-amber-400 text-lg"></i>
+          <div>
+            <h3 class="text-base font-extrabold">Supplier's List</h3>
+            <p class="text-[11px] text-emerald-300">Who we buy from and how they bill us. Only the owner can add or change suppliers.</p>
+          </div>
+        </div>
+        <button onclick="closeModal('suppliers-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
+        <div id="sup-version-note" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">The Google Sheet script has not been updated yet (it does not know about suppliers). Update it first, or suppliers will not be saved to the sheet.</div>
+        <div id="sup-readonly-note" class="hidden p-3 rounded-xl bg-stone-100 border border-stone-200 text-slate-700 font-semibold">You can pick suppliers when recording a purchase. Only the owner can add or change them.</div>
+        <form id="supplier-form" onsubmit="submitSupplier(event)" class="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3">
+          <h4 id="sup-form-title" class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Add Supplier</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 mb-1">Supplier Name *</label>
+              <input type="text" id="sup-name" required placeholder="e.g., Lito's Meat Supply" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:border-emerald-700 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">What they supply</label>
+              <select id="sup-supplies" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">How they bill us</label>
+              <select id="sup-billing" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none">
+                <option>Monthly statement</option><option>Every 15 days</option><option>Cash on delivery</option><option>Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Statement day (1-31)</label>
+              <input type="number" min="1" max="31" id="sup-stmt-day" placeholder="e.g., 28" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Due days after statement</label>
+              <input type="number" min="0" id="sup-due-days" placeholder="e.g., 15" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Phone</label>
+              <input type="text" id="sup-phone" placeholder="09XX-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Contact Person</label>
+              <input type="text" id="sup-contact" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Notes</label>
+              <input type="text" id="sup-notes" placeholder="e.g., delivery included in price" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" />
+            </div>
+            <div class="flex gap-2">
+              <button type="submit" id="sup-form-submit" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">+ Save Supplier</button>
+              <button type="button" id="sup-form-cancel" onclick="cancelSupplierEdit()" class="hidden py-2.5 px-3 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold transition">Cancel</button>
+            </div>
+          </div>
+        </form>
+        <div class="border border-stone-200 rounded-2xl overflow-hidden">
+          <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-slate-800 uppercase tracking-wider text-[11px]">Registered Suppliers</div>
+          <div class="overflow-x-auto max-h-72">
+            <table class="w-full text-left border-collapse">
+              <thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Supplier</th><th class="py-2 px-3">Supplies</th><th class="py-2 px-3">Billing</th><th class="py-2 px-3">Contact</th><th class="py-2 px-3 text-center">Actions</th></tr></thead>
+              <tbody id="sup-directory-tbody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="client-accounts-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
@@ -1544,6 +1649,9 @@
     }
 
     let appState = loadAppState();
+    if (!Array.isArray(appState.suppliers)) appState.suppliers = [];
+    let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
+    let serverHasSuppliers = true;
     let selectedClientAccountName = '';
 
     function loadAppState() {
@@ -1641,6 +1749,7 @@
         menuBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
       }
 
+      const syncStartedAt = Date.now();
       try {
         const sep = url.includes('?') ? '&' : '?';
         const response = await fetch(`${url}${sep}action=bootstrap${authTokenParam()}&_t=${Date.now()}`, {
@@ -1727,8 +1836,8 @@
             };
           });
 
-          appState.nextOsNumber = deriveNextDocNumber(appState.transactions, 'OS', 1001);
-          appState.nextFolioReceiptNumber = deriveNextDocNumber(appState.transactions, 'SI', 501);
+          appState.nextOsNumber = Math.max(deriveNextDocNumber(appState.transactions, 'OS', 1001), appState.osHeld ? appState.nextOsNumber : 0);
+          appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions, 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
         }
 
         if (Array.isArray(payload.cashOuts)) {
@@ -1737,6 +1846,7 @@
             date: formatAnyDate(c.business_date || c.timestamp),
             time: extractTimeFromTimestamp(c.timestamp),
             category: String(c.category || 'Daily Purchases for Restaurant'),
+            supplierId: String(c.supplier_id || ''),
             payee: String(c.payee_supplier || ''),
             ref: String(c.receipt_ref || ''),
             amount: Number(c.amount) || 0,
@@ -1753,6 +1863,7 @@
             time: extractTimeFromTimestamp(c.timestamp),
             clientName: String(c.client_name || ''),
             type: String(c.reservation_type || 'Event / Catering Downpayment'),
+            basis: String(c.reservation_basis || ''),
             amount: Number(c.amount_collected) || 0,
             contractTotal: Number(c.contract_total) || Number(c.amount_collected) || 0,
             method: String(c.payment_method || 'Cash'),
@@ -1848,6 +1959,9 @@
           })).filter(c => c.name);
         }
 
+        serverHasSuppliers = payload.suppliers !== undefined;
+        if (Array.isArray(payload.suppliers)) appState.suppliers = payload.suppliers;
+        reapplyUnsaved(syncStartedAt);
         ensureClientAccountsFromTransactions();
         isSheetConnected = true;
         saveAppState();
@@ -1908,6 +2022,7 @@
     }
 
     function applySignedInUser(user) {
+      if (user && user.role) { currentRole = user.role; try { renderSuppliersDirectory(); } catch (e) {} }
       const sel = document.getElementById('cashier-select');
       if (sel && user) {
         sel.innerHTML = '';
@@ -1952,6 +2067,7 @@
 
     // ---- Outbox: every write is saved on this device first, then sent. Nothing is lost if the connection drops. ----
     const OUTBOX_KEY = 'eyns_pos_outbox_v1';
+    const FAILED_KEY = 'eyns_pos_failed_v1';
     const SNAPSHOT_SHEETS = ['Parked_Tabs_Sync', 'Rooms_Master'];
     function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
     function writeOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (e) {} updateOutboxPill(); }
@@ -1959,14 +2075,40 @@
       const pill = document.getElementById('outbox-pill');
       if (!pill) return;
       const n = readOutbox().length;
-      pill.classList.toggle('hidden', n === 0);
-      pill.textContent = n ? `${n} change${n > 1 ? 's' : ''} not yet saved to the sheet — tap to retry` : '';
+      let f = 0; try { f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) {}
+      pill.classList.toggle('hidden', n === 0 && f === 0);
+      pill.classList.toggle('bg-rose-600', f > 0);
+      pill.classList.toggle('text-white', f > 0);
+      pill.textContent = f ? `${f} sale${f > 1 ? 's' : ''} NOT saved (number clash) — tell the owner` : (n ? `${n} change${n > 1 ? 's' : ''} not yet saved to the sheet — tap to retry` : '');
     }
     function enqueue(sheetName, payloadObj) {
       let list = readOutbox();
       if (SNAPSHOT_SHEETS.includes(sheetName)) list = list.filter(x => x.sheet !== sheetName);
       list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString() });
       writeOutbox(list);
+    }
+
+    // A sync replaces this till's lists with the sheet's. Anything still waiting in the outbox (or sent while the sync was
+    // in flight) is not on the sheet copy yet, so put it back — otherwise an unsaved sale would vanish from the totals.
+    let _recentSent = [];
+    function reapplyUnsaved(sinceMs) {
+      const lists = { POS_Transactions: 'transactions', Cash_Out_Log: 'cashOuts', Collections_Log: 'collections', Staff_Deductions: 'staffDeductions', Cash_Box_Inflows: 'cashBoxInflows', Mgmt_Cash_Out: 'mgmtCashOuts' };
+      const items = readOutbox().concat(_recentSent.filter(x => x.at >= sinceMs));
+      items.forEach(it => {
+        const d = it.data || {};
+        if (lists[it.sheet] && d.id) {
+          const arr = appState[lists[it.sheet]] = appState[lists[it.sheet]] || [];
+          if (!arr.some(x => String(x.id) === String(d.id))) arr.push(d);
+        } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
+        else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
+        else if (it.sheet === 'Supplier_Save' && d.name && !d.supplier_id) {
+          if (!(appState.suppliers || []).some(x => x.name.toLowerCase() === String(d.name).toLowerCase())) appState.suppliers.push({ id: d._localId || '', name: d.name, supplies: d.supplies || '', contactPerson: d.contactPerson || '', phone: d.phone || '', billingType: d.billingType || 'Monthly statement', statementDay: d.statementDay || '', dueDays: d.dueDays || '', notes: d.notes || '', active: true });
+        }
+        else if (it.sheet === 'Transaction_Update' && d.action === 'VOID') {
+          const tx = (appState.transactions || []).find(t => t.id === d.txn_id);
+          if (tx) { tx.voided = true; tx.arStatus = 'Voided'; }
+        }
+      });
     }
 
     let flushing = false;
@@ -1992,30 +2134,96 @@
           let out;
           try { out = await sendOne(item); }
           catch (e) { if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
-          if (out && out.ok !== false) { writeOutbox(readOutbox().slice(1)); continue; }
+          if (out && out.ok !== false) { writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000); continue; }
           const code = out && out.code;
           if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
             if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
             const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: the owner enters their name and PIN to approve this one action.`, cancelable: true });
-            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); continue; }
+            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
             let o2; try { o2 = await sendOne(item, ap); } catch (e) { break; }
             if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
             showToast((o2 && o2.error) || 'Approval failed.', 'error');
             continue; // ask again for the same item
           }
+          if (code === 'ID_CONFLICT') {
+            // Another device already used this number for a different record. Keep it visible, never drop it silently.
+            const failed = (() => { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); } catch (e) { return []; } })();
+            failed.push({ ...item, error: out.error, at: new Date().toISOString() });
+            try { localStorage.setItem(FAILED_KEY, JSON.stringify(failed)); } catch (e) {}
+            writeOutbox(readOutbox().slice(1));
+            alert(out.error + '\n\nThe number clashed with another device. Tell the owner now: this sale must be re-entered with a new number. Do not use the same slip.');
+            syncFromGoogleSheets(false);
+            continue;
+          }
           // The server understood and refused (validation, role). Retrying will not help.
           writeOutbox(readOutbox().slice(1));
           showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
+          if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
         }
       } finally { flushing = false; }
     }
 
+    // ---- Order numbers come from the sheet, one at a time, so two devices can never clash ----
+    let numberBusy = false;
+    async function issueNumberFromSheet(prefix) {
+      const sess = authSession.get();
+      const r = await fetch(DEFAULT_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
+      });
+      return r.json();
+    }
+    // need = { os: bool, si: bool }. Returns true when the numbers are ready, false (with a message) when not.
+    async function ensureNumbers(need) {
+      if (numberBusy) { showToast('One moment — getting the next number…', 'warning'); return false; }
+      numberBusy = true;
+      try {
+        const wanted = [];
+        if (need.os && !appState.osHeld) wanted.push('OS');
+        if (need.si && !appState.siHeld) wanted.push('SI');
+        for (const prefix of wanted) {
+          let out;
+          try { out = await issueNumberFromSheet(prefix); }
+          catch (e) { showToast('No connection to the sheet, so a new order number cannot be issued. Check the internet and try again.', 'error'); return false; }
+          if (out && out.code === 'LOGIN_REQUIRED') {
+            authSession.clear();
+            await requireSignIn();
+            try { out = await issueNumberFromSheet(prefix); } catch (e) { out = null; }
+          }
+          if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a new order number. Try again.', 'error'); return false; }
+          if (prefix === 'OS') { appState.nextOsNumber = out.number; appState.osHeld = true; }
+          else { appState.nextFolioReceiptNumber = out.number; appState.siHeld = true; }
+          saveAppState();
+        }
+        return true;
+      } finally { numberBusy = false; }
+    }
+
+    // Device-proof ids: date + random tail, made once when the entry is created (a retry re-sends the same id,
+    // two tills can never make the same one). Row counts are NOT used any more.
+    function localId(prefix) {
+      const d = new Date();
+      const ymd = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+      const rnd = Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, 'X');
+      return `${prefix}-${ymd}-${rnd}`;
+    }
+    // Ignore a second tap of the same button within a short window.
+    const _tapLocks = {};
+    function tapLock(key, ms = 2500) {
+      const now = Date.now();
+      if (_tapLocks[key] && now - _tapLocks[key] < ms) return false;
+      _tapLocks[key] = now;
+      return true;
+    }
     async function pushToGoogleSheets(sheetName, payloadObj) {
       enqueue(sheetName, payloadObj);
       return flushOutbox(false);
     }
     setInterval(() => { if (readOutbox().length) flushOutbox(false); }, 20000);
+    // Keep order numbers in step with other devices: pull the sheet every 45 s while the till is idle.
+    setInterval(() => { if (!readOutbox().length && authSession.get() !== undefined && document.visibilityState === 'visible') syncFromGoogleSheets(false); }, 45000);
     window.addEventListener('online', () => flushOutbox(false));
 
     // =========================================================================
@@ -2288,7 +2496,7 @@
 
       if (classification === 'Sales (OS + Service Invoice)') {
         if (siRow) siRow.classList.remove('hidden');
-        if (siPreview) siPreview.textContent = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+        if (siPreview) siPreview.textContent = appState.siHeld ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : 'SI (on save)';
       } else {
         if (siRow) siRow.classList.add('hidden');
       }
@@ -2490,11 +2698,13 @@
       setSalesClassification(currentOrder.salesClassification);
     }
 
-    function parkCurrentOrderToTab() {
+    async function parkCurrentOrderToTab() {
+      if (!tapLock('park', 2000)) return;
       if (currentOrder.items.length === 0) {
         showToast('Add at least one dish before parking the order.', 'warning');
         return;
       }
+      if (!(await ensureNumbers({ os: true }))) return;
 
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
@@ -2533,7 +2743,7 @@
           });
           if (!existingTab.osNumbers.includes(osId)) {
             existingTab.osNumbers.push(osId);
-            appState.nextOsNumber += 1;
+            appState.nextOsNumber += 1; appState.osHeld = false;
           }
         }
         existingTab.salesClassification = currentOrder.salesClassification;
@@ -2550,7 +2760,7 @@
       }
 
       const newTab = {
-        id: `TAB-${String((appState.parkedTabs || []).length + 1).padStart(3, '0')}`,
+        id: localId('TAB'),
         orderType: currentOrder.orderType,
         roomNumber: currentOrder.orderType === 'Room Charge' ? currentOrder.roomNumber : '',
         targetLabel,
@@ -2563,7 +2773,7 @@
       };
 
       appState.parkedTabs.push(newTab);
-      appState.nextOsNumber += 1;
+      appState.nextOsNumber += 1; appState.osHeld = false;
       saveAppState();
       pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
 
@@ -2729,7 +2939,7 @@
     }
 
     function renderCart() {
-      document.getElementById('active-os-number').textContent = `#OS-${appState.nextOsNumber}`;
+      document.getElementById('active-os-number').textContent = appState.osHeld ? `#OS-${appState.nextOsNumber}` : '#OS-(on save)';
       const container = document.getElementById('cart-items-container');
 
       if (currentOrder.items.length === 0) {
@@ -2902,10 +3112,16 @@
       document.getElementById('cash-change').textContent = formatPHP(change);
     }
 
-    function finalizeOrderSlip() {
+    async function finalizeOrderSlip() {
+      if (!tapLock('finalize', 2000)) return;
       if (currentOrder.items.length === 0) {
         showToast('Please add at least one item to the order slip.', 'warning');
         return;
+      }
+      {
+        const tabNow = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
+        const needSi = currentOrder.salesClassification === 'Sales (OS + Service Invoice)' && currentOrder.orderType !== 'Room Charge' && currentOrder.paymentMethod !== 'Room Charge';
+        if (!(await ensureNumbers({ os: !tabNow, si: needSi }))) return;
       }
 
       const totals = getCartTotals();
@@ -2944,7 +3160,7 @@
         });
 
         if (!loadedTab) {
-          appState.nextOsNumber += 1;
+          appState.nextOsNumber += 1; appState.osHeld = false;
         } else {
           appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id);
           pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
@@ -3043,20 +3259,20 @@
 
       appState.transactions.push(txRecord);
       if (!loadedTab) {
-        appState.nextOsNumber += 1;
+        appState.nextOsNumber += 1; appState.osHeld = false;
       } else {
         appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id);
         pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
       }
       if (isServiceInvoice) {
-        appState.nextFolioReceiptNumber += 1;
+        appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
       }
 
       if (currentOrder.paymentMethod === 'Charge / A/R') {
         pushToGoogleSheets('AR_Ledger', txRecord);
       } else if (currentOrder.paymentMethod === 'Employee Charge') {
         const dedEntry = {
-          id: `ED-${String(appState.staffDeductions.length + 1).padStart(3, '0')}`,
+          id: localId('ED'),
           date: today,
           time: timeNow,
           employeeName: arAccount,
@@ -3122,6 +3338,142 @@
             });
           }
         });
+    }
+
+    // =========================================================================
+    // SUPPLIER'S LIST (counterpart of the Client's List). The owner maintains it; cashiers only pick from it.
+    // =========================================================================
+    const PURCHASE_TYPES = ['Daily Purchases for Restaurant', 'Catering Purchases', 'Event Assets Purchases', 'Building Assets', 'Business Assets', 'Maintenance & Repair', 'Utilities', 'Supplier - Meat', 'Supplier - Liquors & Beverages', 'Supplier - Groceries & Dry Goods', 'Taxes & Permits', 'Representation'];
+    let editingSupplierId = null;
+    const isOwnerRole = () => currentRole === 'owner';
+
+    function nextSupplierId() {
+      let max = 0;
+      (appState.suppliers || []).forEach(x => { const m = /(\d+)\s*$/.exec(String(x.id || '')); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+      return `SUP-${String(max + 1).padStart(3, '0')}`;
+    }
+
+    function billingText(x) {
+      if (x.billingType === 'Cash on delivery') return 'Cash on delivery';
+      let t = x.billingType || 'Monthly statement';
+      if (x.statementDay) t += ` · bills on the ${x.statementDay}${[,'st','nd','rd'][x.statementDay % 10 > 3 || Math.floor(x.statementDay / 10) === 1 ? 0 : x.statementDay % 10] || 'th'}`;
+      if (x.dueDays !== '' && x.dueDays !== undefined) t += ` · due ${x.dueDays} days after`;
+      return t;
+    }
+
+    function openSuppliersModal() {
+      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + PURCHASE_TYPES.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+      renderSuppliersDirectory();
+      openModal('suppliers-modal');
+    }
+
+    function renderSuppliersDirectory() {
+      const tb = document.getElementById('sup-directory-tbody');
+      if (!tb) return;
+      const owner = isOwnerRole();
+      const form = document.getElementById('supplier-form');
+      if (form) form.classList.toggle('hidden', !owner);
+      const ro = document.getElementById('sup-readonly-note'); if (ro) ro.classList.toggle('hidden', owner);
+      const vn = document.getElementById('sup-version-note'); if (vn) vn.classList.toggle('hidden', serverHasSuppliers);
+      const list = (appState.suppliers || []).slice().sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
+      tb.innerHTML = list.length ? list.map(x => `<tr class="${x.active === false ? 'opacity-50' : ''}">
+          <td class="py-2 px-3 font-bold text-slate-900">${escHtml(x.name)}<div class="font-mono text-[10px] text-slate-400">${escHtml(x.id)}${x.active === false ? ' · hidden' : ''}</div></td>
+          <td class="py-2 px-3">${escHtml(x.supplies || '—')}</td>
+          <td class="py-2 px-3">${escHtml(billingText(x))}${x.notes ? `<div class="text-[10px] text-slate-500">${escHtml(x.notes)}</div>` : ''}</td>
+          <td class="py-2 px-3">${escHtml(x.contactPerson || '')}<div class="font-mono text-[10px] text-slate-500">${escHtml(x.phone || '')}</div></td>
+          <td class="py-2 px-3 text-center whitespace-nowrap">${owner ? `<button type="button" onclick="startSupplierEdit('${escHtml(x.id)}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">Edit</button> <button type="button" onclick="toggleSupplierHidden('${escHtml(x.id)}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">${x.active === false ? 'Show' : 'Hide'}</button>` : ''}</td>
+        </tr>`).join('')
+        : `<tr><td colspan="5" class="py-6 text-center text-slate-400">No suppliers yet.${owner ? ' Add the first one above.' : ' Ask the owner to add them.'}</td></tr>`;
+    }
+
+    function submitSupplier(event) {
+      event.preventDefault();
+      if (!isOwnerRole()) { showToast('Only the owner can change the Supplier\'s List.', 'warning'); return; }
+      const name = document.getElementById('sup-name').value.trim().replace(/\s+/g, ' ');
+      if (!name) return;
+      const rec = {
+        name,
+        supplies: document.getElementById('sup-supplies').value,
+        contactPerson: document.getElementById('sup-contact').value.trim(),
+        phone: document.getElementById('sup-phone').value.trim(),
+        billingType: document.getElementById('sup-billing').value,
+        statementDay: document.getElementById('sup-stmt-day').value.trim(),
+        dueDays: document.getElementById('sup-due-days').value.trim(),
+        notes: document.getElementById('sup-notes').value.trim()
+      };
+      const clash = (appState.suppliers || []).find(x => x.name.toLowerCase() === name.toLowerCase() && x.id !== editingSupplierId);
+      if (clash) { showToast(`"${clash.name}" is already on the list (${clash.id}).`, 'warning'); return; }
+      if (editingSupplierId) {
+        const x = appState.suppliers.find(y => y.id === editingSupplierId);
+        if (x) { Object.assign(x, rec); saveAppState(); pushToGoogleSheets('Supplier_Save', { supplier_id: x.id, ...rec }); showToast(`Supplier "${name}" updated.`); }
+        cancelSupplierEdit();
+      } else {
+        const id = nextSupplierId();
+        appState.suppliers.push({ id, ...rec, active: true });
+        saveAppState();
+        pushToGoogleSheets('Supplier_Save', { ...rec, _localId: id });
+        document.getElementById('supplier-form').reset();
+        showToast(`Supplier "${name}" added.`);
+      }
+      renderSuppliersDirectory();
+      renderSupplierPickers();
+    }
+
+    function startSupplierEdit(id) {
+      const x = (appState.suppliers || []).find(y => y.id === id);
+      if (!x) return;
+      editingSupplierId = id;
+      document.getElementById('sup-name').value = x.name;
+      document.getElementById('sup-supplies').value = x.supplies || '';
+      document.getElementById('sup-billing').value = x.billingType || 'Monthly statement';
+      document.getElementById('sup-stmt-day').value = x.statementDay || '';
+      document.getElementById('sup-due-days').value = x.dueDays === undefined ? '' : x.dueDays;
+      document.getElementById('sup-phone').value = x.phone || '';
+      document.getElementById('sup-contact').value = x.contactPerson || '';
+      document.getElementById('sup-notes').value = x.notes || '';
+      document.getElementById('sup-form-title').textContent = `Edit Supplier — ${x.id}`;
+      document.getElementById('sup-form-submit').textContent = 'Save Changes';
+      document.getElementById('sup-form-cancel').classList.remove('hidden');
+      document.getElementById('sup-name').focus();
+    }
+
+    function cancelSupplierEdit() {
+      editingSupplierId = null;
+      document.getElementById('supplier-form').reset();
+      document.getElementById('sup-form-title').textContent = 'Add Supplier';
+      document.getElementById('sup-form-submit').textContent = '+ Save Supplier';
+      document.getElementById('sup-form-cancel').classList.add('hidden');
+    }
+
+    function toggleSupplierHidden(id) {
+      if (!isOwnerRole()) return;
+      const x = (appState.suppliers || []).find(y => y.id === id);
+      if (!x) return;
+      const hide = x.active !== false;
+      x.active = !hide;
+      saveAppState();
+      pushToGoogleSheets('Supplier_Hide', { supplier_id: x.id, hidden: hide });
+      renderSuppliersDirectory();
+      renderSupplierPickers();
+      showToast(hide ? `${x.name} hidden from the pickers. Past purchases keep their name.` : `${x.name} is back on the list.`);
+    }
+
+    function renderSupplierPickers() {
+      const sel = document.getElementById('co-supplier');
+      if (!sel) return;
+      const prev = sel.value;
+      const active = (appState.suppliers || []).filter(x => x.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+      sel.innerHTML = '<option value="">— Choose a supplier —</option>' + active.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}${x.supplies ? ' (' + escHtml(x.supplies) + ')' : ''}</option>`).join('') + '<option value="__unlisted">Not on the list (tell the owner)</option>';
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    function onPurchaseSupplierChange() {
+      const v = document.getElementById('co-supplier').value;
+      const x = (appState.suppliers || []).find(y => y.id === v);
+      if (!x) return;
+      document.getElementById('co-payee').value = x.name;
+      const cat = document.getElementById('co-category');
+      if (x.supplies && [...cat.options].some(o => o.value === x.supplies)) cat.value = x.supplies;
     }
 
     function renderClientAccountDropdowns() {
@@ -3644,6 +3996,7 @@
 
     function confirmHotelCheckIn(event) {
       event.preventDefault();
+      if (!tapLock('checkin')) return;
       const roomNum = document.getElementById('ci-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room) return;
@@ -3672,7 +4025,7 @@
 
       if (deposit > 0) {
         const colEntry = {
-          id: `COL-${String(appState.collections.length + 1).padStart(3, '0')}`,
+          id: localId('RD'),
           date: today,
           time: getCurrentTimeStr(),
           clientName: `${guestName} (Room ${room.number})`,
@@ -3812,7 +4165,8 @@
       showToast(`POS ready to charge items to Room ${roomNum}`);
     }
 
-    function settleFolioAndCheckOut() {
+    async function settleFolioAndCheckOut() {
+      if (!tapLock('checkout', 2500)) return;
       const roomNum = document.getElementById('folio-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
@@ -3825,6 +4179,7 @@
         return;
       }
 
+      if (!(await ensureNumbers({ si: true }))) return;
       const g = room.guest;
       const roomRevenue = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomFoodRevenue = (g.roomCharges || []).reduce((sum, c) => sum + c.amount, 0);
@@ -3870,7 +4225,7 @@
       };
 
       appState.transactions.push(txRecord);
-      appState.nextFolioReceiptNumber += 1;
+      appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
 
       room.status = 'Dirty';
       room.guest = null;
@@ -3889,33 +4244,103 @@
     }
 
     // COLLECTIONS (Downpayments & Reservations before full payment/SI)
-    function submitCollectionEntry(event) {
+    function getCollectionBasis() {
+      const r = document.querySelector('input[name="col-basis"]:checked');
+      return r ? r.value : '50% Downpayment';
+    }
+
+    function onCollectionBasisChange() {
+      const basis = getCollectionBasis();
+      const amt = document.getElementById('col-amount');
+      const total = document.getElementById('col-contract-total');
+      const method = document.getElementById('col-method');
+      const hint = document.getElementById('col-basis-hint');
+      const btn = document.getElementById('col-submit-btn');
+      const lblA = document.getElementById('col-amount-label');
+      const lblT = document.getElementById('col-total-label');
+      amt.readOnly = false; amt.disabled = false; amt.required = true; amt.min = '1';
+      method.disabled = false;
+      if (basis === '50% Downpayment') {
+        lblA.textContent = '50% Downpayment (₱) — computed';
+        lblT.textContent = 'Total Contract / Bill (₱) *';
+        total.required = true;
+        amt.readOnly = true;
+        hint.textContent = 'Type the contract total. The downpayment is worked out as exactly half and held in the cash box.';
+        btn.textContent = '+ Record 50% Downpayment';
+        recomputeHalfDownpayment();
+      } else if (basis === 'Reservation Fee') {
+        lblA.textContent = 'Reservation Fee Collected (₱) *';
+        lblT.textContent = 'Total Contract / Bill (₱)';
+        total.required = false;
+        hint.textContent = 'A fixed fee that holds the date. It is held, not a sale, and is credited to the final bill.';
+        btn.textContent = '+ Record Reservation Fee';
+      } else {
+        lblA.textContent = 'Collected now (₱) — none';
+        lblT.textContent = 'Estimated Contract / Bill (₱)';
+        total.required = false;
+        amt.value = '0'; amt.required = false; amt.min = '0'; amt.disabled = true;
+        method.disabled = true;
+        hint.textContent = 'No money is taken. The date is reserved on the client\'s account and the full bill goes to their A/R after the event. The client must be a listed Client Account.';
+        btn.textContent = '+ Reserve for Billing';
+      }
+    }
+
+    function recomputeHalfDownpayment() {
+      if (getCollectionBasis() !== '50% Downpayment') return;
+      const t = parseFloat(document.getElementById('col-contract-total').value) || 0;
+      document.getElementById('col-amount').value = t > 0 ? (Math.round(t * 50) / 100).toFixed(2) : '';
+    }
+
+    async function submitCollectionEntry(event) {
       event.preventDefault();
+      if (!tapLock('collection', 4000)) return;
+      const basis = getCollectionBasis();
       const clientName = document.getElementById('col-client-name').value.trim();
       const type = document.getElementById('col-type').value;
-      const amount = parseFloat(document.getElementById('col-amount').value) || 0;
-      const contractTotal = parseFloat(document.getElementById('col-contract-total').value) || amount;
-      const method = document.getElementById('col-method').value;
-      const targetDate = document.getElementById('col-target-date').value || getTodayDateStr();
+      const method = basis === 'Bill Later' ? '' : document.getElementById('col-method').value;
+      const targetDate = document.getElementById('col-target-date').value || '';
       const notes = document.getElementById('col-notes').value.trim();
+      let amount = parseFloat(document.getElementById('col-amount').value) || 0;
+      const contractInput = parseFloat(document.getElementById('col-contract-total').value) || 0;
 
-      if (amount <= 0) {
-        showToast('Enter a valid collection amount.', 'warning');
-        return;
+      if (basis === '50% Downpayment') {
+        if (contractInput <= 0) { showToast('Enter the total contract amount so the 50% can be worked out.', 'warning'); return; }
+        amount = Math.round(contractInput * 50) / 100;
+      } else if (basis === 'Reservation Fee') {
+        if (amount <= 0) { showToast('Enter the reservation fee amount.', 'warning'); return; }
+      } else {
+        amount = 0;
+        const listed = (appState.clientAccounts || []).find(c => String(c.name || '').toLowerCase().trim() === clientName.toLowerCase());
+        if (!listed) { showToast('A billed reservation must be for a listed Client Account. Add the client first under Client Accounts.', 'warning'); return; }
+        if (!targetDate) { showToast('Enter the event date so the booking is held on the calendar.', 'warning'); return; }
       }
+      const contractTotal = contractInput || amount;
+
+      let colNumber;
+      let out;
+      try { out = await issueNumberFromSheet('COL'); }
+      catch (e) { showToast('No connection to the sheet, so a new reservation number cannot be issued. Check the internet and try again.', 'error'); return; }
+      if (out && out.code === 'LOGIN_REQUIRED') {
+        authSession.clear();
+        await requireSignIn();
+        try { out = await issueNumberFromSheet('COL'); } catch (e) { out = null; }
+      }
+      if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a reservation number. Try again.', 'error'); return; }
+      colNumber = out.number;
 
       const entry = {
-        id: `COL-${String(appState.collections.length + 1).padStart(3, '0')}`,
+        id: `COL-${String(colNumber).padStart(3, '0')}`,
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
         clientName,
         type,
+        basis,
         amount,
         contractTotal,
         method,
         targetDate,
         notes,
-        status: 'Held (Unbilled)',
+        status: basis === 'Bill Later' ? 'Reserved (Bill later)' : 'Held (Unbilled)',
         cashier: appState.cashier
       };
 
@@ -3924,9 +4349,12 @@
       pushToGoogleSheets('Collections_Log', entry);
 
       document.getElementById('collection-form').reset();
+      onCollectionBasisChange();
       renderRoomRack();
       renderCollectionsTable();
-      showToast(`Collection ${entry.id} (${formatPHP(amount)}) held in Cash Box!`);
+      showToast(basis === 'Bill Later'
+        ? `Reservation ${entry.id} for ${clientName} saved. Bill the event to their A/R afterwards.`
+        : `Collection ${entry.id} (${formatPHP(amount)}, ${basis}) held in Cash Box!`);
     }
 
     function convertCollectionToSale(colId) {
@@ -3939,7 +4367,8 @@
       showConfirmDialog(
         `Issue Service Invoice & Recognize Sale (${col.id})`,
         `Convert ${col.clientName} (${col.type}) into a recognized Sale with Service Invoice? Prior deposit: ${formatPHP(col.amount)}. Remaining balance collected today: ${formatPHP(remainingBalance)}.`,
-        () => {
+        async () => {
+          if (!(await ensureNumbers({ si: true }))) return;
           const siId = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
           const today = getTodayDateStr();
           const timeNow = getCurrentTimeStr();
@@ -3968,7 +4397,7 @@
           };
 
           appState.transactions.push(txRecord);
-          appState.nextFolioReceiptNumber += 1;
+          appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
           saveAppState();
           pushToGoogleSheets('POS_Transactions', txRecord);
 
@@ -4001,9 +4430,9 @@
           </td>
           <td class="py-2.5 px-3">
             <p class="font-bold text-slate-900">${c.clientName}</p>
-            <span class="text-[10px] text-slate-500">${c.type}${c.targetDate ? ` • Target: ${c.targetDate}` : ''}</span>
+            <span class="text-[10px] text-slate-500">${c.type}${c.basis ? ` • ${c.basis}` : ''}${c.targetDate ? ` • Target: ${c.targetDate}` : ''}</span>
           </td>
-          <td class="py-2.5 px-3 font-semibold text-slate-700">${c.method}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-700">${c.method || '—'}</td>
           <td class="py-2.5 px-3 text-right font-mono">
             <span class="font-extrabold text-slate-900 block">${formatPHP(c.amount)}</span>
             ${c.contractTotal > c.amount ? `<span class="text-[10px] text-slate-400">of ${formatPHP(c.contractTotal)}</span>` : ''}
@@ -4014,7 +4443,9 @@
                 ? `<button type="button" onclick="convertCollectionToSale('${c.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px] shadow-xs transition">
                     Issue SI & Recognize Sale
                   </button>`
-                : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>`
+                : /^reserved/i.test(c.status)
+                  ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">Reserved — bill to A/R</span>`
+                  : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>`
             }
           </td>
         </tr>
@@ -4048,20 +4479,30 @@
 
     function submitCashOut(event) {
       event.preventDefault();
+      if (!tapLock('cashout')) return;
       const category = document.getElementById('co-category').value;
       const payee = document.getElementById('co-payee').value.trim();
-      const ref = document.getElementById('co-ref').value.trim() || `CV-${appState.cashOuts.length + 101}`;
+      const ref = document.getElementById('co-ref').value.trim() || localId('CV');
       const amount = parseFloat(document.getElementById('co-amount').value) || 0;
       const source = document.getElementById('co-source').value;
-      const notes = document.getElementById('co-notes').value.trim();
+      let notes = document.getElementById('co-notes').value.trim();
+      const supSel = document.getElementById('co-supplier');
+      let supplierId = supSel ? supSel.value : '';
+      const needsSupplier = /^Supplier|^Utilities/.test(category);
 
       if (amount <= 0) {
         showToast('Enter a valid amount greater than zero.', 'warning');
         return;
       }
+      if (needsSupplier && !supplierId) {
+        showToast('Pick the supplier from the list for this type of payment. If they are not listed, choose "Not on the list" and tell the owner.', 'warning');
+        return;
+      }
+      if (supplierId === '__unlisted') { supplierId = ''; notes = `[SUPPLIER NOT ON LIST] ${notes}`.trim(); }
 
       const entry = {
-        id: `PUR-${String(appState.cashOuts.length + 1).padStart(3, '0')}`,
+        id: localId('PUR'),
+        supplierId,
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
         category,
@@ -4078,12 +4519,14 @@
       pushToGoogleSheets('Cash_Out_Log', entry);
 
       document.getElementById('form-drawer-purchase').reset();
+      renderSupplierPickers();
       renderCashOutTable();
       showToast(`Purchase ${formatPHP(amount)} recorded under ${category}`);
     }
 
     function submitCashBoxInflow(event) {
       event.preventDefault();
+      if (!tapLock('cashbox')) return;
       const amount = parseFloat(document.getElementById('cb-amount').value) || 0;
       const type = document.getElementById('cb-type').value;
       const from = document.getElementById('cb-from').value.trim();
@@ -4095,7 +4538,7 @@
       }
 
       const entry = {
-        id: `CB-${String(appState.cashBoxInflows.length + 1).padStart(3, '0')}`,
+        id: localId('CB'),
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
         type,
@@ -4116,6 +4559,7 @@
 
     function submitMgmtCashOut(event) {
       event.preventDefault();
+      if (!tapLock('mgmtout')) return;
       const amount = parseFloat(document.getElementById('mo-amount').value) || 0;
       const recipient = document.getElementById('mo-recipient').value.trim();
       const notes = document.getElementById('mo-notes').value.trim();
@@ -4126,7 +4570,7 @@
       }
 
       const entry = {
-        id: `MO-${String(appState.mgmtCashOuts.length + 1).padStart(3, '0')}`,
+        id: localId('MO'),
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
         recipient,
@@ -4146,6 +4590,7 @@
 
     function submitStaffCashAdvance(event) {
       event.preventDefault();
+      if (!tapLock('cashadv')) return;
       const employeeName = document.getElementById('ca-emp-name').value.trim();
       const amount = parseFloat(document.getElementById('ca-amount').value) || 0;
       const notes = document.getElementById('ca-notes').value.trim();
@@ -4156,7 +4601,7 @@
       }
 
       const entry = {
-        id: `CA-${String(appState.staffDeductions.length + 1).padStart(3, '0')}`,
+        id: localId('CA'),
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
         employeeName,
@@ -5028,6 +5473,211 @@
       }
     }
 
+    // ---- Auditor's nightly hardcopy: everything behind the totals, so each figure can be traced ----
+    function escHtml(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    // ---- Page 1 of the nightly print: the same blocks as the paper daily sheet, filled in from the POS ----
+    function dailySheetLayout(targetDate) {
+      const P = n => (Number(n) || 0) ? formatPHP(n) : '';
+      const T = n => formatPHP(n);
+      const all = (appState.transactions || []).filter(t => t.date === targetDate);
+      const isDigital = m => m === 'GCash' || m === 'Card';
+      const bd = 'border:1px solid #444;padding:1px 4px;font-size:9px;';
+      const cell = (v, right, extra) => `<td style="${bd}${right ? 'text-align:right;font-family:monospace;' : ''}${extra || ''}">${v}</td>`;
+      const block = (title, heads, rows, totals, minRows) => {
+        const blank = Math.max(0, (minRows || 4) - rows.length);
+        const colN = heads.length;
+        const body = rows.join('') + Array.from({ length: blank }, () => `<tr>${heads.map(() => cell('&nbsp;')).join('')}</tr>`).join('');
+        const tot = totals ? `<tr style="font-weight:700;background:#eee">${totals.map((v, i) => cell(v, i > 0)).join('')}</tr>` : '';
+        return `<div><div style="text-align:center;font-weight:700;font-size:10px;margin:2px 0">${title}</div><table style="width:100%;border-collapse:collapse"><thead><tr>${heads.map(h => `<th style="${bd}background:#eee;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${body}${tot}</tbody></table></div>`;
+      };
+      const sum = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+
+      // Cash box: float + cash added by management
+      const inflows = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
+      const cashBox = block('Cash Box', ['Particular', 'Amount'],
+        [`<tr>${cell('Opening float')}${cell(T(appState.openingFloat), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`)),
+        ['Total', T((Number(appState.openingFloat) || 0) + sum(inflows, c => c.amount))], 5);
+
+      // A/R payments received (cash / gcash / cheque)
+      const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided);
+      const arPayBlock = block('A/R payments', ['Particular', 'Cash', 'Gcash', 'Cheque'],
+        arPays.map(t => `<tr>${cell(escHtml(t.detail))}${cell(P(t.paymentMethod === 'Cash' ? t.netAmount : 0), true)}${cell(P(isDigital(t.paymentMethod) ? t.netAmount : 0), true)}${cell(P(t.paymentMethod === 'Cheque' ? t.netAmount : 0), true)}</tr>`),
+        ['Total', T(sum(arPays, t => t.paymentMethod === 'Cash' ? t.netAmount : 0)), T(sum(arPays, t => isDigital(t.paymentMethod) ? t.netAmount : 0)), T(sum(arPays, t => t.paymentMethod === 'Cheque' ? t.netAmount : 0))], 5);
+
+      // Charges: charged to employees
+      const emp = all.filter(t => t.paymentMethod === 'Employee Charge' && !t.voided);
+      const chargesBlock = block('Charges', ['Particular', 'Amount'],
+        emp.map(t => `<tr>${cell(escHtml(t.id) + ' ' + escHtml(t.arAccount || t.detail))}${cell(T(t.netAmount), true)}</tr>`),
+        ['Total', T(sum(emp, t => t.netAmount))], 5);
+
+      // Cash out to management
+      const mo = (appState.mgmtCashOuts || []).filter(m => m.date === targetDate);
+      const cashOutBlock = block('Cash Out', ['Particular', 'Amount'],
+        mo.map(m => `<tr>${cell(escHtml(m.recipient || ''))}${cell(T(m.amount), true)}</tr>`),
+        ['Total', T(sum(mo, m => m.amount))], 5);
+
+      // Collections: deposits and reservation fees
+      const cols = (appState.collections || []).filter(c => c.date === targetDate);
+      const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
+        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + escHtml(c.type || '') + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
+        ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
+
+      // Cash advances to staff
+      const adv = (appState.staffDeductions || []).filter(d => d.date === targetDate && String(d.type || '').includes('Cash Advance'));
+      const advBlock = block('Cash Advance', ['Particular', 'Amount'],
+        adv.map(d => `<tr>${cell(escHtml(d.employeeName))}${cell(T(d.amount), true)}</tr>`),
+        ['Total', T(sum(adv, d => d.amount))], 5);
+
+      // Sales and take-outs (A/R column = charged to a client account)
+      const sales = all.filter(t => t.source !== 'A/R Collection' && t.paymentMethod !== 'Employee Charge');
+      const takeouts = sales.filter(t => t.salesClassification === 'Takeouts (OS Only)' && t.source !== 'Hotel' && t.source !== 'Collection Settlement');
+      const regular = sales.filter(t => !takeouts.includes(t));
+      const amt = (t, kind) => {
+        if (t.voided) return '';
+        if (kind === 'cash') return P(t.paymentMethod === 'Cash' ? t.netAmount : 0);
+        if (kind === 'dig') return P(isDigital(t.paymentMethod) ? t.netAmount : 0);
+        return P(t.paymentMethod === 'Charge / A/R' ? t.netAmount : 0);
+      };
+      const strike = t => t.voided ? 'text-decoration:line-through;color:#666;' : '';
+      const tot = (arr, kind) => T(sum(arr.filter(t => !t.voided), t => kind === 'cash' ? (t.paymentMethod === 'Cash' ? t.netAmount : 0) : kind === 'dig' ? (isDigital(t.paymentMethod) ? t.netAmount : 0) : (t.paymentMethod === 'Charge / A/R' ? t.netAmount : 0)));
+      const take = block('Take Outs', ['Items', 'Cash', 'Gcash', 'A/R'],
+        takeouts.map(t => `<tr>${cell(escHtml(t.id) + ' ' + escHtml(t.detail), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
+        ['Total', tot(takeouts, 'cash'), tot(takeouts, 'dig'), tot(takeouts, 'ar')], 12);
+      const salesBlock = block('Sales', ['OR# (OS / SI)', 'Particular', 'Cash', 'Gcash', 'A/R'],
+        regular.map(t => `<tr>${cell(escHtml(t.id), false, strike(t))}${cell(escHtml(t.source === 'Collection Settlement' ? 'Catering: ' + t.detail : (t.arAccount || t.detail || t.subType)), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
+        ['Total', '', tot(regular, 'cash'), tot(regular, 'dig'), tot(regular, 'ar')], 12);
+
+      // Purchases, grouped by type with a subtotal for each
+      const pur = (appState.cashOuts || []).filter(c => c.date === targetDate);
+      const isBank = c => /gcash|bank/i.test(String(c.source || ''));
+      const groups = {};
+      pur.forEach(c => { const k = c.category || 'Uncategorised'; (groups[k] = groups[k] || []).push(c); });
+      const purRows = [];
+      Object.keys(groups).forEach(k => {
+        const g = groups[k];
+        purRows.push(`<tr style="background:#f3f3f3;font-weight:700">${cell(escHtml(k))}${cell(T(sum(g.filter(c => !isBank(c)), c => c.amount)), true)}${cell(T(sum(g.filter(isBank), c => c.amount)), true)}</tr>`);
+        g.forEach(c => purRows.push(`<tr>${cell('&nbsp;&nbsp;' + escHtml(c.payee || c.notes || '') + (c.ref ? ' (' + escHtml(c.ref) + ')' : ''))}${cell(isBank(c) ? '' : T(c.amount), true)}${cell(isBank(c) ? T(c.amount) : '', true)}</tr>`));
+      });
+      const purBlock = block('Purchases (by type)', ['Items', 'Cash box', 'Gcash / Bank'], purRows,
+        ['Total', T(sum(pur.filter(c => !isBank(c)), c => c.amount)), T(sum(pur.filter(isBank), c => c.amount))], 12);
+
+      return `<div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:6px">${cashBox}${arPayBlock}${chargesBlock}${cashOutBlock}${colsBlock}${advBlock}</div>
+        <div style="display:grid;grid-template-columns:1.05fr 1.6fr 0.9fr;gap:6px;margin-top:6px">${take}${salesBlock}${purBlock}</div>
+        <p style="font-size:9px;color:#555;margin-top:3px">Same blocks as the handwritten daily sheet. Card payments are shown under Gcash. Voided sales are struck through and not totalled. Charged-to-employee sales are listed under Charges.</p>`;
+    }
+
+    function purchaseBreakdown(targetDate) {
+      const pur = (appState.cashOuts || []).filter(c => c.date === targetDate);
+      const isBank = c => /gcash|bank/i.test(String(c.source || ''));
+      const th = 'text-left font-bold bg-slate-100 border border-slate-300 px-1.5 py-1';
+      const td = 'border border-slate-300 px-1.5 py-0.5';
+      const tdr = td + ' text-right font-mono';
+      if (!pur.length) return `<p class="text-[11px] text-slate-500">No purchases logged for ${escHtml(targetDate)}.</p>`;
+      const supName = c => { const x = (appState.suppliers || []).find(y => y.id === c.supplierId); return x ? x.name : ((c.payee || 'No payee') + (/^Supplier|^Utilities/.test(c.category || '') ? ' (not on supplier list)' : '')); };
+      const cats = {};
+      pur.forEach(c => { const k = c.category || 'Uncategorised'; const o = cats[k] = cats[k] || { n: 0, cash: 0, bank: 0 }; o.n++; if (isBank(c)) o.bank += Number(c.amount) || 0; else o.cash += Number(c.amount) || 0; });
+      const rows = Object.entries(cats).sort((a, b) => (b[1].cash + b[1].bank) - (a[1].cash + a[1].bank)).map(([k, o]) =>
+        `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${o.n}</td><td class="${tdr}">${formatPHP(o.cash)}</td><td class="${tdr}">${formatPHP(o.bank)}</td><td class="${tdr}">${formatPHP(o.cash + o.bank)}</td></tr>`);
+      const tc = pur.filter(c => !isBank(c)).reduce((a, c) => a + (Number(c.amount) || 0), 0), tb = pur.filter(isBank).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+      rows.push(`<tr style="font-weight:700"><td class="${td}">Total purchases</td><td class="${tdr}">${pur.length}</td><td class="${tdr}">${formatPHP(tc)}</td><td class="${tdr}">${formatPHP(tb)}</td><td class="${tdr}">${formatPHP(tc + tb)}</td></tr>`);
+      const summary = `<table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['Type of purchase', 'Entries', 'Cash box', 'Gcash / Bank', 'Total'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+      const detail = pur.slice().sort((a, b) => String(a.category).localeCompare(String(b.category))).map(c =>
+        `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.category)}</td><td class="${td}">${escHtml(supName(c))}${c.supplierId ? ' <span class="font-mono">' + escHtml(c.supplierId) + '</span>' : ''}</td><td class="${td}">${escHtml(c.notes || '')}</td><td class="${td}">${escHtml(c.ref || '')}</td><td class="${td}">${isBank(c) ? 'Gcash / Bank' : 'Cash box'}</td><td class="${tdr}">${formatPHP(c.amount)}</td></tr>`);
+      const detailTbl = `<p class="font-bold text-[10px] mt-2 mb-1">Each purchase</p><table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['No.', 'Type', 'Paid to', 'Notes', 'Receipt / voucher', 'Paid from', 'Amount'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${detail.join('')}</tbody></table>`;
+      // by supplier (listed suppliers by name; anything typed in is shown as not on the list)
+      const bySup = {};
+      pur.filter(c => /^Supplier|^Utilities/.test(c.category || '')).forEach(c => { const k = supName(c); const o = bySup[k] = bySup[k] || { n: 0, t: 0 }; o.n++; o.t += Number(c.amount) || 0; });
+      const supRows = Object.entries(bySup).sort((a, b) => b[1].t - a[1].t).map(([k, o]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${o.n}</td><td class="${tdr}">${formatPHP(o.t)}</td></tr>`);
+      const supTbl = supRows.length ? `<p class="font-bold text-[10px] mt-2 mb-1">Supplier and utility payments, by supplier</p><table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['Supplier', 'Payments', 'Total'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${supRows.join('')}</tbody></table>` : '';
+      return summary + supTbl + detailTbl;
+    }
+
+    function auditorSections(targetDate) {
+      const all = appState.transactions || [];
+      const day = all.filter(t => t.date === targetDate);
+      const live = day.filter(t => !t.voided);
+      const voided = day.filter(t => t.voided);
+      const P = n => formatPHP(n);
+      const th = 'text-left font-bold bg-slate-100 border border-slate-300 px-1.5 py-1';
+      const td = 'border border-slate-300 px-1.5 py-0.5 align-top';
+      const tdr = td + ' text-right font-mono';
+      const sect = (title, body) => `<div class="border border-slate-300 p-3 rounded" style="page-break-inside:auto"><h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">${title}</h3>${body}</div>`;
+      const table = (heads, rows, empty) => rows.length
+        ? `<table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${heads.map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`
+        : `<p class="text-[11px] text-slate-500 py-1">${empty}</p>`;
+      const srcLabel = t => t.source === 'Collection Settlement' ? 'Catering POS (event)' : (t.source === 'A/R Collection' ? 'A/R payment' : (t.source === 'Hotel' ? 'Hotel' : 'Restaurant'));
+
+      // 1. Two sources of sales
+      const bySrc = { 'Daily POS - Restaurant': 0, 'Daily POS - Hotel': 0, 'Catering POS (events)': 0 };
+      live.forEach(t => {
+        if (t.source === 'A/R Collection') return;
+        if (t.source === 'Collection Settlement') bySrc['Catering POS (events)'] += t.netAmount;
+        else if (t.source === 'Hotel') bySrc['Daily POS - Hotel'] += t.netAmount;
+        else bySrc['Daily POS - Restaurant'] += t.netAmount;
+      });
+      const srcTotal = Object.values(bySrc).reduce((a, b) => a + b, 0);
+      const srcHtml = sect('4. Net Sales by Source (Daily POS and Catering POS)', table(['Source', 'Net sales'],
+        Object.entries(bySrc).map(([k, v]) => `<tr><td class="${td}">${k}</td><td class="${tdr}">${P(v)}</td></tr>`)
+          .concat([`<tr><td class="${td} font-bold">Total net sales</td><td class="${tdr} font-bold">${P(srcTotal)}</td></tr>`]), ''));
+
+      // 2. Document number control
+      const nums = (prefix) => {
+        const re = new RegExp(prefix + '-(\\d+)', 'gi');
+        const mine = new Set(); const every = new Set();
+        day.forEach(t => { let m; const str = String(t.id); re.lastIndex = 0; while ((m = re.exec(str))) mine.add(parseInt(m[1], 10)); });
+        all.forEach(t => { let m; const str = String(t.id); re.lastIndex = 0; while ((m = re.exec(str))) every.add(parseInt(m[1], 10)); });
+        const list = [...mine].sort((a, b) => a - b);
+        const gaps = [];
+        if (list.length) for (let n = list[0]; n <= list[list.length - 1]; n++) if (!every.has(n)) gaps.push(n);
+        const pad = prefix === 'SI' ? 4 : 0;
+        const f = n => `${prefix}-${pad ? String(n).padStart(pad, '0') : n}`;
+        return { count: list.length, first: list.length ? f(list[0]) : '—', last: list.length ? f(list[list.length - 1]) : '—', gaps: gaps.map(f) };
+      };
+      const os = nums('OS'), si = nums('SI');
+      const numHtml = sect('5. Document Number Control (OS and SI series)', table(['Series', 'Used today', 'First', 'Last', 'Missing in between'],
+        [['Order Slip (OS)', os], ['Service Invoice (SI)', si]].map(([n, o]) =>
+          `<tr><td class="${td}">${n}</td><td class="${tdr}">${o.count}</td><td class="${td}">${o.first}</td><td class="${td}">${o.last}</td><td class="${td}">${o.gaps.length ? o.gaps.join(', ') : 'None'}</td></tr>`), ''));
+
+      // 3. Payment method summary
+      const tender = {};
+      live.forEach(t => { if (t.source === 'A/R Collection') return; tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
+      const arPay = live.filter(t => t.source === 'A/R Collection').reduce((s, t) => s + t.netAmount, 0);
+      const dayCol = (appState.collections || []).filter(c => c.date === targetDate);
+      const colTotal = dayCol.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const tenderRows = Object.entries(tender).map(([k, v]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${P(v)}</td></tr>`);
+      tenderRows.push(`<tr><td class="${td}">A/R payments collected (not a sale)</td><td class="${tdr}">${P(arPay)}</td></tr>`);
+      tenderRows.push(`<tr><td class="${td}">Deposits / reservation fees received (not a sale)</td><td class="${tdr}">${P(colTotal)}</td></tr>`);
+      const tenderHtml = sect('6. Payment Methods and Money Received', table(['Item', 'Amount'], tenderRows, ''));
+
+      // 4. Every transaction
+      const txRows = day.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map(t =>
+        `<tr${t.voided ? ' style="text-decoration:line-through;color:#64748b"' : ''}><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.time)}</td><td class="${td}">${escHtml(srcLabel(t))}</td><td class="${td}">${escHtml(t.detail || t.subType || '')}</td><td class="${td}">${escHtml(t.paymentMethod)}${t.refNumber ? ' #' + escHtml(t.refNumber) : ''}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.cashier)}</td></tr>`);
+      const txHtml = sect(`7. All Transactions (${day.length}; struck-through lines are voided)`, table(['No.', 'Time', 'Source', 'Detail', 'Payment', 'Net', 'Cashier'], txRows, 'No transactions on this date.'));
+
+      // 5. Voids
+      const voidRows = voided.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.voidReason || 'Reason is on the sheet audit log')}</td></tr>`);
+      const voidHtml = sect(`8. Voided Transactions (${voided.length})`, table(['No.', 'Amount', 'Reason'], voidRows, 'None.'));
+
+      // 6. Deposits
+      const colRows = dayCol.map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.clientName)}</td><td class="${td}">${escHtml(c.type)}</td><td class="${td}">${escHtml(c.method || '')}</td><td class="${tdr}">${P(c.amount)}</td><td class="${td}">${escHtml(c.status || '')}</td></tr>`);
+      const colHtml = sect('9. Collections: Deposits and Reservation Fees Received (held, not sales)', table(['No.', 'Client', 'Type', 'Method', 'Amount', 'Status'], colRows, 'None.'));
+
+      // 7. A/R
+      const arCharges = live.filter(t => t.paymentMethod === 'Charge / A/R');
+      const arRows = arCharges.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.arAccount || t.detail)}</td><td class="${tdr}">${P(t.netAmount)}</td></tr>`)
+        .concat(live.filter(t => t.source === 'A/R Collection').map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.detail)} (payment received)</td><td class="${tdr}">-${P(t.netAmount)}</td></tr>`));
+      const arHtml = sect('10. Charged to A/R and A/R Payments Received', table(['No.', 'Account', 'Amount'], arRows, 'None.'));
+
+      // 8. Cash going out
+      const outRows = (appState.cashOuts || []).filter(c => c.date === targetDate).map(c => `<tr><td class="${td}">Purchase</td><td class="${td}">${escHtml(c.category)} - ${escHtml(c.payee || '')} ${c.ref ? '(' + escHtml(c.ref) + ')' : ''}</td><td class="${td}">${escHtml(c.source || '')}</td><td class="${tdr}">${P(c.amount)}</td></tr>`)
+        .concat((appState.staffDeductions || []).filter(d => d.date === targetDate).map(d => `<tr><td class="${td}">Staff</td><td class="${td}">${escHtml(d.employeeName)} - ${escHtml(d.type)}</td><td class="${td}"></td><td class="${tdr}">${P(d.amount)}</td></tr>`))
+        .concat((appState.mgmtCashOuts || []).filter(m => m.date === targetDate).map(m => `<tr><td class="${td}">To management</td><td class="${td}">${escHtml(m.recipient)}</td><td class="${td}"></td><td class="${tdr}">${P(m.amount)}</td></tr>`))
+        .concat((appState.cashBoxInflows || []).filter(c => c.date === targetDate).map(c => `<tr><td class="${td}">Cash added</td><td class="${td}">${escHtml(c.type)} from ${escHtml(c.from || '')}</td><td class="${td}"></td><td class="${tdr}">+${P(c.amount)}</td></tr>`));
+      const outHtml = sect('11. Cash Out, Staff Advances and Cash Added', table(['Kind', 'Detail', 'Drawer', 'Amount'], outRows, 'None.'));
+
+      return `<div class="space-y-3">${srcHtml}${numHtml}${tenderHtml}${txHtml}${voidHtml}${colHtml}${arHtml}${outHtml}</div>`;
+    }
+
     function printDailySummary() {
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
       const tierTakeouts = document.getElementById('sum-tier-takeouts').textContent;
@@ -5052,13 +5702,17 @@
           <div class="flex justify-between items-end border-b-2 border-slate-900 pb-3">
             <div>
               <h1 class="text-lg font-extrabold tracking-tight">EYNS' HOTEL & RESTAURANT</h1>
-              <p class="text-[11px] text-slate-600">Catanauan, Quezon • Daily Cash Box & Sales Reconciliation</p>
+              <p class="text-[11px] text-slate-600">Barangay 2, Catanauan, Quezon • Daily Cash Box & Sales Reconciliation</p>
             </div>
             <div class="text-right font-mono text-[11px]">
               <p><strong>Date:</strong> ${targetDate}</p>
               <p><strong>Shift:</strong> ${appState.cashier}</p>
             </div>
           </div>
+
+          ${dailySheetLayout(targetDate)}
+          <div style="page-break-before:always"></div>
+          <p class="font-bold text-[11px]">Supporting detail for ${targetDate}</p>
 
           <div class="grid grid-cols-2 gap-4">
             <div class="border border-slate-300 p-3 rounded">
@@ -5089,11 +5743,15 @@
           </div>
 
           <div class="border border-slate-300 p-3 rounded">
-            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases & Expenses by Category</h3>
-            <div class="space-y-1">${catListHtml}</div>
+            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases by Type (Cash Box and Gcash / Bank)</h3>
+            ${purchaseBreakdown(targetDate)}
           </div>
 
-          <div class="grid grid-cols-3 gap-6 pt-8 text-center text-[11px]">
+          ${auditorSections(targetDate)}
+
+          <p class="text-[10px] text-slate-500">Printed ${escHtml(new Date().toLocaleString('en-PH'))} by ${escHtml(appState.cashier)} from the till. Figures come from the POS sheet and anything this device has not yet sent.${readOutbox().length ? ' <strong>Warning: ' + readOutbox().length + ' change(s) on this device are not yet saved to the sheet.</strong>' : ''}</p>
+
+          <div class="grid grid-cols-3 gap-6 pt-8 text-center text-[11px]" style="page-break-inside:avoid">
             <div class="border-t border-slate-800 pt-1">Prepared By (Cashier)</div>
             <div class="border-t border-slate-800 pt-1">Checked By (Supervisor)</div>
             <div class="border-t border-slate-800 pt-1">Approved By (Management)</div>
@@ -5101,7 +5759,7 @@
         </div>
       `;
 
-      showPrintPreviewModal(`Daily Sales Summary — ${targetDate}`, html, 'max-w-[680px]');
+      showPrintPreviewModal(`Daily Sales Summary — ${targetDate}`, html, 'max-w-[820px]');
     }
 
     function showPrintPreviewModal(title, innerHtml, widthClass = 'max-w-[380px]') {
@@ -5125,6 +5783,7 @@
       document.getElementById('summary-date-filter').value = getTodayDateStr();
       updateSheetsBadge();
       renderClientAccountDropdowns();
+      renderSupplierPickers();
       renderCategoryPills();
       renderMenuGrid();
       setOrderType(currentOrder.orderType || 'Dine-In');
@@ -5143,6 +5802,7 @@
       startLiveClock();
       refreshAllViews();
       updateOutboxPill();
+      onCollectionBasisChange();
       requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false); });
     };
   </script>
