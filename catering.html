@@ -3090,6 +3090,10 @@
       const [isStaffOpen, setIsStaffOpen] = useState(false);
       const [staffList, setStaffList] = useState([]);
       const [staffLoading, setStaffLoading] = useState(false);
+      const builderDeviceId = (() => { try { let v = localStorage.getItem('eyns_builder_device_id'); if (!v) { v = 'BLD-' + Math.random().toString(36).slice(2, 8).toUpperCase(); localStorage.setItem('eyns_builder_device_id', v); } return v; } catch (e) { return 'BLD-TEMP'; } })();
+      const [payDevice, setPayDevice] = useState({ id: '', name: '' });
+      // Payments are taken on the designated POS tablet only (the cashbox is there). Until one is designated, any device may record.
+      const paymentsHere = !payDevice.id || payDevice.id === builderDeviceId;
       const myRole = authInfo.authRequired ? (authUser ? authUser.role : '') : 'owner';
       const isOwner = myRole === 'owner';
       const canBillEvents = myRole === 'owner' || myRole === 'sales';
@@ -3130,6 +3134,12 @@
         }
       };
 
+      const handleClearLocalQuotes = () => {
+        if (!window.confirm('Delete ALL quotes and the current draft saved on THIS device?\n\nUse this only to clear test quotes. Quotes already saved to the Google Sheet are not touched here, and nothing can be undone.')) return;
+        if (!window.confirm('Are you sure? This cannot be undone.')) return;
+        try { localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT); } catch (e) {}
+        window.location.reload();
+      };
       const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [] })); showToast('Signed out.'); };
 
       const handleChangePin = async () => {
@@ -3191,6 +3201,7 @@
         setPosStatus(p => ({ ...p, loading: true }));
         try {
           const d = await fetchPosData(posUrl, posKey);
+          if (d.control) setPayDevice({ id: d.control.builderDeviceId || '', name: d.control.builderDeviceName || '' });
           setPosData({
             clientAccounts: d.clientAccounts || [],
             arLedger: d.arLedger || [],
@@ -3620,9 +3631,19 @@
         const hist = addHistory('beo', 'BEO details saved');
         await handleSaveCurrentQuoteToLog({ quoteHistory: hist });
       };
+      const claimPaymentDevice = async () => {
+        if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
+        if (!window.confirm('Make THIS device the only place where quotation payments are recorded?\n\nDo this on the POS tablet, the one with the cashbox. Other devices can still make and confirm quotes, but cannot record payments.')) return;
+        try {
+          const out = await postPosAction(posUrl, posKey, 'Device_Claim_POS', { device_id: builderDeviceId, name: 'POS tablet', page: 'builder' });
+          if (out.control) setPayDevice({ id: out.control.builderDeviceId || '', name: out.control.builderDeviceName || '' });
+          showToast('This device now takes payments.');
+        } catch (err) { showToast(`Could not set: ${err.message}`); }
+      };
       const recordPayment = async () => {
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
         if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Press Record again.'); return; }
+        if (!paymentsHere) { showToast(`Payments are received at the POS tablet${payDevice.name ? ' (' + payDevice.name + ')' : ''}, where the cashbox is. Confirm the quote here, then take the payment there.`); return; }
         if (!canCollect) { showToast('Payments are recorded by the cashier or the owner.'); return; }
         if (eventPosting) { showToast('This event is already billed. Record further payments in the POS.'); return; }
         const amt = Math.round((Number(payForm.amount) || 0) * 100) / 100;
@@ -4558,7 +4579,9 @@
                 ]} />
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
                   { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
-                  { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) }
+                  { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) },
+                  ...(isOwner ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'POS tablet only', onClick: claimPaymentDevice }] : []),
+                  { label: 'Clear saved quotes on this device', hint: 'test data only', onClick: handleClearLocalQuotes }
                 ]} />
                 <HeaderMenu icon="🔑" label={authUser ? `${authUser.name} · ${authUser.role}` : authInfo.authRequired ? 'Sign in' : 'Access'} dot={authUser ? 'ok' : authInfo.authRequired ? 'warn' : (authInfo.known && authInfo.setupNeeded ? 'warn' : '')} items={[
                   ...(authUser ? [{ label: 'Change my PIN', onClick: handleChangePin }, { label: 'Sign out', onClick: handleSignOut }] : []),
@@ -5119,9 +5142,10 @@
                               </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <button type="button" disabled={isRecordingPay} onClick={recordPayment} className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-50 active:scale-95 transition">{isRecordingPay ? 'Recording…' : 'Record in POS Collections'}</button>
+                              <button type="button" disabled={isRecordingPay || !paymentsHere} onClick={recordPayment} className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-50 active:scale-95 transition">{isRecordingPay ? 'Recording…' : 'Record in POS Collections'}</button>
                               <span className="text-[11px] text-espresso-800/70">Under: <strong>{billingClientName || 'no client name yet'}</strong></span>
                             </div>
+                            {!paymentsHere && <div className="text-[11px] font-semibold text-amber-900">Payments are received at the POS tablet{payDevice.name ? ` (${payDevice.name})` : ''}, where the cashbox is. You can confirm the quote on this device; record the payment there.</div>}
                             {!canCollect && <div className="text-[11px] font-semibold text-amber-900">Payments are recorded by the cashier or the owner. Your role can view this only.</div>}
                           </div>
                         )}
