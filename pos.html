@@ -63,7 +63,10 @@
       </div>
     </form>
   </div>
-  <div id="outbox-pill" class="hidden fixed bottom-3 left-3 z-[250] px-3 py-1.5 rounded-full bg-amber-500 text-emerald-950 text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
+  <div id="outbox-bar" class="fixed bottom-3 left-3 z-[250] flex items-center gap-2 no-print">
+    <div id="outbox-pill" class="px-3 py-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
+    <button type="button" onclick="downloadBackup()" class="px-2.5 py-1.5 rounded-full bg-stone-800 text-white text-[11px] font-bold shadow-lg" title="Save a copy of everything not yet sent, plus today's records, to a file">Backup</button>
+  </div>
 
 
   <!-- Toast Notification Banner -->
@@ -153,6 +156,17 @@
           <span class="hidden md:inline">Client A/R</span>
         </button>
 
+        <button id="control-btn" onclick="openControlModal()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Owner control: devices, till, start fresh">
+          <i class="fa-solid fa-sliders"></i>
+          <span class="hidden md:inline">Control</span>
+        </button>
+
+        <button onclick="openPayablesModal()" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Payables: what we owe suppliers">
+          <i class="fa-solid fa-file-invoice-dollar"></i>
+          <span class="hidden md:inline">Payables</span>
+          <span id="pay-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
+        </button>
+
         <button onclick="openSuppliersModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Supplier's List">
           <i class="fa-solid fa-truck-field"></i>
           <span class="hidden md:inline">Suppliers</span>
@@ -174,6 +188,8 @@
       </div>
     </div>
   </header>
+  <div id="till-banner" class="hidden"></div>
+  <div id="payables-banner" class="hidden" onclick="openPayablesModal()"></div>
 
   <!-- MAIN CONTENT WORKSPACE -->
   <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 no-print">
@@ -588,18 +604,23 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Purchase / Expense Category *</label>
             <select id="co-category" required class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
-              <option value="Daily Purchases for Restaurant">Daily Purchases for Restaurant (Palengke, Ice, Produce)</option>
-              <option value="Catering Purchases">Catering Purchases</option>
-              <option value="Event Assets Purchases">Event Assets Purchases</option>
-              <option value="Building Assets">Building Assets</option>
-              <option value="Business Assets">Business Assets</option>
-              <option value="Maintenance & Repair">Maintenance & Repair</option>
-              <option value="Utilities">Utilities (Electricity, Water, LPG, Internet)</option>
-              <option value="Supplier - Meat">Supplier — Meat</option>
-              <option value="Supplier - Liquors & Beverages">Supplier — Liquors & Beverages</option>
-              <option value="Supplier - Groceries & Dry Goods">Supplier — Groceries & Dry Goods</option>
-              <option value="Taxes & Permits">Taxes & Permits</option>
-              <option value="Representation">Representation</option>
+              <option value="">— Choose the type of payment —</option>
+              <optgroup label="Utilities"><option value="Utilities">Utilities (Electricity, Water, LPG, Internet)</option></optgroup>
+              <optgroup label="Supplier payments (include their delivery fees)">
+                <option value="Supplier - Meat">Supplier — Meat</option>
+                <option value="Supplier - Liquors & Beverages">Supplier — Liquors & Beverages</option>
+                <option value="Supplier - Groceries & Dry Goods">Supplier — Groceries & Dry Goods</option>
+              </optgroup>
+              <optgroup label="Daily restaurant purchases"><option value="Daily Purchases for Restaurant">Daily Purchases for Restaurant (Palengke, Ice, Produce)</option></optgroup>
+              <optgroup label="Online orders"><option value="Online Orders (COD)">Online Orders (COD) — write what was bought</option></optgroup>
+              <optgroup label="Maintenance and repair"><option value="Maintenance & Repair">Maintenance & Repair</option></optgroup>
+              <optgroup label="Assets">
+                <option value="Event Assets Purchases">Event Assets Purchases</option>
+                <option value="Building Assets">Building Assets</option>
+                <option value="Business Assets">Business Assets</option>
+              </optgroup>
+              <optgroup label="Catering"><option value="Catering Purchases">Catering Purchases</option></optgroup>
+              <optgroup label="Other"><option value="Taxes & Permits">Taxes & Permits</option><option value="Representation">Representation</option></optgroup>
             </select>
           </div>
           <div>
@@ -1387,6 +1408,109 @@
     </div>
   </div>
 
+  <div id="payables-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-file-invoice-dollar text-amber-400 text-lg"></i>
+          <div>
+            <h3 class="text-base font-extrabold">Payables: what we owe suppliers</h3>
+            <p class="text-[11px] text-emerald-300">Record each delivery when it arrives. Pay it when it is due. Paying a bill is not a new purchase.</p>
+          </div>
+        </div>
+        <button onclick="closeModal('payables-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
+        <div id="pay-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        <form id="bill-form" onsubmit="submitBill(event)" class="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Record a delivery / bill received</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Supplier *</label><select id="bill-sup" required onchange="onBillSupplierChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Delivery / invoice date *</label><input type="date" id="bill-date" required onchange="onBillSupplierChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Invoice / DR #</label><input type="text" id="bill-no" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Type of purchase *</label><select id="bill-type" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Amount (₱) *</label><input type="number" step="0.01" min="0.01" id="bill-amount" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold focus:outline-none" /></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Due date (worked out from their terms)</label><input type="date" id="bill-due" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <div class="sm:col-span-3"><label class="block font-bold text-slate-700 mb-1">Notes (items, delivery fee, etc.)</label><input type="text" id="bill-notes" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></div>
+            <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">+ Save Bill</button>
+          </div>
+        </form>
+        <div class="border border-stone-200 rounded-2xl overflow-hidden">
+          <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 flex items-center justify-between">
+            <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Bills</span>
+            <select id="bill-filter" onchange="renderPayables()" class="px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold"><option value="open">Still owed</option><option value="all">All (including paid and voided)</option></select>
+          </div>
+          <div class="overflow-x-auto max-h-80">
+            <table class="w-full text-left border-collapse">
+              <thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Supplier</th><th class="py-2 px-3">Invoice</th><th class="py-2 px-3">Type</th><th class="py-2 px-3">Due</th><th class="py-2 px-3 text-right">Amount</th><th class="py-2 px-3 text-right">Paid</th><th class="py-2 px-3 text-right">Balance</th><th class="py-2 px-3 text-center">Actions</th></tr></thead>
+              <tbody id="bill-tbody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="bg-amber-50/50 border border-amber-200 rounded-2xl p-4 space-y-2">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Statement check: compare with the supplier's monthly bill</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Supplier</label><select id="chk-sup" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Month</label><input type="month" id="chk-month" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <button type="button" onclick="runStatementCheck()" class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold">Check</button>
+          </div>
+          <div id="chk-out" class="text-[11px] text-slate-700"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="bill-pay-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <form onsubmit="submitBillPayment(event)" class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3 flex items-center justify-between"><h3 class="font-extrabold text-sm">Pay supplier bill</h3><button type="button" onclick="closeModal('bill-pay-modal')" class="w-7 h-7 rounded-lg bg-emerald-900 hover:bg-emerald-800 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="p-5 space-y-3 text-xs">
+        <p id="bp-info" class="font-semibold text-slate-800"></p>
+        <input type="hidden" id="bp-bill-id" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block font-bold text-slate-700 mb-1">Amount paid (₱) *</label><input type="number" step="0.01" min="0.01" id="bp-amount" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" /></div>
+          <div><label class="block font-bold text-slate-700 mb-1">Paid from *</label><select id="bp-source" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"><option value="Cash Drawer">Cash Box</option><option value="GCash / Bank">GCash / Bank</option></select></div>
+        </div>
+        <div><label class="block font-bold text-slate-700 mb-1">Receipt / voucher #</label><input type="text" id="bp-ref" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" /></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Record payment</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="control-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5"><i class="fa-solid fa-sliders text-amber-400 text-lg"></i><div><h3 class="text-base font-extrabold">Owner Control</h3><p class="text-[11px] text-emerald-300">Manage the tablet and the laptop from one place.</p></div></div>
+        <button onclick="closeModal('control-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
+        <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4"><h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-2">This device</h4><div id="ctl-this"></div></div>
+        <div class="border border-stone-200 rounded-2xl overflow-hidden">
+          <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-slate-800 uppercase tracking-wider text-[11px]">Devices</div>
+          <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
+        </div>
+        <div class="border border-rose-200 bg-rose-50/40 rounded-2xl p-4 space-y-3">
+          <h4 class="font-bold text-rose-900 uppercase tracking-wider text-[11px]">Start fresh</h4>
+          <p class="text-slate-700">Clears all sales, payments, collections, purchases, cash-box entries, supplier bills and the audit log, and restarts the numbers at OS-1001, SI-0501 and COL-001. A backup copy of the whole spreadsheet is saved to your Google Drive first. Every device clears its own saved copy the next time it connects. Menu, rooms and staff accounts are kept.</p>
+          <div id="ctl-warn" class="hidden p-2.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 font-bold"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-clients" checked /> Also clear clients and point persons</label>
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-suppliers" checked /> Also clear the Supplier's List</label>
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-quotes" checked /> Also clear the Quotes_Log tab</label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <div><label class="block font-bold text-slate-700 mb-1">Type START FRESH</label><input type="text" id="ctl-confirm" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Your owner PIN</label><input type="password" id="ctl-pin" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <button type="button" id="ctl-go" onclick="startFreshFromApp()" class="py-2.5 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold">Start fresh (backs up first)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="client-accounts-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
@@ -1648,8 +1772,14 @@
       };
     }
 
+    // ---- This device's identity and the owner's control settings (which device is the till, data version) ----
+    const DEVICE_KEY = 'eyns_pos_device_id', DEVNAME_KEY = 'eyns_pos_device_name', EPOCH_KEY = 'eyns_pos_epoch', CONTROL_KEY = 'eyns_pos_control';
+    const hadAppDataAtLoad = (() => { try { return !!localStorage.getItem(STORAGE_KEY); } catch (e) { return false; } })();
+    const deviceId = (() => { let v = null; try { v = localStorage.getItem(DEVICE_KEY); } catch (e) {} if (!v) { v = 'DEV-' + Math.random().toString(36).slice(2, 8).toUpperCase(); try { localStorage.setItem(DEVICE_KEY, v); } catch (e) {} } return v; })();
+    let control = (() => { try { return JSON.parse(localStorage.getItem(CONTROL_KEY) || 'null') || {}; } catch (e) { return {}; } })();
     let appState = loadAppState();
     if (!Array.isArray(appState.suppliers)) appState.suppliers = [];
+    if (!Array.isArray(appState.supplierBills)) appState.supplierBills = [];
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
     let selectedClientAccountName = '';
@@ -1829,7 +1959,7 @@
               arStatus: isCharge ? (arInfo?.status || String(t.status || 'Unpaid')) : String(t.status || 'Paid'),
               voided: /void|cancelled/i.test(String(t.status || '')) || arInfo?.status === 'Voided',
               arPaid: arInfo ? arInfo.amount_paid : 0,
-              voidReason: '',
+              voidReason: /^void/i.test(String(t.status || '')) ? String(t.status).replace(/^void(ed)?\s*-?\s*/i, '') : '',
               collectedDate: arInfo?.collection_date || '',
               collectedMethod: (arInfo?.status === 'Paid' || arInfo?.status === 'Overpaid') ? 'Cash' : '',
               cashier: String(t.cashier || appState.cashier)
@@ -1847,6 +1977,9 @@
             time: extractTimeFromTimestamp(c.timestamp),
             category: String(c.category || 'Daily Purchases for Restaurant'),
             supplierId: String(c.supplier_id || ''),
+            billId: String(c.bill_id || ''),
+            voided: /^void/i.test(String(c.status || '')),
+            voidReason: String(c.void_reason || ''),
             payee: String(c.payee_supplier || ''),
             ref: String(c.receipt_ref || ''),
             amount: Number(c.amount) || 0,
@@ -1959,11 +2092,20 @@
           })).filter(c => c.name);
         }
 
+        if (payload.control) applyControl(payload.control);
         serverHasSuppliers = payload.suppliers !== undefined;
         if (Array.isArray(payload.suppliers)) appState.suppliers = payload.suppliers;
+        if (Array.isArray(payload.supplierBills)) {
+          appState.supplierBills = payload.supplierBills.filter(b => b.bill_id).map(b => ({
+            id: String(b.bill_id), supplierId: String(b.supplier_id || ''), supplierName: String(b.supplier_name || ''), invoiceNo: String(b.invoice_no || ''),
+            date: formatAnyDate(b.invoice_date || b.timestamp), dueDate: b.due_date ? formatAnyDate(b.due_date) : '', category: String(b.category || ''),
+            amount: Number(b.amount) || 0, notes: String(b.notes || ''), voided: /^void/i.test(String(b.status || '')), voidReason: String(b.void_reason || ''), cashier: String(b.cashier || '')
+          }));
+        }
         reapplyUnsaved(syncStartedAt);
         ensureClientAccountsFromTransactions();
         isSheetConnected = true;
+        if (!readOutbox().length) markSaved();
         saveAppState();
         updateSheetsBadge(true);
         refreshAllViews();
@@ -2022,7 +2164,7 @@
     }
 
     function applySignedInUser(user) {
-      if (user && user.role) { currentRole = user.role; try { renderSuppliersDirectory(); } catch (e) {} }
+      if (user && user.role) { currentRole = user.role; try { renderSuppliersDirectory(); renderTillState(); } catch (e) {} }
       const sel = document.getElementById('cashier-select');
       if (sel && user) {
         sel.innerHTML = '';
@@ -2043,6 +2185,7 @@
         try {
           const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`);
           info = await r.json();
+          if (info && info.epoch) checkEpoch(info.epoch);
         } catch (e) { return true; } // offline: work locally, the outbox will retry
         if (!info || !info.authRequired) return true;
         const have = authSession.get();
@@ -2071,15 +2214,143 @@
     const SNAPSHOT_SHEETS = ['Parked_Tabs_Sync', 'Rooms_Master'];
     function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
     function writeOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (e) {} updateOutboxPill(); }
+    // ---- Owner control: till lock, device status, "start fresh" ----
+    function deviceLabel() { try { return localStorage.getItem(DEVNAME_KEY) || ''; } catch (e) { return ''; } }
+    function tillAllowed() { return !control.posDeviceId || control.posDeviceId === deviceId; }
+    function isClaimedTill() { return !!control.posDeviceId && control.posDeviceId === deviceId; }
+    function requireTill() {
+      if (tillAllowed()) return true;
+      showToast(`This device is not the POS tablet${control.posDeviceName ? ' (' + control.posDeviceName + ')' : ''}. Sales and cash entries are off here. The owner can switch the till in Control.`, 'warning');
+      return false;
+    }
+    function failedCount() { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) { return 0; } }
+    let _wiping = false;
+    // The owner started fresh on another device: clear this device's saved copy (including unsent test entries) and reload.
+    function checkEpoch(serverEpoch) {
+      if (!serverEpoch || _wiping) return;
+      let local = null; try { local = localStorage.getItem(EPOCH_KEY); } catch (e) {}
+      if (!local) local = hadAppDataAtLoad ? 'E0' : null;
+      if (local === null || local === serverEpoch) { try { localStorage.setItem(EPOCH_KEY, serverEpoch); } catch (e) {} return; }
+      _wiping = true;
+      try { [STORAGE_KEY, OUTBOX_KEY, FAILED_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch); } catch (e) {}
+      alert('The owner started fresh. This device has cleared its saved copy and will reload from the sheet.');
+      location.reload();
+    }
+    function applyControl(c) {
+      if (!c) return;
+      control = Object.assign({}, control, c);
+      try { localStorage.setItem(CONTROL_KEY, JSON.stringify({ epoch: control.epoch, posDeviceId: control.posDeviceId, posDeviceName: control.posDeviceName })); } catch (e) {}
+      checkEpoch(control.epoch);
+      renderTillState();
+      if (document.getElementById('control-modal') && !document.getElementById('control-modal').classList.contains('hidden')) renderControlModal();
+    }
+    function renderTillState() {
+      const el = document.getElementById('till-banner');
+      const btn = document.getElementById('control-btn');
+      if (btn) btn.classList.toggle('hidden', !isOwnerRole());
+      if (!el) return;
+      if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
+      el.className = 'no-print bg-slate-800 text-white text-xs font-bold px-4 py-2 text-center';
+      el.innerHTML = `ADMIN MODE: this is not the POS tablet${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off on this device. You can still manage suppliers, payables, voids, reports and Control.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold">Use this device as the till</button>' : ''}`;
+    }
+    async function directPost(sheet, data) {
+      const sess = authSession.get();
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || ''), data }) });
+        return await r.json();
+      } finally { clearTimeout(to); }
+    }
+    async function sendHeartbeat() {
+      try {
+        const out = await directPost('Device_Heartbeat', { device_id: deviceId, name: deviceLabel() || deviceId, unsent: readOutbox().length, failed: failedCount(), lastSavedAt: lastSavedMs() ? new Date(lastSavedMs()).toISOString() : '', page: 'pos' });
+        if (out && out.ok && out.control) applyControl(out.control);
+      } catch (e) {}
+    }
+    setInterval(sendHeartbeat, 60000);
+    async function claimTill() {
+      if (!isOwnerRole()) { showToast('Only the owner can choose the POS device.', 'warning'); return; }
+      const name = (window.prompt('Name this device (for example: Tablet or Laptop):', deviceLabel() || (tillAllowed() && !control.posDeviceId ? 'Tablet' : 'Laptop')) || '').trim();
+      if (!name) return;
+      if (control.posDeviceId && control.posDeviceId !== deviceId && !window.confirm(`The till is now "${control.posDeviceName || control.posDeviceId}". Make THIS device the till instead? Only one device can take sales. Entries still waiting on the old device will still be saved when it reconnects.`)) return;
+      try { localStorage.setItem(DEVNAME_KEY, name); } catch (e) {}
+      try {
+        const out = await directPost('Device_Claim_POS', { device_id: deviceId, name });
+        if (out && out.ok) { applyControl(out.control); showToast(`${name} is now the POS tablet.`); }
+        else showToast((out && out.error) || 'Could not change the till.', 'error');
+      } catch (e) { showToast('No connection. The till can only be changed while online.', 'error'); }
+    }
+    function relTime(iso) {
+      if (!iso) return 'never';
+      const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+      if (isNaN(m)) return String(iso);
+      if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; if (m < 1440) return `${Math.round(m / 60)} h ago`; return `${Math.round(m / 1440)} d ago`;
+    }
+    function openControlModal() {
+      if (!isOwnerRole()) { showToast('Only the owner can open Control.', 'warning'); return; }
+      sendHeartbeat().then(() => syncFromGoogleSheets(false)).then(renderControlModal);
+      renderControlModal();
+      openModal('control-modal');
+    }
+    function renderControlModal() {
+      const me = document.getElementById('ctl-this');
+      if (!me) return;
+      const role = !control.posDeviceId ? 'No till chosen yet (any device can sell)' : (control.posDeviceId === deviceId ? 'This device IS the POS tablet' : `This device is in admin mode. The till is "${control.posDeviceName || control.posDeviceId}".`);
+      me.innerHTML = `<p class="font-bold text-slate-900">${escHtml(deviceLabel() || deviceId)} <span class="font-mono text-[10px] text-slate-400">${escHtml(deviceId)}</span></p><p class="text-slate-600">${escHtml(role)}</p>` + (control.posDeviceId === deviceId ? '' : `<button type="button" onclick="claimTill()" class="mt-2 px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">${control.posDeviceId ? 'Use this device as the till' : 'Make this device the POS tablet'}</button>`);
+      const devs = control.devices || [];
+      const anyUnsent = devs.some(d => Number(d.unsent) > 0 && d.device_id !== deviceId);
+      document.getElementById('ctl-devices').innerHTML = devs.length ? devs.map(d => {
+        const stale = d.last_seen && Date.now() - new Date(d.last_seen).getTime() > 5 * 60000;
+        return `<tr><td class="py-2 px-3 font-bold">${escHtml(d.name || d.device_id)}${d.device_id === control.posDeviceId ? ' <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">POS</span>' : ''}${d.device_id === deviceId ? ' <span class="text-[10px] text-slate-400">(this device)</span>' : ''}</td><td class="py-2 px-3">${escHtml(d.user || '')}</td><td class="py-2 px-3 ${stale ? 'text-rose-700 font-bold' : ''}">${escHtml(relTime(d.last_seen))}${stale ? ' (not seen recently)' : ''}</td><td class="py-2 px-3 text-right font-mono ${Number(d.unsent) > 0 ? 'text-rose-700 font-bold' : ''}">${Number(d.unsent) || 0}</td><td class="py-2 px-3">${escHtml(relTime(d.last_saved_at))}</td></tr>`;
+      }).join('') : '<tr><td colspan="5" class="py-4 text-center text-slate-400">No devices have reported in yet.</td></tr>';
+      const warn = document.getElementById('ctl-warn');
+      warn.classList.toggle('hidden', !anyUnsent);
+      warn.textContent = 'Another device still has changes it has not sent. Starting fresh now would throw those away. Wait until its "Unsent" count is 0 if any of it is real.';
+    }
+    async function startFreshFromApp() {
+      if (!isOwnerRole()) return;
+      const confirmText = document.getElementById('ctl-confirm').value.trim();
+      const pin = document.getElementById('ctl-pin').value;
+      if (confirmText.toUpperCase() !== 'START FRESH') { showToast('Type START FRESH in the box to confirm.', 'warning'); return; }
+      if (!tapLock('startfresh', 15000)) return;
+      const btn = document.getElementById('ctl-go'); btn.disabled = true; btn.textContent = 'Working… (making a backup copy first)';
+      try {
+        const out = await directPost('Start_Fresh', { confirm: confirmText, pin, clients: document.getElementById('ctl-clients').checked, suppliers: document.getElementById('ctl-suppliers').checked, quotes: document.getElementById('ctl-quotes').checked });
+        if (!out || !out.ok) { showToast((out && out.error) || 'Could not start fresh. Nothing was deleted.', 'error'); return; }
+        alert('Done. A backup copy of the whole spreadsheet was saved in your Google Drive:\n' + out.backup + '\n\nThis device and the others will now clear their saved copy.');
+        checkEpoch(out.epoch);
+      } catch (e) { showToast('No connection or the sheet took too long. Check the sheet before trying again.', 'error'); }
+      finally { btn.disabled = false; btn.textContent = 'Start fresh (backs up first)'; }
+    }
+
+    let persistGranted = null;
+    function markSaved() { try { localStorage.setItem('eyns_pos_last_saved', String(Date.now())); } catch (e) {} }
+    function lastSavedMs() { try { return Number(localStorage.getItem('eyns_pos_last_saved')) || 0; } catch (e) { return 0; } }
+    function lastSavedLabel() { const t = lastSavedMs(); return t ? new Date(t).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }) : 'never on this device'; }
     function updateOutboxPill() {
       const pill = document.getElementById('outbox-pill');
       if (!pill) return;
       const n = readOutbox().length;
       let f = 0; try { f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) {}
-      pill.classList.toggle('hidden', n === 0 && f === 0);
-      pill.classList.toggle('bg-rose-600', f > 0);
-      pill.classList.toggle('text-white', f > 0);
-      pill.textContent = f ? `${f} sale${f > 1 ? 's' : ''} NOT saved (number clash) — tell the owner` : (n ? `${n} change${n > 1 ? 's' : ''} not yet saved to the sheet — tap to retry` : '');
+      const base = 'px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-lg cursor-pointer ';
+      const stale = n > 0 && Date.now() - lastSavedMs() > 5 * 60000;
+      if (f) { pill.className = base + 'bg-rose-600 text-white'; pill.textContent = `${f} sale${f > 1 ? 's' : ''} NOT saved (number clash) — tell the owner`; }
+      else if (n) { pill.className = base + (stale ? 'bg-rose-600 text-white' : 'bg-amber-500 text-emerald-950'); pill.textContent = `${n} change${n > 1 ? 's' : ''} NOT yet saved to the sheet — tap to retry · last saved ${lastSavedLabel()}`; }
+      else { pill.className = base + 'bg-emerald-700 text-white'; pill.textContent = `✓ All saved to the sheet · ${lastSavedLabel()}`; }
+      pill.title = persistGranted === false ? 'Warning: the browser may clear this device\'s saved data. Use Backup regularly.' : '';
+    }
+    function downloadBackup() {
+      const day = getTodayDateStr();
+      const inDay = arr => (arr || []).filter(x => x.date === day);
+      const data = { savedAt: new Date().toISOString(), cashier: appState.cashier, notYetSent: readOutbox(), failed: (() => { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); } catch (e) { return []; } })(),
+        today: { date: day, transactions: inDay(appState.transactions), cashOuts: inDay(appState.cashOuts), collections: inDay(appState.collections), staffDeductions: inDay(appState.staffDeductions), cashBoxInflows: inDay(appState.cashBoxInflows), mgmtCashOuts: inDay(appState.mgmtCashOuts) } };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `eyns_pos_backup_${day}_${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      showToast('Backup file saved to this device\'s downloads.');
     }
     function enqueue(sheetName, payloadObj) {
       let list = readOutbox();
@@ -2092,15 +2363,17 @@
     // in flight) is not on the sheet copy yet, so put it back — otherwise an unsaved sale would vanish from the totals.
     let _recentSent = [];
     function reapplyUnsaved(sinceMs) {
-      const lists = { POS_Transactions: 'transactions', Cash_Out_Log: 'cashOuts', Collections_Log: 'collections', Staff_Deductions: 'staffDeductions', Cash_Box_Inflows: 'cashBoxInflows', Mgmt_Cash_Out: 'mgmtCashOuts' };
+      const lists = { POS_Transactions: 'transactions', Cash_Out_Log: 'cashOuts', Collections_Log: 'collections', Staff_Deductions: 'staffDeductions', Cash_Box_Inflows: 'cashBoxInflows', Mgmt_Cash_Out: 'mgmtCashOuts', Supplier_Bills: 'supplierBills' };
       const items = readOutbox().concat(_recentSent.filter(x => x.at >= sinceMs));
       items.forEach(it => {
         const d = it.data || {};
         if (lists[it.sheet] && d.id) {
           const arr = appState[lists[it.sheet]] = appState[lists[it.sheet]] || [];
-          if (!arr.some(x => String(x.id) === String(d.id))) arr.push(d);
+          if (!arr.some(x => String(x.id) === String(d.id))) arr.push(it.sheet === 'Supplier_Bills' ? { ...d, date: d.invoiceDate, voided: false } : d);
         } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
         else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
+        else if (it.sheet === 'Purchase_Void') { const c = (appState.cashOuts || []).find(x => x.id === d.cashout_id); if (c) { c.voided = true; c.voidReason = d.reason || ''; } }
+        else if (it.sheet === 'Supplier_Bill_Void') { const b = (appState.supplierBills || []).find(x => x.id === d.bill_id); if (b) { b.voided = true; b.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Save' && d.name && !d.supplier_id) {
           if (!(appState.suppliers || []).some(x => x.name.toLowerCase() === String(d.name).toLowerCase())) appState.suppliers.push({ id: d._localId || '', name: d.name, supplies: d.supplies || '', contactPerson: d.contactPerson || '', phone: d.phone || '', billingType: d.billingType || 'Monthly statement', statementDay: d.statementDay || '', dueDays: d.dueDays || '', notes: d.notes || '', active: true });
         }
@@ -2134,13 +2407,13 @@
           let out;
           try { out = await sendOne(item); }
           catch (e) { if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
-          if (out && out.ok !== false) { writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000); continue; }
+          if (out && out.ok !== false) { markSaved(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000); continue; }
           const code = out && out.code;
           if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
             if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
             const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: the owner enters their name and PIN to approve this one action.`, cancelable: true });
-            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
+            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
             let o2; try { o2 = await sendOne(item, ap); } catch (e) { break; }
             if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
             showToast((o2 && o2.error) || 'Approval failed.', 'error');
@@ -2159,21 +2432,24 @@
           // The server understood and refused (validation, role). Retrying will not help.
           writeOutbox(readOutbox().slice(1));
           showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
-          if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
+          if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
         }
       } finally { flushing = false; }
     }
 
     // ---- Order numbers come from the sheet, one at a time, so two devices can never clash ----
     let numberBusy = false;
-    async function issueNumberFromSheet(prefix) {
+    async function issueNumberFromSheet(prefix, count) {
       const sess = authSession.get();
-      const r = await fetch(DEFAULT_WEBHOOK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
-      });
-      return r.json();
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 7000); // a dead connection must not freeze the till
+      try {
+        const r = await fetch(DEFAULT_WEBHOOK_URL, {
+          method: 'POST', signal: ctl.signal,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix, count: count || 1 }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
+        });
+        return await r.json();
+      } finally { clearTimeout(to); }
     }
     // need = { os: bool, si: bool }. Returns true when the numbers are ready, false (with a message) when not.
     async function ensureNumbers(need) {
@@ -2184,17 +2460,29 @@
         if (need.os && !appState.osHeld) wanted.push('OS');
         if (need.si && !appState.siHeld) wanted.push('SI');
         for (const prefix of wanted) {
-          let out;
-          try { out = await issueNumberFromSheet(prefix); }
-          catch (e) { showToast('No connection to the sheet, so a new order number cannot be issued. Check the internet and try again.', 'error'); return false; }
+          // Send everything sold so far first, so the sheet never hands out a number we already used offline.
+          if (readOutbox().length) { try { await flushOutbox(false); } catch (e) {} }
+          let out = null, offline = false;
+          try { out = await issueNumberFromSheet(prefix); } catch (e) { offline = true; }
           if (out && out.code === 'LOGIN_REQUIRED') {
             authSession.clear();
             await requireSignIn();
-            try { out = await issueNumberFromSheet(prefix); } catch (e) { out = null; }
+            try { out = await issueNumberFromSheet(prefix); } catch (e) { out = null; offline = true; }
           }
-          if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a new order number. Try again.', 'error'); return false; }
-          if (prefix === 'OS') { appState.nextOsNumber = out.number; appState.osHeld = true; }
-          else { appState.nextFolioReceiptNumber = out.number; appState.siHeld = true; }
+          if (offline || !out) {
+            // No connection. The POS tablet is the only device that sells, so it can safely carry on with its own next number.
+            if (isClaimedTill()) {
+              if (prefix === 'OS') appState.osHeld = true; else appState.siHeld = true;
+              saveAppState();
+              showToast('No connection: using the next number on this tablet. It will sync when the internet is back.', 'warning');
+              continue;
+            }
+            showToast('No connection to the sheet, so a new order number cannot be issued. The owner can mark this tablet as the POS under Control so it can sell offline.', 'error');
+            return false;
+          }
+          if (!out.ok) { showToast(out.error || 'Could not get a new order number. Try again.', 'error'); return false; }
+          if (prefix === 'OS') { appState.nextOsNumber = Math.max(out.number, appState.nextOsNumber || 0); appState.osHeld = true; }
+          else { appState.nextFolioReceiptNumber = Math.max(out.number, appState.nextFolioReceiptNumber || 0); appState.siHeld = true; }
           saveAppState();
         }
         return true;
@@ -2292,8 +2580,12 @@
     function confirmResetDemoData() {
       showConfirmDialog(
         'Reset Local Cache & Re-Sync?',
-        'This will clear local browser cache and reload fresh data directly from your Google Sheet.',
+        readOutbox().length
+          ? `WARNING: ${readOutbox().length} change(s) on this device have NOT been sent to the sheet yet and will be thrown away. Use Backup first if they are real. Clear this device and reload from the Google Sheet?`
+          : 'This will clear local browser cache and reload fresh data directly from your Google Sheet.',
         () => {
+          try { localStorage.removeItem(OUTBOX_KEY); localStorage.removeItem(FAILED_KEY); localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {}
+          updateOutboxPill();
           appState = buildInitialSeedState();
           saveAppState();
           currentOrder.items = [];
@@ -2700,6 +2992,7 @@
 
     async function parkCurrentOrderToTab() {
       if (!tapLock('park', 2000)) return;
+      if (!requireTill()) return;
       if (currentOrder.items.length === 0) {
         showToast('Add at least one dish before parking the order.', 'warning');
         return;
@@ -3114,6 +3407,7 @@
 
     async function finalizeOrderSlip() {
       if (!tapLock('finalize', 2000)) return;
+      if (!requireTill()) return;
       if (currentOrder.items.length === 0) {
         showToast('Please add at least one item to the order slip.', 'warning');
         return;
@@ -3474,6 +3768,204 @@
       document.getElementById('co-payee').value = x.name;
       const cat = document.getElementById('co-category');
       if (x.supplies && [...cat.options].some(o => o.value === x.supplies)) cat.value = x.supplies;
+    }
+
+    // =========================================================================
+    // PAYABLES: what we owe suppliers. A delivery is a BILL (counted as a purchase on its date). Paying it is a cash-out
+    // linked to the bill, so the cash box is right but the purchase is not counted twice.
+    // =========================================================================
+    const PAYABLE_TYPES = PURCHASE_TYPES.concat(['Online Orders (COD)']);
+    const ymdUtc = d => { const [y, m, dd] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, dd); };
+    const utcYmd = t => new Date(t).toISOString().slice(0, 10);
+    const addDays = (d, n) => utcYmd(ymdUtc(d) + n * 86400000);
+    const daysBetween = (a, b) => Math.round((ymdUtc(b) - ymdUtc(a)) / 86400000);
+    function purchaseGroup(cat) {
+      cat = String(cat || '');
+      if (/^Utilities/.test(cat)) return 'Utilities';
+      if (/^Supplier/.test(cat)) return 'Supplier payments';
+      if (/^Daily Purchases/.test(cat)) return 'Daily restaurant purchases';
+      if (/^Online Orders/.test(cat)) return 'Online orders (COD)';
+      if (/^Maintenance/.test(cat)) return 'Maintenance and repair';
+      if (/Assets/.test(cat)) return 'Assets';
+      if (/^Catering/.test(cat)) return 'Catering';
+      return cat || 'Uncategorised';
+    }
+    function supplierNameOf(id, fallback) { const x = (appState.suppliers || []).find(y => y.id === id); return x ? x.name : (fallback || ''); }
+
+    function computeDueDate(sup, invDate) {
+      if (!sup) return invDate;
+      const dd = (sup.dueDays === '' || sup.dueDays === undefined || sup.dueDays === null) ? null : Number(sup.dueDays);
+      if (sup.billingType === 'Cash on delivery') return invDate;
+      if (sup.billingType === 'Every 15 days') return addDays(invDate, dd == null ? 15 : dd);
+      if (sup.statementDay) {
+        const [y, m] = invDate.split('-').map(Number);
+        const mk = (yy, mm) => { const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(); return utcYmd(Date.UTC(yy, mm - 1, Math.min(Number(sup.statementDay), last))); };
+        let stmt = mk(y, m);
+        if (stmt < invDate) stmt = m === 12 ? mk(y + 1, 1) : mk(y, m + 1);
+        return addDays(stmt, dd == null ? 0 : dd);
+      }
+      return addDays(invDate, dd == null ? 0 : dd);
+    }
+
+    const liveBills = () => (appState.supplierBills || []).filter(b => !b.voided);
+    function billPaidAmt(b, asOf) { return (appState.cashOuts || []).filter(c => c.billId === b.id && !c.voided && (!asOf || c.date <= asOf)).reduce((a, c) => a + (Number(c.amount) || 0), 0); }
+    function billBalance(b, asOf) { return Math.max(0, Math.round(((Number(b.amount) || 0) - billPaidAmt(b, asOf)) * 100) / 100); }
+    function payablesSummary() {
+      const today = getTodayDateStr(), soon = addDays(today, 7);
+      const r = { owed: 0, overdue: 0, overdueN: 0, dueSoon: 0, dueSoonN: 0 };
+      liveBills().forEach(b => {
+        const bal = billBalance(b); if (bal <= 0.004) return;
+        r.owed += bal;
+        if (b.dueDate && b.dueDate < today) { r.overdue += bal; r.overdueN++; }
+        else if (b.dueDate && b.dueDate <= soon) { r.dueSoon += bal; r.dueSoonN++; }
+      });
+      return r;
+    }
+
+    function renderPayablesBanner() {
+      const el = document.getElementById('payables-banner'), badge = document.getElementById('pay-badge');
+      if (!el) return;
+      const s = payablesSummary(), n = s.overdueN + s.dueSoonN;
+      if (badge) { badge.textContent = n; badge.classList.toggle('hidden', n === 0); }
+      if (!n) { el.className = 'hidden'; el.textContent = ''; return; }
+      el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${s.overdueN ? 'bg-rose-700' : 'bg-amber-600'}`;
+      const parts = [];
+      if (s.overdueN) parts.push(`${s.overdueN} overdue (${formatPHP(s.overdue)})`);
+      if (s.dueSoonN) parts.push(`${s.dueSoonN} due within 7 days (${formatPHP(s.dueSoon)})`);
+      el.textContent = `Supplier payables: ${parts.join(' · ')}. Tap to open.`;
+    }
+
+    function openPayablesModal() {
+      const act = (appState.suppliers || []).filter(x => x.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+      const opts = act.length ? '<option value="">— Choose a supplier —</option>' + act.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('') : '<option value="">No suppliers yet. Ask the owner to add them under Suppliers.</option>';
+      document.getElementById('bill-sup').innerHTML = opts;
+      document.getElementById('chk-sup').innerHTML = '<option value="">— Choose a supplier —</option>' + (appState.suppliers || []).map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('');
+      document.getElementById('bill-type').innerHTML = '<option value="">— Choose —</option>' + PAYABLE_TYPES.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+      document.getElementById('bill-date').value = getTodayDateStr();
+      document.getElementById('chk-month').value = getTodayDateStr().slice(0, 7);
+      renderPayables();
+      openModal('payables-modal');
+    }
+
+    function onBillSupplierChange() {
+      const sup = (appState.suppliers || []).find(x => x.id === document.getElementById('bill-sup').value);
+      const date = document.getElementById('bill-date').value || getTodayDateStr();
+      if (sup) {
+        const t = document.getElementById('bill-type');
+        if (sup.supplies && !t.value && [...t.options].some(o => o.value === sup.supplies)) t.value = sup.supplies;
+        document.getElementById('bill-due').value = computeDueDate(sup, date);
+      }
+    }
+
+    function renderPayables() {
+      const s = payablesSummary(), today = getTodayDateStr();
+      const card = (label, val, cls) => `<div class="rounded-2xl border p-3 ${cls}"><p class="text-[10px] font-bold uppercase tracking-wider opacity-80">${label}</p><p class="text-lg font-extrabold font-mono">${val}</p></div>`;
+      document.getElementById('pay-summary').innerHTML = card('Total owed to suppliers', formatPHP(s.owed), 'bg-stone-50 border-stone-200 text-slate-900') + card(`Overdue (${s.overdueN})`, formatPHP(s.overdue), s.overdueN ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-stone-50 border-stone-200 text-slate-700') + card(`Due within 7 days (${s.dueSoonN})`, formatPHP(s.dueSoon), s.dueSoonN ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-stone-50 border-stone-200 text-slate-700');
+      const all = document.getElementById('bill-filter').value === 'all';
+      const rows = (appState.supplierBills || []).filter(b => all || (!b.voided && billBalance(b) > 0.004)).sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+      const owner = isOwnerRole();
+      document.getElementById('bill-tbody').innerHTML = rows.length ? rows.map(b => {
+        const paid = billPaidAmt(b), bal = billBalance(b);
+        let badge = '';
+        if (b.voided) badge = '<span class="px-1.5 py-0.5 rounded bg-stone-200 text-stone-700 font-bold">VOIDED</span>';
+        else if (bal <= 0.004) badge = '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">PAID</span>';
+        else if (b.dueDate && b.dueDate < today) badge = `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">OVERDUE ${daysBetween(b.dueDate, today)}d</span>`;
+        else if (b.dueDate) badge = `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">due in ${daysBetween(today, b.dueDate)}d</span>`;
+        return `<tr class="${b.voided ? 'opacity-50 line-through' : ''}">
+          <td class="py-2 px-3 font-bold text-slate-900">${escHtml(supplierNameOf(b.supplierId, b.supplierName))}</td>
+          <td class="py-2 px-3"><span class="font-mono">${escHtml(b.invoiceNo || b.id)}</span><div class="text-[10px] text-slate-500">${escHtml(b.date)}${b.notes ? ' · ' + escHtml(b.notes) : ''}</div></td>
+          <td class="py-2 px-3">${escHtml(b.category)}</td>
+          <td class="py-2 px-3 font-mono">${escHtml(b.dueDate || '')}<div>${badge}</div></td>
+          <td class="py-2 px-3 text-right font-mono">${formatPHP(b.amount)}</td>
+          <td class="py-2 px-3 text-right font-mono">${formatPHP(paid)}</td>
+          <td class="py-2 px-3 text-right font-mono font-bold">${formatPHP(b.voided ? 0 : bal)}</td>
+          <td class="py-2 px-3 text-center whitespace-nowrap">${b.voided ? '' : `${bal > 0.004 ? `<button type="button" onclick="openBillPayment('${escHtml(b.id)}')" class="px-2 py-1 rounded-lg bg-emerald-900 text-white font-bold">Pay</button> ` : ''}<button type="button" onclick="voidBill('${escHtml(b.id)}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold" title="Void (needs owner approval)">Void</button>`}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="8" class="py-6 text-center text-slate-400">Nothing owed to suppliers.</td></tr>';
+      renderPayablesBanner();
+    }
+
+    function submitBill(event) {
+      event.preventDefault();
+      if (!tapLock('bill', 3000)) return;
+      const supplierId = document.getElementById('bill-sup').value;
+      const sup = (appState.suppliers || []).find(x => x.id === supplierId);
+      if (!sup) { showToast('Choose the supplier from the list.', 'warning'); return; }
+      const invoiceNo = document.getElementById('bill-no').value.trim();
+      const invoiceDate = document.getElementById('bill-date').value;
+      const category = document.getElementById('bill-type').value;
+      const amount = Math.round((parseFloat(document.getElementById('bill-amount').value) || 0) * 100) / 100;
+      const dueDate = document.getElementById('bill-due').value || computeDueDate(sup, invoiceDate);
+      const notes = document.getElementById('bill-notes').value.trim();
+      if (!category) { showToast('Choose the type of purchase.', 'warning'); return; }
+      if (amount <= 0) { showToast('Enter the bill amount.', 'warning'); return; }
+      if (invoiceNo && (appState.supplierBills || []).some(b => !b.voided && b.supplierId === supplierId && String(b.invoiceNo).toLowerCase() === invoiceNo.toLowerCase())) { showToast(`Invoice ${invoiceNo} from ${sup.name} is already recorded.`, 'warning'); return; }
+      const entry = { id: localId('BILL'), supplierId, supplierName: sup.name, invoiceNo, invoiceDate, dueDate, category, amount, notes, cashier: appState.cashier };
+      appState.supplierBills.push({ ...entry, date: invoiceDate, voided: false });
+      saveAppState();
+      pushToGoogleSheets('Supplier_Bills', entry);
+      document.getElementById('bill-form').reset();
+      document.getElementById('bill-date').value = getTodayDateStr();
+      renderPayables();
+      showToast(`Bill from ${sup.name} recorded (${formatPHP(amount)}), due ${dueDate}.`);
+    }
+
+    function openBillPayment(id) {
+      const b = (appState.supplierBills || []).find(x => x.id === id);
+      if (!b) return;
+      const bal = billBalance(b);
+      document.getElementById('bp-bill-id').value = id;
+      document.getElementById('bp-info').textContent = `${supplierNameOf(b.supplierId, b.supplierName)} · ${b.invoiceNo || b.id} · balance ${formatPHP(bal)}`;
+      document.getElementById('bp-amount').value = bal.toFixed(2);
+      document.getElementById('bp-amount').max = bal.toFixed(2);
+      document.getElementById('bp-ref').value = '';
+      openModal('bill-pay-modal');
+    }
+
+    function submitBillPayment(event) {
+      event.preventDefault();
+      if (!tapLock('billpay', 3000)) return;
+      const b = (appState.supplierBills || []).find(x => x.id === document.getElementById('bp-bill-id').value);
+      if (!b) return;
+      const bal = billBalance(b);
+      const amount = Math.round((parseFloat(document.getElementById('bp-amount').value) || 0) * 100) / 100;
+      if (amount <= 0) { showToast('Enter the amount paid.', 'warning'); return; }
+      if (document.getElementById('bp-source').value === 'Cash Drawer' && !tillAllowed()) { showToast('Cash from the cash box can only be paid out on the POS tablet. Choose GCash / Bank here.', 'warning'); return; }
+      if (amount > bal + 0.004) { showToast(`That is more than the balance (${formatPHP(bal)}).`, 'warning'); return; }
+      const entry = {
+        id: localId('PUR'), supplierId: b.supplierId, billId: b.id, date: getTodayDateStr(), time: getCurrentTimeStr(),
+        category: b.category, payee: supplierNameOf(b.supplierId, b.supplierName), ref: document.getElementById('bp-ref').value.trim() || localId('CV'),
+        amount, source: document.getElementById('bp-source').value, notes: `Payment for ${b.id}${b.invoiceNo ? ' / Inv ' + b.invoiceNo : ''}`, cashier: appState.cashier
+      };
+      appState.cashOuts.push(entry);
+      saveAppState();
+      pushToGoogleSheets('Cash_Out_Log', entry);
+      closeModal('bill-pay-modal');
+      renderPayables(); renderCashOutTable(); renderSalesSummary();
+      showToast(`Paid ${formatPHP(amount)} to ${entry.payee}.`);
+    }
+
+    function voidBill(id) {
+      const b = (appState.supplierBills || []).find(x => x.id === id);
+      if (!b || b.voided) return;
+      if ((appState.cashOuts || []).some(c => c.billId === id && !c.voided)) { showToast('This bill already has payments. Void those payments first (in the cash-out list).', 'warning'); return; }
+      const reason = (window.prompt(`Void bill ${b.invoiceNo || b.id} (${formatPHP(b.amount)}, ${supplierNameOf(b.supplierId, b.supplierName)})?\n\nType the reason. It needs the owner's approval.`) || '').trim();
+      if (!reason) { showToast('Void cancelled: a reason is required.', 'warning'); return; }
+      b.voided = true; b.voidReason = `Voided by ${appState.cashier} (${getCurrentTimeStr()}): ${reason}`;
+      saveAppState();
+      pushToGoogleSheets('Supplier_Bill_Void', { bill_id: b.id, reason: b.voidReason });
+      renderPayables();
+      showToast('Bill voided.', 'warning');
+    }
+
+    function runStatementCheck() {
+      const id = document.getElementById('chk-sup').value, month = document.getElementById('chk-month').value;
+      const out = document.getElementById('chk-out');
+      if (!id || !month) { out.textContent = 'Choose a supplier and a month.'; return; }
+      const rows = liveBills().filter(b => b.supplierId === id && String(b.date).slice(0, 7) === month).sort((a, b) => a.date.localeCompare(b.date));
+      if (!rows.length) { out.textContent = `No deliveries recorded for ${supplierNameOf(id)} in ${month}. If they billed you for this month, a delivery was not recorded.`; return; }
+      const total = rows.reduce((a, b) => a + b.amount, 0);
+      out.innerHTML = `<p class="font-bold">${escHtml(supplierNameOf(id))} · ${month}: ${rows.length} deliveries, total <span class="font-mono">${formatPHP(total)}</span>. Compare this with their statement.</p>` + rows.map(b => `<p class="font-mono">${escHtml(b.date)} · ${escHtml(b.invoiceNo || b.id)} · ${formatPHP(b.amount)}${b.notes ? ' · ' + escHtml(b.notes) : ''}</p>`).join('');
     }
 
     function renderClientAccountDropdowns() {
@@ -3997,6 +4489,7 @@
     function confirmHotelCheckIn(event) {
       event.preventDefault();
       if (!tapLock('checkin')) return;
+      if (!requireTill()) return;
       const roomNum = document.getElementById('ci-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room) return;
@@ -4167,6 +4660,7 @@
 
     async function settleFolioAndCheckOut() {
       if (!tapLock('checkout', 2500)) return;
+      if (!requireTill()) return;
       const roomNum = document.getElementById('folio-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
@@ -4294,6 +4788,7 @@
     async function submitCollectionEntry(event) {
       event.preventDefault();
       if (!tapLock('collection', 4000)) return;
+      if (!requireTill()) return;
       const basis = getCollectionBasis();
       const clientName = document.getElementById('col-client-name').value.trim();
       const type = document.getElementById('col-type').value;
@@ -4317,16 +4812,22 @@
       const contractTotal = contractInput || amount;
 
       let colNumber;
-      let out;
-      try { out = await issueNumberFromSheet('COL'); }
-      catch (e) { showToast('No connection to the sheet, so a new reservation number cannot be issued. Check the internet and try again.', 'error'); return; }
-      if (out && out.code === 'LOGIN_REQUIRED') {
-        authSession.clear();
-        await requireSignIn();
-        try { out = await issueNumberFromSheet('COL'); } catch (e) { out = null; }
+      if (!Array.isArray(appState.colReserve)) appState.colReserve = [];
+      if (appState.colReserve.length) {
+        colNumber = appState.colReserve.shift(); // reserved earlier while online, so deposits still work in a brownout
+      } else {
+        let out;
+        try { out = await issueNumberFromSheet('COL', isClaimedTill() ? 4 : 1); }
+        catch (e) { showToast('No connection to the sheet, so a new reservation number cannot be issued. Check the internet and try again.', 'error'); return; }
+        if (out && out.code === 'LOGIN_REQUIRED') {
+          authSession.clear();
+          await requireSignIn();
+          try { out = await issueNumberFromSheet('COL', isClaimedTill() ? 4 : 1); } catch (e) { out = null; }
+        }
+        if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a reservation number. Try again.', 'error'); return; }
+        colNumber = out.number;
+        for (let k = 1; k < (out.count || 1); k++) appState.colReserve.push(out.number + k);
       }
-      if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a reservation number. Try again.', 'error'); return; }
-      colNumber = out.number;
 
       const entry = {
         id: `COL-${String(colNumber).padStart(3, '0')}`,
@@ -4480,6 +4981,7 @@
     function submitCashOut(event) {
       event.preventDefault();
       if (!tapLock('cashout')) return;
+      if (!requireTill()) return;
       const category = document.getElementById('co-category').value;
       const payee = document.getElementById('co-payee').value.trim();
       const ref = document.getElementById('co-ref').value.trim() || localId('CV');
@@ -4489,6 +4991,8 @@
       const supSel = document.getElementById('co-supplier');
       let supplierId = supSel ? supSel.value : '';
       const needsSupplier = /^Supplier|^Utilities/.test(category);
+      if (!category) { showToast('Choose the type of payment first.', 'warning'); return; }
+      if (category === 'Online Orders (COD)' && notes.replace(/\[.*?\]/g, '').trim().length < 5) { showToast('For an online order, write what was bought in the Particulars box.', 'warning'); return; }
 
       if (amount <= 0) {
         showToast('Enter a valid amount greater than zero.', 'warning');
@@ -4527,6 +5031,7 @@
     function submitCashBoxInflow(event) {
       event.preventDefault();
       if (!tapLock('cashbox')) return;
+      if (!requireTill()) return;
       const amount = parseFloat(document.getElementById('cb-amount').value) || 0;
       const type = document.getElementById('cb-type').value;
       const from = document.getElementById('cb-from').value.trim();
@@ -4560,6 +5065,7 @@
     function submitMgmtCashOut(event) {
       event.preventDefault();
       if (!tapLock('mgmtout')) return;
+      if (!requireTill()) return;
       const amount = parseFloat(document.getElementById('mo-amount').value) || 0;
       const recipient = document.getElementById('mo-recipient').value.trim();
       const notes = document.getElementById('mo-notes').value.trim();
@@ -4591,6 +5097,7 @@
     function submitStaffCashAdvance(event) {
       event.preventDefault();
       if (!tapLock('cashadv')) return;
+      if (!requireTill()) return;
       const employeeName = document.getElementById('ca-emp-name').value.trim();
       const amount = parseFloat(document.getElementById('ca-amount').value) || 0;
       const notes = document.getElementById('ca-notes').value.trim();
@@ -4621,22 +5128,24 @@
       showToast(`Cash Advance of ${formatPHP(amount)} recorded for ${employeeName}!`);
     }
 
-    function deleteCashOut(id) {
-      showConfirmDialog(
-        'Remove Purchase Entry Locally?',
-        'Remove this purchase record from the local log?',
-        () => {
-          appState.cashOuts = appState.cashOuts.filter(c => c.id !== id);
-          saveAppState();
-          renderCashOutTable();
-          showToast('Purchase entry removed locally.', 'warning');
-        }
-      );
+    // A purchase is never deleted. It is voided with a reason (owner approval at sync), stays visible, and is left out of the totals.
+    function voidPurchase(id) {
+      const c = (appState.cashOuts || []).find(x => x.id === id);
+      if (!c || c.voided) return;
+      const reason = (window.prompt(`Void purchase ${c.ref || c.id} (${formatPHP(c.amount)}, ${c.payee || c.category})?\n\nType the reason. It stays on the report as VOIDED and needs the owner's approval.`) || '').trim();
+      if (!reason) { showToast('Void cancelled: a reason is required.', 'warning'); return; }
+      c.voided = true;
+      c.voidReason = `Voided by ${appState.cashier} (${getCurrentTimeStr()}): ${reason}`;
+      saveAppState();
+      pushToGoogleSheets('Purchase_Void', { cashout_id: c.id, reason: c.voidReason });
+      renderCashOutTable(); renderSalesSummary(); renderPayablesBanner();
+      showToast(`Purchase ${c.ref || c.id} voided.`, 'warning');
     }
 
     function renderCashOutTable() {
       const today = getTodayDateStr();
-      const todayPurchases = (appState.cashOuts || []).filter(c => c.date === today);
+      const todayPurchasesAll = (appState.cashOuts || []).filter(c => c.date === today);
+      const todayPurchases = todayPurchasesAll.filter(c => !c.voided);
       const todayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === today);
       const todayMgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === today);
 
@@ -4675,7 +5184,7 @@
           amount: m.amount,
           deletable: false
         })),
-        ...todayPurchases.map(p => ({
+        ...todayPurchasesAll.map(p => ({
           id: p.id,
           time: p.time,
           ref: p.ref,
@@ -4686,7 +5195,8 @@
           impact: p.source === 'Cash Drawer' ? '- Cash Box' : p.source,
           impactClass: p.source === 'Cash Drawer' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-800',
           amount: p.amount,
-          deletable: true
+          voided: p.voided, voidReason: p.voidReason,
+          deletable: !p.voided
         }))
       ];
 
@@ -4697,8 +5207,8 @@
       }
 
       tbody.innerHTML = combinedRows.reverse().map(r => `
-        <tr class="hover:bg-stone-50">
-          <td class="py-3 px-4 align-top">
+        <tr class="hover:bg-stone-50 ${r.voided ? 'opacity-60' : ''}">
+          <td class="py-3 px-4 align-top ${r.voided ? 'line-through' : ''}">
             <span class="font-mono font-bold text-slate-800 block">${r.ref}</span>
             <span class="text-[11px] text-slate-400">${r.time}</span>
           </td>
@@ -4708,6 +5218,7 @@
             </span>
             <p class="font-bold text-slate-900">${r.title}</p>
             ${r.notes ? `<p class="text-[11px] text-slate-500 mt-0.5">${r.notes}</p>` : ''}
+            ${r.voided ? `<p class="text-[11px] font-bold text-rose-700 mt-0.5">VOIDED: ${escHtml(r.voidReason || '')}</p>` : ''}
           </td>
           <td class="py-3 px-4 align-top">
             <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${r.impactClass}">
@@ -4720,8 +5231,8 @@
           <td class="py-3 px-4 align-top text-center">
             ${
               r.deletable
-                ? `<button onclick="deleteCashOut('${r.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="Remove Local Entry"><i class="fa-solid fa-trash-can"></i></button>`
-                : `<span class="text-[10px] text-slate-400">Logged</span>`
+                ? `<button onclick="voidPurchase('${r.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="Void this purchase (needs a reason and the owner's approval)"><i class="fa-solid fa-ban"></i></button>`
+                : (r.voided ? `<span class="text-[10px] font-bold text-rose-700">VOIDED</span>` : `<span class="text-[10px] text-slate-400">Logged</span>`)
             }
           </td>
         </tr>
@@ -4796,7 +5307,7 @@
 
       const dayTx = appState.transactions.filter(t => t.date === targetDate);
       const activeDayTx = dayTx.filter(t => !t.voided);
-      const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate);
+      const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate && !c.voided);
       const dayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
       const dayMgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === targetDate);
       const dayCollections = (appState.collections || []).filter(c => c.date === targetDate);
@@ -5212,6 +5723,7 @@
     }
 
     function collectArAccount(txId, refreshModal = false) {
+      if (!requireTill()) return;
       const tx = appState.transactions.find(t => t.id === txId);
       if (!tx || arRemaining(tx) <= 0.004) return;
       const dueNow = arRemaining(tx);
@@ -5269,7 +5781,7 @@
     function saveDailySummaryToSheet() {
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
       const dayTx = appState.transactions.filter(t => t.date === targetDate && !t.voided);
-      const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate);
+      const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate && !c.voided);
       const dayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
       const dayMgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === targetDate);
       const dayCollections = (appState.collections || []).filter(c => c.date === targetDate);
@@ -5548,7 +6060,7 @@
         ['Total', '', tot(regular, 'cash'), tot(regular, 'dig'), tot(regular, 'ar')], 12);
 
       // Purchases, grouped by type with a subtotal for each
-      const pur = (appState.cashOuts || []).filter(c => c.date === targetDate);
+      const pur = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided);
       const isBank = c => /gcash|bank/i.test(String(c.source || ''));
       const groups = {};
       pur.forEach(c => { const k = c.category || 'Uncategorised'; (groups[k] = groups[k] || []).push(c); });
@@ -5567,29 +6079,50 @@
     }
 
     function purchaseBreakdown(targetDate) {
-      const pur = (appState.cashOuts || []).filter(c => c.date === targetDate);
-      const isBank = c => /gcash|bank/i.test(String(c.source || ''));
       const th = 'text-left font-bold bg-slate-100 border border-slate-300 px-1.5 py-1';
       const td = 'border border-slate-300 px-1.5 py-0.5';
       const tdr = td + ' text-right font-mono';
-      if (!pur.length) return `<p class="text-[11px] text-slate-500">No purchases logged for ${escHtml(targetDate)}.</p>`;
-      const supName = c => { const x = (appState.suppliers || []).find(y => y.id === c.supplierId); return x ? x.name : ((c.payee || 'No payee') + (/^Supplier|^Utilities/.test(c.category || '') ? ' (not on supplier list)' : '')); };
-      const cats = {};
-      pur.forEach(c => { const k = c.category || 'Uncategorised'; const o = cats[k] = cats[k] || { n: 0, cash: 0, bank: 0 }; o.n++; if (isBank(c)) o.bank += Number(c.amount) || 0; else o.cash += Number(c.amount) || 0; });
-      const rows = Object.entries(cats).sort((a, b) => (b[1].cash + b[1].bank) - (a[1].cash + a[1].bank)).map(([k, o]) =>
-        `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${o.n}</td><td class="${tdr}">${formatPHP(o.cash)}</td><td class="${tdr}">${formatPHP(o.bank)}</td><td class="${tdr}">${formatPHP(o.cash + o.bank)}</td></tr>`);
-      const tc = pur.filter(c => !isBank(c)).reduce((a, c) => a + (Number(c.amount) || 0), 0), tb = pur.filter(isBank).reduce((a, c) => a + (Number(c.amount) || 0), 0);
-      rows.push(`<tr style="font-weight:700"><td class="${td}">Total purchases</td><td class="${tdr}">${pur.length}</td><td class="${tdr}">${formatPHP(tc)}</td><td class="${tdr}">${formatPHP(tb)}</td><td class="${tdr}">${formatPHP(tc + tb)}</td></tr>`);
-      const summary = `<table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['Type of purchase', 'Entries', 'Cash box', 'Gcash / Bank', 'Total'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
-      const detail = pur.slice().sort((a, b) => String(a.category).localeCompare(String(b.category))).map(c =>
-        `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.category)}</td><td class="${td}">${escHtml(supName(c))}${c.supplierId ? ' <span class="font-mono">' + escHtml(c.supplierId) + '</span>' : ''}</td><td class="${td}">${escHtml(c.notes || '')}</td><td class="${td}">${escHtml(c.ref || '')}</td><td class="${td}">${isBank(c) ? 'Gcash / Bank' : 'Cash box'}</td><td class="${tdr}">${formatPHP(c.amount)}</td></tr>`);
-      const detailTbl = `<p class="font-bold text-[10px] mt-2 mb-1">Each purchase</p><table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['No.', 'Type', 'Paid to', 'Notes', 'Receipt / voucher', 'Paid from', 'Amount'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${detail.join('')}</tbody></table>`;
-      // by supplier (listed suppliers by name; anything typed in is shown as not on the list)
-      const bySup = {};
-      pur.filter(c => /^Supplier|^Utilities/.test(c.category || '')).forEach(c => { const k = supName(c); const o = bySup[k] = bySup[k] || { n: 0, t: 0 }; o.n++; o.t += Number(c.amount) || 0; });
-      const supRows = Object.entries(bySup).sort((a, b) => b[1].t - a[1].t).map(([k, o]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${o.n}</td><td class="${tdr}">${formatPHP(o.t)}</td></tr>`);
-      const supTbl = supRows.length ? `<p class="font-bold text-[10px] mt-2 mb-1">Supplier and utility payments, by supplier</p><table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${['Supplier', 'Payments', 'Total'].map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${supRows.join('')}</tbody></table>` : '';
-      return summary + supTbl + detailTbl;
+      const isBank = c => /gcash|bank/i.test(String(c.source || ''));
+      const direct = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided && !c.billId);
+      const bills = liveBills().filter(b => b.date === targetDate);
+      const items = direct.map(c => ({ id: c.id, cat: c.category || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || 'No payee') + (c.supplierId ? '' : (/^Supplier|^Utilities/.test(c.category || '') ? ' (not on supplier list)' : '')), sid: c.supplierId, notes: c.notes || '', ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', cash: isBank(c) ? 0 : Number(c.amount) || 0, bank: isBank(c) ? Number(c.amount) || 0 : 0, credit: 0 }))
+        .concat(bills.map(b => ({ id: b.id, cat: b.category || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), sid: b.supplierId, notes: b.notes || '', ref: b.invoiceNo || '', from: 'On credit (bill)', cash: 0, bank: 0, credit: Number(b.amount) || 0 })));
+      if (!items.length) return `<p class="text-[11px] text-slate-500">No purchases or bills for ${escHtml(targetDate)}.</p>`;
+      const F = formatPHP;
+      const tot = a => ({ n: a.length, cash: a.reduce((x, i) => x + i.cash, 0), bank: a.reduce((x, i) => x + i.bank, 0), credit: a.reduce((x, i) => x + i.credit, 0) });
+      const tr = (label, t, bold) => `<tr${bold ? ' style="font-weight:700"' : ''}><td class="${td}">${escHtml(label)}</td><td class="${tdr}">${t.n}</td><td class="${tdr}">${F(t.cash)}</td><td class="${tdr}">${F(t.bank)}</td><td class="${tdr}">${F(t.credit)}</td><td class="${tdr}">${F(t.cash + t.bank + t.credit)}</td></tr>`;
+      const heads = c => `<thead style="display:table-header-group"><tr>${c.map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead>`;
+      const colHeads = n => heads([n, 'Entries', 'Cash box', 'Gcash / Bank', 'On credit', 'Total']);
+      // by group, then by type
+      const byGroup = {}; items.forEach(i => (byGroup[purchaseGroup(i.cat)] = byGroup[purchaseGroup(i.cat)] || []).push(i));
+      const groupRows = Object.entries(byGroup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([g, a]) => tr(g, tot(a))).join('') + tr('Total purchases', tot(items), true);
+      const byType = {}; items.forEach(i => (byType[i.cat] = byType[i.cat] || []).push(i));
+      const typeRows = Object.entries(byType).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
+      // by supplier (supplier and utility payments)
+      const bySup = {}; items.filter(i => /^Supplier|^Utilities/.test(i.cat)).forEach(i => (bySup[i.who] = bySup[i.who] || []).push(i));
+      const supRows = Object.entries(bySup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
+      const detail = items.slice().sort((a, b) => a.cat.localeCompare(b.cat)).map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.cat)}</td><td class="${td}">${escHtml(i.who)}${i.sid ? ' <span class="font-mono">' + escHtml(i.sid) + '</span>' : ''}</td><td class="${td}">${escHtml(i.notes)}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.cash + i.bank + i.credit)}</td></tr>`).join('');
+      return `<p class="font-bold text-[10px] mb-1">By group (purchases incurred today; payments on earlier bills are in section 12)</p><table class="w-full text-[10px] border-collapse">${colHeads('Group')}<tbody>${groupRows}</tbody></table>
+        <p class="font-bold text-[10px] mt-2 mb-1">By type</p><table class="w-full text-[10px] border-collapse">${colHeads('Type of purchase')}<tbody>${typeRows}</tbody></table>
+        ${supRows ? `<p class="font-bold text-[10px] mt-2 mb-1">Supplier and utility payments, by supplier</p><table class="w-full text-[10px] border-collapse">${colHeads('Supplier')}<tbody>${supRows}</tbody></table>` : ''}
+        <p class="font-bold text-[10px] mt-2 mb-1">Each purchase and bill</p><table class="w-full text-[10px] border-collapse">${heads(['No.', 'Type', 'Paid to', 'Notes', 'Receipt / invoice', 'Paid from', 'Amount'])}<tbody>${detail}</tbody></table>`;
+    }
+
+    // Section 12: supplier bills received, payments made on bills, and what is still owed at the end of the day.
+    function payablesReportHtml(targetDate) {
+      const th = 'text-left font-bold bg-slate-100 border border-slate-300 px-1.5 py-1';
+      const td = 'border border-slate-300 px-1.5 py-0.5';
+      const tdr = td + ' text-right font-mono';
+      const F = formatPHP;
+      const table = (heads, rows, empty) => rows.length ? `<table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${heads.map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<p class="text-[11px] text-slate-500">${empty}</p>`;
+      const recv = liveBills().filter(b => b.date === targetDate).map(b => `<tr><td class="${td} font-mono">${escHtml(b.id)}</td><td class="${td}">${escHtml(supplierNameOf(b.supplierId, b.supplierName))}</td><td class="${td}">${escHtml(b.invoiceNo || '')}</td><td class="${td}">${escHtml(b.category)}</td><td class="${td}">${escHtml(b.dueDate || '')}</td><td class="${tdr}">${F(b.amount)}</td></tr>`);
+      const paid = (appState.cashOuts || []).filter(c => c.billId && c.date === targetDate && !c.voided).map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.payee)}</td><td class="${td}">${escHtml(c.notes)}</td><td class="${td}">${/gcash|bank/i.test(c.source || '') ? 'Gcash / Bank' : 'Cash box'}</td><td class="${tdr}">${F(c.amount)}</td></tr>`);
+      const owing = liveBills().filter(b => b.date <= targetDate).map(b => ({ b, bal: billBalance(b, targetDate) })).filter(x => x.bal > 0.004).sort((a, b) => String(a.b.dueDate || '').localeCompare(String(b.b.dueDate || '')));
+      const owingRows = owing.map(({ b, bal }) => `<tr><td class="${td}">${escHtml(supplierNameOf(b.supplierId, b.supplierName))}</td><td class="${td}">${escHtml(b.invoiceNo || b.id)}</td><td class="${td}">${escHtml(b.date)}</td><td class="${td}">${escHtml(b.dueDate || '')}${b.dueDate && b.dueDate < targetDate ? ' <strong>OVERDUE</strong>' : ''}</td><td class="${tdr}">${F(bal)}</td></tr>`);
+      if (owing.length) owingRows.push(`<tr style="font-weight:700"><td class="${td}" colspan="4">Total still owed to suppliers</td><td class="${tdr}">${F(owing.reduce((a, x) => a + x.bal, 0))}</td></tr>`);
+      return `<p class="font-bold text-[10px] mb-1">Bills received today (counted as purchases in section 3)</p>${table(['No.', 'Supplier', 'Invoice', 'Type', 'Due', 'Amount'], recv, 'None.')}
+        <p class="font-bold text-[10px] mt-2 mb-1">Payments made today on supplier bills (cash out, not new purchases)</p>${table(['No.', 'Supplier', 'For', 'Paid from', 'Amount'], paid, 'None.')}
+        <p class="font-bold text-[10px] mt-2 mb-1">Still owed to suppliers at the end of ${escHtml(targetDate)}</p>${table(['Supplier', 'Invoice', 'Received', 'Due', 'Balance'], owingRows, 'Nothing owed.')}`;
     }
 
     function auditorSections(targetDate) {
@@ -5655,8 +6188,12 @@
       const txHtml = sect(`7. All Transactions (${day.length}; struck-through lines are voided)`, table(['No.', 'Time', 'Source', 'Detail', 'Payment', 'Net', 'Cashier'], txRows, 'No transactions on this date.'));
 
       // 5. Voids
-      const voidRows = voided.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.voidReason || 'Reason is on the sheet audit log')}</td></tr>`);
-      const voidHtml = sect(`8. Voided Transactions (${voided.length})`, table(['No.', 'Amount', 'Reason'], voidRows, 'None.'));
+      const vPur = (appState.cashOuts || []).filter(c => c.date === targetDate && c.voided);
+      const vBill = (appState.supplierBills || []).filter(b => b.date === targetDate && b.voided);
+      const voidRows = voided.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.voidReason || 'Reason is on the sheet audit log')}</td></tr>`)
+        .concat(vPur.map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)} (purchase)</td><td class="${tdr}">${P(c.amount)}</td><td class="${td}">${escHtml(c.voidReason || 'Reason is on the sheet audit log')}</td></tr>`))
+        .concat(vBill.map(b => `<tr><td class="${td} font-mono">${escHtml(b.id)} (supplier bill)</td><td class="${tdr}">${P(b.amount)}</td><td class="${td}">${escHtml(b.voidReason || 'Reason is on the sheet audit log')}</td></tr>`));
+      const voidHtml = sect(`8. Voided Transactions, Purchases and Bills (${voided.length + vPur.length + vBill.length})`, table(['No.', 'Amount', 'Reason'], voidRows, 'None.'));
 
       // 6. Deposits
       const colRows = dayCol.map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.clientName)}</td><td class="${td}">${escHtml(c.type)}</td><td class="${td}">${escHtml(c.method || '')}</td><td class="${tdr}">${P(c.amount)}</td><td class="${td}">${escHtml(c.status || '')}</td></tr>`);
@@ -5669,13 +6206,14 @@
       const arHtml = sect('10. Charged to A/R and A/R Payments Received', table(['No.', 'Account', 'Amount'], arRows, 'None.'));
 
       // 8. Cash going out
-      const outRows = (appState.cashOuts || []).filter(c => c.date === targetDate).map(c => `<tr><td class="${td}">Purchase</td><td class="${td}">${escHtml(c.category)} - ${escHtml(c.payee || '')} ${c.ref ? '(' + escHtml(c.ref) + ')' : ''}</td><td class="${td}">${escHtml(c.source || '')}</td><td class="${tdr}">${P(c.amount)}</td></tr>`)
+      const outRows = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided).map(c => `<tr><td class="${td}">Purchase</td><td class="${td}">${escHtml(c.category)} - ${escHtml(c.payee || '')} ${c.ref ? '(' + escHtml(c.ref) + ')' : ''}</td><td class="${td}">${escHtml(c.source || '')}</td><td class="${tdr}">${P(c.amount)}</td></tr>`)
         .concat((appState.staffDeductions || []).filter(d => d.date === targetDate).map(d => `<tr><td class="${td}">Staff</td><td class="${td}">${escHtml(d.employeeName)} - ${escHtml(d.type)}</td><td class="${td}"></td><td class="${tdr}">${P(d.amount)}</td></tr>`))
         .concat((appState.mgmtCashOuts || []).filter(m => m.date === targetDate).map(m => `<tr><td class="${td}">To management</td><td class="${td}">${escHtml(m.recipient)}</td><td class="${td}"></td><td class="${tdr}">${P(m.amount)}</td></tr>`))
         .concat((appState.cashBoxInflows || []).filter(c => c.date === targetDate).map(c => `<tr><td class="${td}">Cash added</td><td class="${td}">${escHtml(c.type)} from ${escHtml(c.from || '')}</td><td class="${td}"></td><td class="${tdr}">+${P(c.amount)}</td></tr>`));
       const outHtml = sect('11. Cash Out, Staff Advances and Cash Added', table(['Kind', 'Detail', 'Drawer', 'Amount'], outRows, 'None.'));
 
-      return `<div class="space-y-3">${srcHtml}${numHtml}${tenderHtml}${txHtml}${voidHtml}${colHtml}${arHtml}${outHtml}</div>`;
+      const payHtml = sect('12. Supplier Bills and Payables', payablesReportHtml(targetDate));
+      return `<div class="space-y-3">${srcHtml}${numHtml}${tenderHtml}${txHtml}${voidHtml}${colHtml}${arHtml}${outHtml}${payHtml}</div>`;
     }
 
     function printDailySummary() {
@@ -5743,7 +6281,7 @@
           </div>
 
           <div class="border border-slate-300 p-3 rounded">
-            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases by Type (Cash Box and Gcash / Bank)</h3>
+            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases by Group and Type</h3>
             ${purchaseBreakdown(targetDate)}
           </div>
 
@@ -5784,6 +6322,8 @@
       updateSheetsBadge();
       renderClientAccountDropdowns();
       renderSupplierPickers();
+      renderPayablesBanner();
+      renderTillState();
       renderCategoryPills();
       renderMenuGrid();
       setOrderType(currentOrder.orderType || 'Dine-In');
@@ -5798,12 +6338,31 @@
       renderSalesSummary();
     }
 
+    // Keep the tablet awake, warn before closing with unsent changes, and roll the date over at midnight.
+    let wakeLock = null;
+    async function keepAwake() { try { if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !wakeLock) keepAwake(); });
+    window.addEventListener('beforeunload', e => { if (readOutbox().length) { e.preventDefault(); e.returnValue = ''; } });
+    let _lastBizDate = getTodayDateStr();
+    setInterval(() => {
+      const d = getTodayDateStr();
+      if (d === _lastBizDate) return;
+      const f = document.getElementById('summary-date-filter');
+      if (f && (!f.value || f.value === _lastBizDate)) f.value = d;
+      _lastBizDate = d;
+      try { renderSalesSummary(); renderCashOutTable(); renderPayablesBanner(); } catch (e) {}
+      showToast(`New business day: ${d}. Check the opening float.`, 'warning');
+    }, 30000);
+
     window.onload = function () {
       startLiveClock();
       refreshAllViews();
       updateOutboxPill();
       onCollectionBasisChange();
-      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false); });
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { persistGranted = ok; updateOutboxPill(); }); } catch (e) {}
+      keepAwake();
+      renderPayablesBanner();
+      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => sendHeartbeat()); });
     };
   </script>
 </body>
