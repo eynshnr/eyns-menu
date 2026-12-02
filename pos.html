@@ -597,6 +597,18 @@
           </div>
         </div>
       </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-stone-200 bg-stone-50 flex flex-wrap items-center justify-between gap-3">
+          <div><h3 class="text-sm font-bold text-slate-900">Hotel History</h3><p class="text-[11px] text-slate-500">Bookings, extensions, check-outs and deposits, newest first. Voided entries stay listed.</p></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="hist-hotel-range" onchange="renderHistories()" class="text-xs font-bold rounded-lg px-2 py-1.5 border border-stone-300 bg-white"><option value="0">Today</option><option value="6">Last 7 days</option><option value="29" selected>Last 30 days</option><option value="m">This month</option><option value="all">All time</option></select>
+            <input id="hist-hotel-q" oninput="renderHistories()" placeholder="Search" class="text-xs rounded-lg px-2.5 py-1.5 border border-stone-300 w-36">
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-96"><table class="w-full text-left border-collapse text-xs"><thead id="hist-hotel-head"></thead><tbody id="hist-hotel-body" class="divide-y divide-stone-100"></tbody></table></div>
+        <p id="hist-hotel-foot" class="px-4 py-2 text-[11px] text-slate-500 border-t border-stone-100"></p>
+      </div>
     </section>
 
     <!-- ===================================================================== -->
@@ -626,7 +638,22 @@
             <p class="text-xs text-slate-500">Categorized expenses synced to <code class="font-mono text-emerald-800">Cash_Out_Log</code></p>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Purchase / Expense Category *</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">1. Who did you buy from? Supplier (from the Supplier's List)</label>
+            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
+            <p class="text-[10px] text-slate-500 mt-1">Pick a listed supplier, or leave this and type the store below (e.g., Palengke, Kuya Wendell). Required for Supplier and Utilities payments.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Supplier / Payee Name *</label>
+              <input type="text" id="co-payee" list="co-payee-dl" oninput="renderChips('co-lines'); lineChanged(null)" required placeholder="e.g., Catanauan Public Market" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">OR / Invoice / Voucher #</label>
+              <input type="text" id="co-ref" placeholder="e.g., OR#119 / CV-042" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">What type of purchase? * (fills in by itself when you pick a supplier)</label>
             <select id="co-category" required class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
               <option value="">— Choose the type of payment —</option>
               <optgroup label="Utilities"><option value="Utilities">Utilities (Electricity, Water, LPG, Internet)</option></optgroup>
@@ -652,21 +679,6 @@
               <optgroup label="Other"><option value="Taxes & Permits">Taxes & Permits</option><option value="Representation">Representation</option></optgroup>
             </select>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Supplier (from the Supplier's List)</label>
-            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
-            <p class="text-[10px] text-slate-500 mt-1">Required for Supplier and Utilities payments. Market and one-off purchases can be typed below.</p>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Supplier / Payee Name *</label>
-              <input type="text" id="co-payee" required placeholder="e.g., Catanauan Public Market" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">OR / Invoice / Voucher #</label>
-              <input type="text" id="co-ref" placeholder="e.g., OR#119 / CV-042" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-            </div>
-          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Amount Paid (₱) *</label>
@@ -682,6 +694,7 @@
           </div>
           <div class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
             <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">Items bought <span class="font-normal text-slate-500">(optional, adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
+            <div id="co-chips" class="mb-2"></div>
             <div id="co-lines" data-lines class="flex flex-col gap-1.5"></div>
             <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline">+ Add item</button>
             <p id="co-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
@@ -694,6 +707,7 @@
           <button type="submit" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition">
             + Record Purchase / Payment
           </button>
+        <datalist id="co-payee-dl"></datalist>
         </form>
 
         <!-- 2. CASH BOX (MONEY COMING FROM MANAGEMENT) -->
@@ -829,9 +843,13 @@
               <h3 class="text-sm font-bold text-indigo-950">Employee Payroll Deductions (Cash Advances + POS Staff Charges)</h3>
               <p class="text-[11px] text-indigo-700">Combined salary-deductible balances per employee</p>
             </div>
-            <span id="staff-deductions-total-badge" class="font-mono text-xs font-extrabold px-3 py-1 rounded-xl bg-indigo-900 text-white">
-              Total Deductible: ₱0.00
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="staff-range" onchange="renderStaffDeductionsTable()" class="text-xs font-bold rounded-lg px-2 py-1.5 border border-indigo-200 bg-white"><option value="0">Today</option><option value="6">Last 7 days</option><option value="29">Last 30 days</option><option value="m">This month</option><option value="all" selected>All time</option></select>
+              <input id="staff-q" oninput="renderStaffDeductionsTable()" placeholder="Search employee" class="text-xs rounded-lg px-2.5 py-1.5 border border-indigo-200 w-32">
+              <span id="staff-deductions-total-badge" class="font-mono text-xs font-extrabold px-3 py-1 rounded-xl bg-indigo-900 text-white">
+                Total Deductible: ₱0.00
+              </span>
+            </div>
           </div>
           <div class="overflow-x-auto max-h-60">
             <table class="w-full text-left border-collapse text-xs">
@@ -848,6 +866,18 @@
             </table>
           </div>
         </div>
+      </div>
+
+      <div class="lg:col-span-12 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-stone-200 bg-stone-50 flex flex-wrap items-center justify-between gap-3">
+          <div><h3 class="text-sm font-bold text-slate-900">Cash Box, Purchases & Remittance History</h3><p class="text-[11px] text-slate-500">Purchases, supplier payments, cash box inflows and remittances over the dates you choose.</p></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="hist-cash-range" onchange="renderHistories()" class="text-xs font-bold rounded-lg px-2 py-1.5 border border-stone-300 bg-white"><option value="0">Today</option><option value="6">Last 7 days</option><option value="29" selected>Last 30 days</option><option value="m">This month</option><option value="all">All time</option></select>
+            <input id="hist-cash-q" oninput="renderHistories()" placeholder="Search" class="text-xs rounded-lg px-2.5 py-1.5 border border-stone-300 w-36">
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-96"><table class="w-full text-left border-collapse text-xs"><thead id="hist-cash-head"></thead><tbody id="hist-cash-body" class="divide-y divide-stone-100"></tbody></table></div>
+        <p id="hist-cash-foot" class="px-4 py-2 text-[11px] text-slate-500 border-t border-stone-100"></p>
       </div>
     </section>
 
@@ -874,6 +904,10 @@
           <button onclick="saveDailySummaryToSheet()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 text-xs font-bold shadow-sm transition flex items-center gap-2">
             <i class="fa-solid fa-cloud-arrow-up"></i>
             <span>Post Z-Read to Sheet</span>
+          </button>
+          <button onclick="closeBusinessDay()" class="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-sm transition flex items-center gap-2" title="Cut-off: after this, new sales go to the next day">
+            <i class="fa-solid fa-lock"></i>
+            <span>Close the Day <span class="font-mono font-normal opacity-80">(open: <span id="bizday-label"></span>)</span></span>
           </button>
           <button onclick="printDailySummary()" class="px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition flex items-center gap-2">
             <i class="fa-solid fa-print"></i>
@@ -1326,6 +1360,9 @@
         <button onclick="closeModal('receipt-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 text-xs font-bold">
           Close Preview
         </button>
+        <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
+          <i class="fa-solid fa-image"></i> Share as JPEG
+        </button>
         <button onclick="triggerBrowserPrint()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
           <i class="fa-solid fa-print"></i> Print Now
         </button>
@@ -1531,7 +1568,7 @@
         <button onclick="closeModal('inventory-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="px-5 pt-3 flex flex-wrap gap-1.5 shrink-0">
-        <button id="inv-tab-stock" onclick="setInvTab('stock')">Stock</button><button id="inv-tab-count" onclick="setInvTab('count')">Count sheet</button><button id="inv-tab-sup" onclick="setInvTab('sup')">Supplier tally</button><button id="inv-tab-recv" onclick="setInvTab('recv')">Receive delivery</button>
+        <button id="inv-tab-stock" onclick="setInvTab('stock')">Stock</button><button id="inv-tab-price" onclick="setInvTab('price')">Price watch</button><button id="inv-tab-count" onclick="setInvTab('count')">Count sheet</button><button id="inv-tab-sup" onclick="setInvTab('sup')">Supplier tally</button><button id="inv-tab-recv" onclick="setInvTab('recv')">Receive delivery</button>
       </div>
       <div id="inv-body" class="p-5 overflow-y-auto"></div>
     </div>
@@ -1562,6 +1599,11 @@
         <div class="border border-stone-200 rounded-2xl overflow-hidden">
           <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-slate-800 uppercase tracking-wider text-[11px]">Devices</div>
           <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
+        </div>
+        <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Business day</h4>
+          <p class="text-slate-600">The day stays open past midnight until someone presses <b>Close the Day</b> in the Daily Reconciliation. If nobody does, it rolls over by itself at 6:00 AM. Use this only to set the open day by hand (for example the first time).</p>
+          <div class="flex flex-wrap items-center gap-2"><input id="ctl-bizdate" type="date" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5"><button type="button" onclick="setBusinessDateFromApp()" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Set open day</button><span class="text-slate-500">Open now: <b id="bizday-label-ctl" class="font-mono"></b></span></div>
         </div>
         <div class="border border-rose-200 bg-rose-50/40 rounded-2xl p-4 space-y-3">
           <h4 class="font-bold text-rose-900 uppercase tracking-wider text-[11px]">Start fresh</h4>
@@ -1798,11 +1840,42 @@
     // =========================================================================
     const STORAGE_KEY = 'eyns_pos_process_flow_v4';
 
-    function getTodayDateStr() {
-      const now = new Date();
-      const offset = now.getTimezoneOffset();
-      const local = new Date(now.getTime() - offset * 60 * 1000);
+    function calendarDateStr(d) {
+      const now = d || new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60 * 1000);
       return local.toISOString().split('T')[0];
+    }
+    // The business day ends when someone closes it (after printing the daily summary), not at midnight.
+    // Until the day is closed, sales after 12 AM stay on it. Safety net: if nobody closes it, it rolls over by itself at 6:00 AM.
+    const AUTO_ROLL_HOUR = 6;
+    function getTodayDateStr() {
+      const cal = calendarDateStr();
+      let b = ''; try { b = (control && control.bizDate) || ''; } catch (e) {}
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) return cal;
+      if (b >= cal) return b;
+      const prev = calendarDateStr(new Date(Date.now() - 86400000));
+      return (b === prev && new Date().getHours() < AUTO_ROLL_HOUR) ? b : cal;
+    }
+    function nextDateStr(s) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function closeBusinessDay() {
+      if (!(tillAllowed() || isOwnerRole())) { showToast('Only the POS tablet or the owner can close the day.', 'warning'); return; }
+      const closing = getTodayDateStr(); let next = nextDateStr(closing); const cal = calendarDateStr(); if (cal > next) next = cal;
+      const open = (appState.parkedTabs || []).length;
+      showConfirmDialog(`Close ${closing}?`, `Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
+        control = Object.assign({}, control, { bizDate: next });
+        persistControl();
+        pushToGoogleSheets('Close_Day', { from: closing, to: next });
+        const f = document.getElementById('summary-date-filter'); if (f && f.value === closing) { /* keep showing the closed day so it can be printed */ }
+        _lastBizDate = next; renderTillState(); renderBizDay();
+        try { renderSalesSummary(); renderCashOutTable(); } catch (e) {}
+        showToast(`${closing} is closed. New sales go to ${next}.`);
+      });
+    }
+    function persistControl() { try { localStorage.setItem(CONTROL_KEY, JSON.stringify({ epoch: control.epoch, posDeviceId: control.posDeviceId, posDeviceName: control.posDeviceName, bizDate: control.bizDate || '' })); } catch (e) {} }
+    function renderBizDay() { ['bizday-label', 'bizday-label-ctl'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = getTodayDateStr(); }); }
+    async function setBusinessDateFromApp() {
+      const v = (document.getElementById('ctl-bizdate') || {}).value; if (!v) { showToast('Pick the date first.', 'warning'); return; }
+      try { const out = await directPost('Set_Business_Date', { to: v }); if (!out || !out.ok) { showToast((out && out.error) || 'Could not set the date.', 'error'); return; } control = Object.assign({}, control, { bizDate: v }); persistControl(); _lastBizDate = v; renderBizDay(); showToast(`Business day is now ${v}.`); } catch (e) { showToast('No connection. Try again.', 'error'); }
     }
 
     function getCurrentTimeStr() {
@@ -2073,7 +2146,7 @@
           }));
         }
         if (Array.isArray(payload.stockMoves)) {
-          appState.stockMoves = payload.stockMoves.filter(x => x.move_id).map(x => ({ id: String(x.move_id), date: formatAnyDate(x.business_date || x.timestamp), time: String(x.time || ''), product: String(x.product || ''), unit: String(x.unit || ''), type: String(x.type || ''), qty: Number(x.qty) || 0, price: Number(x.unit_price) || 0, supplierId: String(x.supplier_id || ''), supplierName: String(x.supplier_name || ''), ref: String(x.ref || ''), category: String(x.category || ''), notes: String(x.notes || ''), cashier: String(x.cashier || '') }));
+          appState.stockMoves = payload.stockMoves.filter(x => x.move_id).map(x => ({ id: String(x.move_id), date: formatAnyDate(x.business_date || x.timestamp), time: String(x.time || ''), product: String(x.product || ''), unit: String(x.unit || ''), type: String(x.type || ''), qty: Number(x.qty) || 0, price: Number(x.unit_price) || 0, mode: String(x.price_mode || 'each'), supplierId: String(x.supplier_id || ''), supplierName: String(x.supplier_name || ''), ref: String(x.ref || ''), category: String(x.category || ''), notes: String(x.notes || ''), cashier: String(x.cashier || '') }));
         }
 
         if (Array.isArray(payload.collections)) {
@@ -2325,10 +2398,14 @@
     }
     function applyControl(c) {
       if (!c) return;
+      const epochChanged = !!(c.epoch && control.epoch && String(c.epoch) !== String(control.epoch));
+      const localBiz = epochChanged ? '' : (control.bizDate || '');
       control = Object.assign({}, control, c);
-      try { localStorage.setItem(CONTROL_KEY, JSON.stringify({ epoch: control.epoch, posDeviceId: control.posDeviceId, posDeviceName: control.posDeviceName })); } catch (e) {}
+      // A close done here that has not reached the sheet yet must not be undone by an older answer from the sheet.
+      if (localBiz && (!control.bizDate || control.bizDate < localBiz)) control.bizDate = localBiz;
+      persistControl();
       checkEpoch(control.epoch);
-      renderTillState();
+      renderTillState(); renderBizDay();
       if (document.getElementById('control-modal') && !document.getElementById('control-modal').classList.contains('hidden')) renderControlModal();
     }
     function renderTillState() {
@@ -2802,6 +2879,42 @@
     // =========================================================================
     // 5. NAVIGATION & LIVE CLOCK
     // =========================================================================
+
+    // ---------- HISTORY LISTS (Hotel, Cash Box / Purchases) ----------
+    function histStart(sel) {
+      const today = getTodayDateStr();
+      if (sel === 'all') return '0000-00-00';
+      if (sel === 'm') return today.slice(0, 8) + '01';
+      const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - Number(sel || 0));
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function renderHistories() {
+      const th = 'py-2 px-3 text-[10px] uppercase text-slate-600';
+      const P = n => formatPHP(n);
+      const rng = k => { const r = document.getElementById(`hist-${k}-range`); return { start: histStart(r ? r.value : '29'), end: getTodayDateStr(), q: pk((document.getElementById(`hist-${k}-q`) || {}).value || '') }; };
+      const put = (k, head, rows, foot) => { const hd = document.getElementById(`hist-${k}-head`), bd = document.getElementById(`hist-${k}-body`), ft = document.getElementById(`hist-${k}-foot`); if (!hd) return; hd.innerHTML = `<tr class="bg-stone-100 border-b border-stone-200">${head}</tr>`; bd.innerHTML = rows || `<tr><td colspan="9" class="py-8 text-center text-slate-400">Nothing in these dates.</td></tr>`; ft.textContent = foot; };
+      const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || clock2min(b.time) - clock2min(a.time);
+      // Hotel
+      { const r = rng('hotel');
+        const tx = (appState.transactions || []).filter(t => (t.source === 'Hotel' || t.source === 'Collection Settlement') && t.date >= r.start && t.date <= r.end).map(t => ({ date: t.date, time: t.time, doc: t.id, who: t.detail, kind: t.subType || 'Hotel', amount: t.netAmount, status: t.voided ? 'Voided' : (t.arStatus === 'Charged to Room' || t.arStatus === 'Unpaid' ? 'Charged (A/R)' : 'Paid'), by: t.cashier, voided: t.voided }));
+        const cols = (appState.collections || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, doc: c.id, who: c.clientName || c.detail || c.name || '', kind: 'Deposit / Reservation', amount: c.amount, status: c.status || 'Held', by: c.cashier, voided: /void/i.test(c.status || '') }));
+        const rows = tx.concat(cols).filter(x => !r.q || pk([x.doc, x.who, x.kind, x.status, x.by].join(' ')).includes(r.q)).sort(byNewest);
+        put('hotel', ['Date / Time', 'Document', 'Room / Guest', 'Type', 'Status', 'Cashier'].map(x => `<th class="${th}">${x}</th>`).join('') + `<th class="${th} text-right">Amount</th>`,
+          rows.map(x => `<tr class="hover:bg-stone-50 ${x.voided ? 'opacity-60' : ''}"><td class="py-2 px-3 font-mono text-slate-600">${escHtml(x.date)}<br/><span class="text-[10px] text-slate-400">${escHtml(x.time || '')}</span></td><td class="py-2 px-3 font-mono font-bold">${escHtml(x.doc)}</td><td class="py-2 px-3 text-slate-800">${escHtml(x.who)}</td><td class="py-2 px-3 text-slate-600">${escHtml(x.kind)}</td><td class="py-2 px-3 font-bold ${x.voided ? 'text-rose-700' : x.status.startsWith('Charged') ? 'text-amber-700' : 'text-emerald-700'}">${escHtml(x.status)}</td><td class="py-2 px-3 text-slate-600">${escHtml(x.by || '')}</td><td class="py-2 px-3 text-right font-mono font-bold ${x.voided ? 'line-through' : ''}">${P(x.amount)}</td></tr>`).join(''),
+          `${rows.length} record(s). Total excluding voids: ${P(rows.filter(x => !x.voided).reduce((s, x) => s + (Number(x.amount) || 0), 0))}`); }
+      // Cash box / purchases
+      { const r = rng('cash');
+        const rows = [].concat(
+          (appState.cashOuts || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: c.billId ? 'Supplier bill payment' : 'Purchase', what: `${c.payee || ''} — ${c.category || ''}${c.lines && c.lines.length ? ' (' + c.lines.length + ' item' + (c.lines.length > 1 ? 's' : '') + ')' : ''}`, ref: c.ref || c.id, src: c.source, amount: -c.amount, voided: c.voided, by: c.cashier })),
+          (appState.cashBoxInflows || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: 'Cash box inflow', what: `From ${c.from || ''} (${c.type || ''})`, ref: c.id, src: 'Cash Drawer', amount: c.amount, by: c.cashier })),
+          (appState.mgmtCashOuts || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: 'Remittance to management', what: `To ${c.recipient || ''}`, ref: c.id, src: 'Cash Drawer', amount: -c.amount, by: c.cashier }))
+        ).filter(x => !r.q || pk([x.kind, x.what, x.ref, x.src, x.by].join(' ')).includes(r.q)).sort(byNewest);
+        const net = rows.filter(x => !x.voided && x.src === 'Cash Drawer').reduce((s, x) => s + x.amount, 0);
+        put('cash', ['Date / Time', 'Type', 'Details', 'Ref', 'Paid from', 'By'].map(x => `<th class="${th}">${x}</th>`).join('') + `<th class="${th} text-right">Amount</th>`,
+          rows.map(x => `<tr class="hover:bg-stone-50 ${x.voided ? 'opacity-60' : ''}"><td class="py-2 px-3 font-mono text-slate-600">${escHtml(x.date)}<br/><span class="text-[10px] text-slate-400">${escHtml(x.time || '')}</span></td><td class="py-2 px-3 font-bold text-slate-700">${escHtml(x.kind)}${x.voided ? ' <span class="text-rose-700">(VOIDED)</span>' : ''}</td><td class="py-2 px-3 text-slate-800">${escHtml(x.what)}</td><td class="py-2 px-3 font-mono text-slate-500">${escHtml(x.ref)}</td><td class="py-2 px-3 text-slate-600">${escHtml(x.src || '')}</td><td class="py-2 px-3 text-slate-600">${escHtml(x.by || '')}</td><td class="py-2 px-3 text-right font-mono font-bold ${x.amount < 0 ? 'text-rose-700' : 'text-emerald-800'} ${x.voided ? 'line-through' : ''}">${x.amount < 0 ? '−' : '+'}${P(Math.abs(x.amount))}</td></tr>`).join(''),
+          `${rows.length} record(s). Net effect on the cash box (cash only, voids left out): ${net < 0 ? '−' : '+'}${P(Math.abs(net))}`); }
+    }
+
     function switchTab(tabName) {
       document.querySelectorAll('.module-view').forEach(view => {
         view.classList.add('hidden');
@@ -2810,6 +2923,7 @@
 
       const activeView = document.getElementById(`view-${tabName}`);
       activeView.classList.remove('hidden');
+      if (tabName === 'hotel' || tabName === 'cashout') setTimeout(() => { try { renderHistories(); } catch (e) {} }, 0);
       if (tabName === 'pos' || tabName === 'cashout') {
         activeView.classList.add('grid');
       } else {
@@ -3918,29 +4032,86 @@
     const dlOptions = () => { const names = Object.values(inventoryModel().products).map(p => p.name).sort(); return names.map(n => `<option value="${escHtml(n)}"></option>`).join(''); };
     function lineRowHtml() {
       const inp = 'px-2 py-1.5 text-xs rounded-lg border border-stone-300 focus:border-emerald-700 focus:outline-none';
-      return `<div class="ln-row grid grid-cols-12 gap-1.5 items-center">
-        <input class="ln-name col-span-12 sm:col-span-5 ${inp}" list="inv-products-dl" placeholder="Product (e.g., Pork Belly)" oninput="lineChanged(this)" onchange="lineChanged(this,true)">
-        <input class="ln-qty col-span-3 sm:col-span-2 ${inp} font-mono" type="number" step="0.01" min="0" placeholder="Qty" oninput="lineChanged(this)">
-        <input class="ln-unit col-span-3 sm:col-span-2 ${inp}" placeholder="Unit" list="inv-units-dl" oninput="lineChanged(this)">
-        <input class="ln-price col-span-3 sm:col-span-2 ${inp} font-mono" type="number" step="0.01" min="0" placeholder="Price each" oninput="lineChanged(this)">
-        <button type="button" class="col-span-3 sm:col-span-1 text-rose-600 text-xs font-bold" onclick="this.closest('.ln-row').remove(); lineChanged(null, false, true)" title="Remove line">✕</button>
+      return `<div class="ln-row border border-stone-200 rounded-lg p-1.5 bg-white">
+        <div class="grid grid-cols-12 gap-1.5 items-center">
+          <input class="ln-name col-span-12 sm:col-span-6 ${inp}" list="inv-products-dl" placeholder="Product (e.g., LPG tank)" oninput="lineChanged(this)" onchange="lineChanged(this,true)">
+          <input class="ln-qty col-span-5 sm:col-span-2 ${inp} font-mono" type="number" step="0.01" min="0" placeholder="How many" oninput="lineChanged(this)">
+          <input class="ln-unit col-span-5 sm:col-span-3 ${inp}" placeholder="Unit (e.g., tank 50kg)" list="inv-units-dl" oninput="lineChanged(this)">
+          <button type="button" class="col-span-2 sm:col-span-1 text-rose-600 text-xs font-bold" onclick="this.closest('.ln-row').remove(); lineChanged(null, false, true)" title="Remove line">✕</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+          <span class="text-[11px] text-slate-500">Price</span>
+          <input class="ln-price w-28 ${inp} font-mono" type="number" step="0.01" min="0" placeholder="₱" oninput="lineChanged(this)">
+          <select class="ln-mode ${inp}" onchange="lineChanged(this)"><option value="each">for each one</option><option value="total">for the whole line</option></select>
+          <span class="ln-flag text-[11px] font-bold"></span>
+          <span class="text-[11px] ml-auto">= <b class="ln-linetotal font-mono">₱0.00</b></span>
+        </div>
       </div>`;
     }
     function addLineRow(cid) { const c = document.getElementById(cid); if (!c) return; c.insertAdjacentHTML('beforeend', lineRowHtml()); }
+    // The price can be typed "for each one" (qty x price) or "for the whole line" (what you paid for that item). Either way we store the price per unit.
     function readLines(cid) {
       return [...document.querySelectorAll(`#${cid} .ln-row`)].map(r => {
         const g = s => r.querySelector(s).value.trim();
-        const qty = parseFloat(g('.ln-qty')) || 0, price = parseFloat(g('.ln-price')) || 0;
-        return { name: g('.ln-name'), qty, unit: g('.ln-unit'), price, total: Math.round(qty * price * 100) / 100 };
+        const qty = parseFloat(g('.ln-qty')) || 0, entered = parseFloat(g('.ln-price')) || 0, whole = g('.ln-mode') === 'total';
+        const total = Math.round((whole ? entered : qty * entered) * 100) / 100;
+        const price = whole ? (qty > 0 ? Math.round(entered / qty * 10000) / 10000 : 0) : entered;
+        const lt = r.querySelector('.ln-linetotal'); if (lt) lt.textContent = formatPHP(total);
+        return { name: g('.ln-name'), qty, unit: g('.ln-unit'), price, total, mode: whole ? 'total' : 'each' };
       }).filter(l => l.name || l.qty || l.price);
     }
+    const whereOfLines = cid => cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : ((document.getElementById('co-payee') || {}).value || '');
+    // Show a price the way it was bought: "₱6,500 for 50 kg" when entered for the whole line, otherwise "₱300 / kg".
+    const pbMult = x => (x.mode === 'total' && x.qty > 0) ? x.qty : 1;
+    const pbShow = (x, v) => { const m = pbMult(x); return m === 1 ? `${formatPHP(v)}${x.unit ? ' / ' + x.unit : ''}` : `${formatPHP(v * m)} for ${qtyFmt(m)} ${x.unit || ''}`.trim(); };
+    function priceFlags(cid) {
+      const m = inventoryModel(); const where = whereOfLines(cid);
+      document.querySelectorAll(`#${cid} .ln-row`).forEach(r => {
+        const fl = r.querySelector('.ln-flag'); if (!fl) return;
+        const name = r.querySelector('.ln-name').value; const L = readLinesOf(r); fl.textContent = ''; fl.className = 'ln-flag text-[11px] font-bold';
+        const pb = m.priceBook[pk(name) + '|' + pk(where)] || Object.values(m.priceBook).filter(x => x.k === pk(name)).sort((a, b) => String(b.last).localeCompare(String(a.last)))[0];
+        if (!pb || !(L.price > 0)) { if (name && !m.products[pk(name)]) { fl.textContent = 'New product. It joins the list when you save.'; fl.classList.add('text-slate-500'); } return; }
+        const diff = Math.round((L.price - pb.price) * 100) / 100, mu = pbMult(pb);
+        if (Math.abs(diff) < 0.005) { fl.textContent = `Same price as before (${pbShow(pb, pb.price)} since ${pb.since})`; fl.classList.add('text-emerald-700'); }
+        else { fl.textContent = `${diff > 0 ? '▲ up' : '▼ down'} ${formatPHP(Math.abs(diff) * mu)} (${(diff / pb.price * 100).toFixed(1)}%). Was ${pbShow(pb, pb.price)} since ${pb.since}`; fl.classList.add(diff > 0 ? 'text-rose-600' : 'text-emerald-700'); }
+      });
+    }
+    function readLinesOf(r) { const g = s => r.querySelector(s).value.trim(); const qty = parseFloat(g('.ln-qty')) || 0, entered = parseFloat(g('.ln-price')) || 0, whole = g('.ln-mode') === 'total'; return { qty, price: whole ? (qty > 0 ? entered / qty : 0) : entered }; }
+    function addProductLine(cid, name) {
+      const c = document.getElementById(cid); if (!c) return;
+      const ex = [...c.querySelectorAll('.ln-row')].find(r => pk(r.querySelector('.ln-name').value) === pk(name));
+      if (ex) { const q = ex.querySelector('.ln-qty'); q.value = (parseFloat(q.value) || 0) + 1; lineChanged(q); return; }
+      const blank = [...c.querySelectorAll('.ln-row')].find(r => !r.querySelector('.ln-name').value.trim());
+      let row = blank; if (!row) { addLineRow(cid); row = c.querySelector('.ln-row:last-child'); }
+      const n = row.querySelector('.ln-name'); n.value = name; lineChanged(n, true);
+    }
+    function renderChips(cid) {
+      const box = document.getElementById(cid.replace('-lines', '-chips')); if (!box) return;
+      const m = inventoryModel(); const where = whereOfLines(cid);
+      let items = Object.values(m.priceBook).filter(x => where && pk(x.where) === pk(where));
+      let title = where ? `Usually bought from ${where}. Tap to add:` : 'Recently bought. Tap to add:';
+      if (!items.length) { items = Object.values(m.priceBook).sort((a, b) => String(b.last).localeCompare(String(a.last))).slice(0, 12); title = where ? `Nothing bought from ${where} yet. Recent items:` : title; }
+      box.innerHTML = items.length ? `<p class="text-[10px] text-slate-500 mb-1">${escHtml(title)}</p><div class="flex flex-wrap gap-1">${items.sort((a, b) => a.name.localeCompare(b.name)).map(x => `<button type="button" onclick="addProductLine('${cid}', this.dataset.n)" data-n="${escHtml(x.name)}" class="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-900">${escHtml(x.name)} <span class="font-mono text-emerald-700">${escHtml(pbShow(x, x.price))}</span></button>`).join('')}</div>` : '';
+    }
     function lineChanged(el, fromName, removed) {
-      const wrap = el ? el.closest('[data-lines]') : null;
-      if (el && fromName) { const p = inventoryModel().products[pk(el.value)]; const row = el.closest('.ln-row'); if (p && row) { if (!row.querySelector('.ln-unit').value) row.querySelector('.ln-unit').value = p.unit || ''; if (!row.querySelector('.ln-price').value && p.lastPrice) row.querySelector('.ln-price').value = p.lastPrice; } }
+      if (el && fromName) {
+        const p = inventoryModel().products[pk(el.value)]; const row = el.closest('.ln-row');
+        if (p && row) {
+          // Known product: bring back its unit and last price per unit. Next time you only change the price if it moved.
+          if (!row.querySelector('.ln-unit').value) row.querySelector('.ln-unit').value = p.unit || '';
+          const cidOf = row.parentElement.id; const mm = inventoryModel();
+          const pbk = mm.priceBook[p.k + '|' + pk(whereOfLines(cidOf))]; const useP = pbk ? pbk.price : p.lastPrice;
+          if (!row.querySelector('.ln-price').value && useP) {
+            if (p.lastMode === 'total' && p.lastQty) { row.querySelector('.ln-mode').value = 'total'; if (!row.querySelector('.ln-qty').value) row.querySelector('.ln-qty').value = p.lastQty; row.querySelector('.ln-price').value = (Math.round(p.lastQty * useP * 100) / 100); }
+            else { row.querySelector('.ln-mode').value = 'each'; row.querySelector('.ln-price').value = useP; if (!row.querySelector('.ln-qty').value) row.querySelector('.ln-qty').value = 1; }
+          }
+        }
+      }
       ['co-lines', 'rc-lines'].forEach(cid => {
         const tot = readLines(cid).reduce((a, l) => a + l.total, 0);
         const t = document.getElementById(cid + '-total'); if (t) t.textContent = formatPHP(tot);
         if (cid === 'co-lines') { const a = document.getElementById('co-amount'); if (a && tot > 0 && !a.dataset.touched) a.value = tot.toFixed(2); coLinesNote(); }
+        priceFlags(cid);
       });
     }
     function coLinesNote() {
@@ -3960,12 +4131,12 @@
     const confirmZeroPrice = l => false;
 
     function inventoryModel() {
-      const products = {}; const events = [];
+      const products = {}; const events = []; const priceBook = {};
       const prod = (name) => { const k = pk(name); return products[k] || (products[k] = { k, name: String(name).trim(), unit: '', cat: '', lastPrice: 0, prevPrice: 0, lastWhere: '', lastDate: '', on: 0, bought: 0, sold: 0, used: 0, history: [], audits: [], link: null, spend30: 0 }); };
-      (appState.cashOuts || []).filter(c => !c.voided && c.lines && c.lines.length).forEach(c => c.lines.forEach(l => events.push({ kind: 'in', name: l.name, unit: l.unit, qty: Number(l.qty) || 0, price: Number(l.price) || 0, date: c.date, time: clock2min(c.time), where: c.payee || '', supplierId: c.supplierId || '', cat: c.category || '', ref: c.ref || '', how: 'Paid' })));
+      (appState.cashOuts || []).filter(c => !c.voided && c.lines && c.lines.length).forEach(c => c.lines.forEach(l => events.push({ kind: 'in', name: l.name, unit: l.unit, qty: Number(l.qty) || 0, price: Number(l.price) || 0, mode: l.mode || 'each', date: c.date, time: clock2min(c.time), where: c.payee || '', supplierId: c.supplierId || '', cat: c.category || '', ref: c.ref || '', how: 'Paid' })));
       const links = {};
       (appState.stockMoves || []).forEach((m, i) => {
-        const base = { name: m.product, unit: m.unit, qty: Number(m.qty) || 0, price: Number(m.price) || 0, date: m.date, time: clock2min(m.time), notes: m.notes || '', who: m.cashier || '', id: m.id };
+        const base = { name: m.product, unit: m.unit, qty: Number(m.qty) || 0, price: Number(m.price) || 0, mode: m.mode || 'each', date: m.date, time: clock2min(m.time), notes: m.notes || '', who: m.cashier || '', id: m.id };
         if (m.type === 'Received') events.push({ ...base, kind: 'in', where: m.supplierName || '', supplierId: m.supplierId || '', cat: m.category || '', ref: m.ref || '', how: 'On account' });
         else if (m.type === 'Used' || m.type === 'Wasted') events.push({ ...base, kind: 'out', reason: m.type });
         else if (m.type === 'Count') events.push({ ...base, kind: 'count' });
@@ -3987,13 +4158,16 @@
         const p = products[pk(e.name)] || prod(e.name);
         if (e.kind === 'in') {
           p.on += e.qty; p.bought += e.qty; if (e.unit) p.unit = e.unit; if (e.cat) p.cat = e.cat;
-          if (p.lastPrice !== e.price || !p.lastDate) p.prevPrice = p.lastPrice; p.lastPrice = e.price || p.lastPrice; p.lastWhere = e.where || p.lastWhere; p.lastDate = e.date;
+          { const pbk = p.k + '|' + pk(e.where); const pb = priceBook[pbk];
+            if (!pb) priceBook[pbk] = { k: p.k, name: p.name, where: e.where || '—', unit: e.unit, price: e.price, since: e.date, prev: 0, prevDate: '', last: e.date, qty: e.qty, mode: e.mode };
+            else { if (Math.abs(pb.price - e.price) > 0.005) { pb.prev = pb.price; pb.prevDate = pb.since; pb.price = e.price; pb.since = e.date; } pb.last = e.date; pb.qty = e.qty; pb.mode = e.mode; if (e.unit) pb.unit = e.unit; } }
+          if (p.lastPrice !== e.price || !p.lastDate) p.prevPrice = p.lastPrice; p.lastPrice = e.price || p.lastPrice; p.lastMode = e.mode || 'each'; p.lastQty = e.qty; p.lastWhere = e.where || p.lastWhere; p.lastDate = e.date;
           p.history.push({ date: e.date, where: e.where, qty: e.qty, unit: e.unit, price: e.price, ref: e.ref, how: e.how });
           if (e.date >= d30) p.spend30 += e.qty * e.price;
         } else if (e.kind === 'out') { p.on -= e.qty; p.used += e.qty; }
         else if (e.kind === 'count') { const expected = p.on; p.audits.push({ date: e.date, expected, counted: e.qty, variance: e.qty - expected, who: e.who, price: p.lastPrice }); p.on = e.qty; }
       });
-      return { products, events };
+      return { products, events, priceBook };
     }
 
     let invTab = 'stock', invOpen = {};
@@ -4004,7 +4178,7 @@
       const body = document.getElementById('inv-body'); if (!body) return;
       const m = inventoryModel(); const list = Object.values(m.products).sort((a, b) => a.name.localeCompare(b.name));
       document.getElementById('inv-products-dl').innerHTML = list.map(p => `<option value="${escHtml(p.name)}"></option>`).join('');
-      ['stock', 'count', 'sup', 'recv'].forEach(t => { const b = document.getElementById('inv-tab-' + t); if (b) b.className = 'px-3 py-1.5 rounded-lg text-xs font-bold ' + (t === invTab ? 'bg-emerald-900 text-white' : 'bg-stone-100 text-slate-700 hover:bg-stone-200'); });
+      ['stock', 'price', 'count', 'sup', 'recv'].forEach(t => { const b = document.getElementById('inv-tab-' + t); if (b) b.className = 'px-3 py-1.5 rounded-lg text-xs font-bold ' + (t === invTab ? 'bg-emerald-900 text-white' : 'bg-stone-100 text-slate-700 hover:bg-stone-200'); });
       const cats = [...new Set(list.map(p => p.cat).filter(Boolean))].sort();
       const th = 'py-1.5 pr-3 text-[10px] uppercase tracking-wider text-slate-500 font-bold';
       if (invTab === 'stock') {
@@ -4022,6 +4196,16 @@
         body.innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-3"><input id="inv-q" oninput="renderInventory()" value="${escHtml((document.getElementById('inv-q') || {}).value || '')}" placeholder="Search product or store" class="text-xs border border-stone-300 rounded-lg px-2.5 py-1.5 w-52"><select id="inv-cat" onchange="renderInventory()" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5"><option value="">All types</option>${cats.map(c => `<option ${c === cf ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}</select></div>
           <div class="border border-stone-200 rounded-xl p-3 mb-3 bg-amber-50/50"><p class="text-[11px] font-bold text-slate-700 mb-1.5">Log stock used up or wasted</p><div class="flex flex-wrap gap-2"><input id="mv-product" list="inv-products-dl" placeholder="Product" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5 w-44"><select id="mv-type" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5"><option>Used</option><option>Wasted</option></select><input id="mv-qty" type="number" step="0.01" min="0" placeholder="Qty" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5 w-20 font-mono"><input id="mv-notes" placeholder="Note (optional)" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5 flex-1 min-w-[8rem]"><button onclick="submitStockMove()" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Save</button></div><p class="text-[10px] text-slate-500 mt-1">Items sold in the POS under the same name come off automatically. Use this for kitchen use, spoilage, or anything not sold directly.</p></div>
           <table class="w-full text-left"><thead><tr><th class="${th}">Product</th><th class="${th}">On hand</th><th class="${th}">Last price</th><th class="${th}">Last bought at</th><th class="${th}">Spent (30 d)</th><th class="${th}">Last count</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="py-6 text-center text-slate-400 italic">No products yet. They appear as you encode purchases (with items) or deliveries.</td></tr>'}</tbody></table>`;
+      } else if (invTab === 'price') {
+        const q = pk((document.getElementById('pw-q') || {}).value || ''); const only = (document.getElementById('pw-changed') || {}).checked;
+        const today = getTodayDateStr();
+        const rows = Object.values(m.priceBook).filter(x => (!q || pk(x.name).includes(q) || pk(x.where).includes(q)) && (!only || x.prev)).sort((a, b) => (b.prev ? 1 : 0) - (a.prev ? 1 : 0) || String(b.since).localeCompare(String(a.since)) || a.name.localeCompare(b.name));
+        const nChanged = Object.values(m.priceBook).filter(x => x.prev && daysBetween(x.since, today) <= 30).length;
+        body.innerHTML = `<div class="flex flex-wrap items-center gap-3 mb-2"><input id="pw-q" oninput="renderInventory()" value="${escHtml((document.getElementById('pw-q') || {}).value || '')}" placeholder="Search product or store" class="text-xs border border-stone-300 rounded-lg px-2.5 py-1.5 w-52"><label class="text-xs text-slate-700 flex items-center gap-1.5"><input id="pw-changed" type="checkbox" onchange="renderInventory()" ${only ? 'checked' : ''}> Only items whose price changed</label><span class="text-[11px] text-slate-500">${nChanged} price change(s) in the last 30 days</span></div>
+          <table class="w-full text-left"><thead><tr><th class="${th}">Product</th><th class="${th}">Store</th><th class="${th}">Price now</th><th class="${th}">Since</th><th class="${th}">Before</th><th class="${th}">Change</th></tr></thead><tbody>${rows.map(x => {
+            const d = daysBetween(x.since, today); const ch = x.prev ? x.price - x.prev : 0;
+            return `<tr class="border-t border-stone-100 text-xs ${x.prev && d <= 7 ? 'bg-amber-50' : ''}"><td class="py-1.5 pr-3 font-bold text-slate-800">${escHtml(x.name)}</td><td class="pr-3 text-slate-600">${escHtml(x.where)}</td><td class="pr-3 font-mono font-bold">${escHtml(pbShow(x, x.price))}</td><td class="pr-3 text-slate-600">${escHtml(x.since)} <span class="text-slate-400">(${d <= 0 ? 'today' : d + ' d'})</span></td><td class="pr-3 font-mono text-slate-500">${x.prev ? escHtml(pbShow(x, x.prev)) + ' <span class="text-slate-400">until ' + escHtml(x.since) + '</span>' : '<span class="text-slate-400">no change yet</span>'}</td><td class="font-mono font-bold ${ch > 0 ? 'text-rose-600' : ch < 0 ? 'text-emerald-700' : 'text-slate-400'}">${x.prev ? (ch > 0 ? '▲ +' : '▼ ') + formatPHP(Math.abs(ch) * pbMult(x)) + ' (' + (ch / x.prev * 100).toFixed(1) + '%)' : '—'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400 italic">No prices yet. They build up as you list the items bought.</td></tr>'}</tbody></table>
+          <p class="text-[10px] text-slate-500 mt-2">Compared store by store, so a cheaper store does not show as a price drop. Highlighted rows changed in the last 7 days.</p>`;
       } else if (invTab === 'count') {
         const cf = (document.getElementById('cnt-cat') || {}).value || '';
         const rows = list.filter(p => !cf || p.cat === cf).map(p => `<tr class="border-t border-stone-100"><td class="py-1.5 pr-3 font-bold text-slate-800">${escHtml(p.name)}</td><td class="pr-3 font-mono">${qtyFmt(p.on)} <span class="text-slate-400">${escHtml(p.unit)}</span></td><td class="pr-3"><input data-cnt="${escHtml(p.k)}" type="number" step="0.01" min="0" class="w-24 text-xs border border-stone-300 rounded-lg px-2 py-1 font-mono" oninput="cntVar(this)"></td><td class="font-mono text-xs" id="cv-${escHtml(p.k)}"></td></tr>`).join('');
@@ -4044,11 +4228,13 @@
           ${rs.map(r => { const diff = r.billed - r.account; return `<div class="border border-stone-200 rounded-xl mb-2 overflow-hidden"><div class="px-3 py-2 bg-stone-50 flex flex-wrap items-center gap-x-5 gap-y-1"><span class="font-extrabold text-slate-800 text-sm">${escHtml(r.name)}</span><span class="text-[11px]">Received on account <b class="font-mono">${formatPHP(r.account)}</b></span><span class="text-[11px]">Billed <b class="font-mono">${formatPHP(r.billed)}</b></span><span class="text-[11px] font-bold ${Math.abs(diff) < 0.5 ? 'text-emerald-700' : 'text-rose-600'}">${!r.account && !r.billed ? '' : Math.abs(diff) < 0.5 ? 'Tallies' : (diff > 0 ? 'Billed ' + formatPHP(diff) + ' more than we received' : 'Billed ' + formatPHP(-diff) + ' less than we received')}</span>${r.paid ? `<span class="text-[11px] text-slate-500">Paid on the spot ${formatPHP(r.paid)}</span>` : ''}</div><table class="w-full text-left text-[11px]"><tbody>${Object.values(r.items).sort((a, b) => b.amt - a.amt).map(i => `<tr class="border-t border-stone-100"><td class="px-3 py-1 font-bold">${escHtml(i.name)}</td><td class="font-mono">${qtyFmt(i.qty)} ${escHtml(i.unit || '')}</td><td class="font-mono text-right px-3">${formatPHP(i.amt)}</td></tr>`).join('')}</tbody></table></div>`; }).join('') || '<p class="py-6 text-center text-slate-400 italic text-xs">Nothing itemized or billed for this month.</p>'}`;
       } else {
         body.innerHTML = `<div class="border border-stone-200 rounded-xl p-3 bg-stone-50"><p class="text-xs font-bold text-slate-800 mb-0.5">Receive a delivery on account</p><p class="text-[11px] text-slate-500 mb-3">For goods delivered now and paid later (e.g., Rupra's monthly billing). This adds stock only. No cash moves. Record the supplier's bill in Suppliers when it arrives.</p>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"><select id="rc-supplier" class="text-xs border border-stone-300 rounded-lg px-2 py-2"><option value="">Supplier…</option>${(appState.suppliers || []).filter(s => s.active !== false).map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('')}</select><input id="rc-ref" placeholder="Delivery receipt / DR #" class="text-xs border border-stone-300 rounded-lg px-2 py-2 font-mono"><input id="rc-date" type="date" value="${getTodayDateStr()}" class="text-xs border border-stone-300 rounded-lg px-2 py-2"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"><select id="rc-supplier" onchange="renderChips('rc-lines'); lineChanged(null)" class="text-xs border border-stone-300 rounded-lg px-2 py-2"><option value="">Supplier…</option>${(appState.suppliers || []).filter(s => s.active !== false).map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('')}</select><input id="rc-ref" placeholder="Delivery receipt / DR #" class="text-xs border border-stone-300 rounded-lg px-2 py-2 font-mono"><input id="rc-date" type="date" value="${getTodayDateStr()}" class="text-xs border border-stone-300 rounded-lg px-2 py-2"></div>
+          <div id="rc-chips" class="mb-2"></div>
           <div id="rc-lines" data-lines class="flex flex-col gap-1.5"></div>
           <div class="flex items-center justify-between mt-2"><button type="button" onclick="addLineRow('rc-lines')" class="text-xs font-bold text-emerald-800 underline">+ Add product</button><span class="text-xs">Total <b id="rc-lines-total" class="font-mono">₱0.00</b></span></div>
           <button onclick="submitReceipt()" class="mt-3 px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-bold">Save delivery</button></div>`;
-        if (!document.querySelector('#rc-lines .ln-row')) { addLineRow('rc-lines'); addLineRow('rc-lines'); }
+        if (!document.querySelector('#rc-lines .ln-row')) addLineRow('rc-lines');
+        renderChips('rc-lines');
       }
     }
     function cntVar(el) {
@@ -4085,7 +4271,7 @@
       if (!lines.length) { showToast('Add at least one product.', 'warning'); return; }
       const err = checkLines(lines); if (err) { showToast(err, 'warning'); return; }
       const sup = (appState.suppliers || []).find(s => s.id === sid); const ref = document.getElementById('rc-ref').value.trim(); const date = document.getElementById('rc-date').value || getTodayDateStr();
-      lines.forEach(l => pushMove({ product: l.name, unit: l.unit, type: 'Received', qty: l.qty, price: l.price, supplierId: sid, supplierName: sup ? sup.name : '', ref, date, category: sup && sup.supplies || '' }));
+      lines.forEach(l => pushMove({ product: l.name, unit: l.unit, type: 'Received', qty: l.qty, price: l.price, mode: l.mode, supplierId: sid, supplierName: sup ? sup.name : '', ref, date, category: sup && sup.supplies || '' }));
       saveAppState(); document.getElementById('rc-lines').innerHTML = ''; invTab = 'stock'; renderInventory();
       showToast(`Delivery saved: ${lines.length} product(s), ${formatPHP(lines.reduce((a, l) => a + l.total, 0))}. No cash moved.`);
     }
@@ -4187,7 +4373,13 @@
       showToast(hide ? `${x.name} hidden from the pickers. Past purchases keep their name.` : `${x.name} is back on the list.`);
     }
 
+    function fillPayeeList() {
+      const dl = document.getElementById('co-payee-dl'); if (!dl) return;
+      const names = new Set((appState.suppliers || []).map(s => s.name)); (appState.cashOuts || []).forEach(c => { if (c.payee) names.add(c.payee); });
+      dl.innerHTML = [...names].sort().map(n => `<option value="${escHtml(n)}"></option>`).join('');
+    }
     function renderSupplierPickers() {
+      fillPayeeList(); renderChips('co-lines');
       const sel = document.getElementById('co-supplier');
       if (!sel) return;
       const prev = sel.value;
@@ -4200,7 +4392,7 @@
       const v = document.getElementById('co-supplier').value;
       const x = (appState.suppliers || []).find(y => y.id === v);
       if (!x) return;
-      document.getElementById('co-payee').value = x.name;
+      document.getElementById('co-payee').value = x.name; renderChips('co-lines');
       const cat = document.getElementById('co-category');
       if (x.supplies && [...cat.options].some(o => o.value === x.supplies)) cat.value = x.supplies;
     }
@@ -4819,6 +5011,7 @@
     }
 
     function renderRoomRack() {
+      try { renderHistories(); } catch (e) {}
       renderCheckoutBanner();
       const rooms = appState.rooms;
       const availCount = rooms.filter(r => r.status === 'Available').length;
@@ -5650,6 +5843,7 @@
     // 8. MODULE 3: CASH BOX, PURCHASES, MGMT CASH-OUT & EMPLOYEE ADVANCES
     // =========================================================================
     function setDrawerFormMode(mode) {
+      if (mode === 'purchase') setTimeout(() => { try { renderChips('co-lines'); } catch (e) {} }, 0);
       document.querySelectorAll('.dmode-btn').forEach(btn => {
         btn.classList.remove('bg-white', 'text-emerald-950', 'shadow-xs');
         btn.classList.add('text-slate-600');
@@ -5840,6 +6034,7 @@
     }
 
     function renderCashOutTable() {
+      try { renderHistories(); } catch (e) {}
       const today = getTodayDateStr();
       const todayPurchasesAll = (appState.cashOuts || []).filter(c => c.date === today);
       const todayPurchases = todayPurchasesAll.filter(c => !c.voided);
@@ -5965,7 +6160,10 @@
         return;
       }
 
-      tbody.innerHTML = appState.staffDeductions.slice().reverse().map(d => `
+      const sStart = histStart((document.getElementById('staff-range') || {}).value || 'all'), sQ = pk((document.getElementById('staff-q') || {}).value || '');
+      const sRows = appState.staffDeductions.filter(d => d.date >= sStart && (!sQ || pk(d.employeeName + ' ' + d.type + ' ' + (d.notes || '')).includes(sQ)));
+      if (!sRows.length) { tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Nothing in these dates.</td></tr>`; return; }
+      tbody.innerHTML = sRows.slice().reverse().map(d => `
         <tr class="hover:bg-stone-50">
           <td class="py-2 px-3 font-mono text-slate-600">${d.date}<br/><span class="text-[10px] text-slate-400">${d.id}</span></td>
           <td class="py-2 px-3 font-bold text-slate-900">${d.employeeName}</td>
@@ -7095,6 +7293,32 @@
       openModal('receipt-modal');
     }
 
+    // Turns the slip on screen into a JPEG. On a tablet it opens the share sheet (Messenger, Viber...). Elsewhere it downloads the picture.
+    async function shareReceiptAsJpeg() {
+      const paper = document.getElementById('receipt-preview-paper');
+      if (!paper || !paper.innerHTML.trim()) return;
+      try {
+        const w = Math.ceil(paper.offsetWidth), hgt = Math.ceil(paper.scrollHeight);
+        const clone = paper.cloneNode(true);
+        const src = [paper, ...paper.querySelectorAll('*')], dst = [clone, ...clone.querySelectorAll('*')];
+        src.forEach((el, i) => { const cs = getComputedStyle(el); let css = ''; for (const k of cs) css += `${k}:${cs.getPropertyValue(k)};`; dst[i].setAttribute('style', css); });
+        clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+        clone.style.margin = '0'; clone.style.boxShadow = 'none'; clone.style.width = w + 'px'; clone.style.height = 'auto';
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hgt}"><foreignObject x="0" y="0" width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('render')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+        const scale = 2, cv = document.createElement('canvas'); cv.width = w * scale; cv.height = hgt * scale;
+        const ctx = cv.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0);
+        const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
+        if (!blob) throw new Error('blob');
+        const name = (document.getElementById('receipt-modal-title').textContent || 'slip').replace(/[^\w.-]+/g, '_').slice(0, 50) + '.jpg';
+        const file = new File([blob], name, { type: 'image/jpeg' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        showToast('Picture saved to this device. Attach it in Messenger.');
+      } catch (e) { showToast('Could not make the picture here. Use Print, then "Save as PDF", or take a screenshot.', 'warning'); }
+    }
+
     function triggerBrowserPrint() {
       window.print();
     }
@@ -7105,6 +7329,7 @@
     function refreshAllViews() {
       document.getElementById('cashier-select').value = appState.cashier || 'Maria Clara (AM)';
       document.getElementById('summary-date-filter').value = getTodayDateStr();
+      renderBizDay();
       updateSheetsBadge();
       renderClientAccountDropdowns();
       renderSupplierPickers();
