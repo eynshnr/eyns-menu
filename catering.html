@@ -3654,6 +3654,11 @@
           showToast('This device now takes payments.');
         } catch (err) { showToast(`Could not set: ${err.message}`); }
       };
+      // 'synced' = on the shared Quotes_Log, 'pending' = saved on this device only, 'unsaved' = not saved at all
+      const quoteSyncState = (() => {
+        const q = savedQuotes.find(sq => String(sq.docNumber) === String(docNumber));
+        return !q ? 'unsaved' : (q._pendingCloudSync ? 'pending' : 'synced');
+      })();
       const recordPayment = async () => {
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
         if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Press Record again.'); return; }
@@ -3665,6 +3670,26 @@
         const who = billingClientName;
         if (!who) { showToast('Add a client name in the quotation first (Revise quote).'); return; }
         const basis = payForm.kind === 'fee' ? 'Reservation Fee' : '50% Downpayment';
+        if (isRecordingPay) return;
+        // Safety checks before money is recorded: is the quote on the shared sheet, and was this same payment already recorded?
+        setIsRecordingPay(true);
+        try {
+          if (quoteSyncState !== 'synced' && quotesSheetUrl.trim()) {
+            const why = quoteSyncState === 'unsaved' ? 'This quote has not been saved yet.' : 'This quote is saved only on this device. It has not reached the shared Quotes_Log yet.';
+            if (!window.confirm(`${why}\n\nThe payment will be recorded in the POS, but the laptop and other devices may not see the quote it belongs to.\n\nOK = record anyway\nCancel = go back and press "Save & sync" first`)) return;
+          }
+          let existing = collectionsForQuote;
+          try {
+            const fresh = await fetchPosData(posUrl, posKey);
+            existing = (fresh.collections || []).filter(c => String(c.notes || '').includes(String(docNumber)) && !/void|refund/i.test(String(c.status || '')));
+          } catch (e) {
+            if (!window.confirm('Could not check the POS for earlier payments on this quote, so a duplicate cannot be ruled out.\n\nRecord anyway?')) return;
+          }
+          const dup = existing.find(c => Math.abs((Number(c.amount_collected) || 0) - amt) < 0.005 && String(c.payment_method || '') === String(payForm.method) && posDateStr(c.business_date) === todayIsoDate);
+          if (dup && !window.confirm(`POSSIBLE DUPLICATE\n\n${dup.collection_id} for ${formatCurrency(amt)} by ${payForm.method} was already recorded today for this quotation.\n\nOK = this is a second payment, record it\nCancel = stop (nothing is recorded)`)) return;
+        } finally {
+          setIsRecordingPay(false);
+        }
         if (!window.confirm(`RECORD ${basis.toUpperCase()}\n\nClient: ${who}\nAmount: ${formatCurrency(amt)}\nPaid by: ${payForm.method}\nQuotation: ${docNumber} (${formatCurrency(totals.grandTotal)})\n\nThis goes to POS Collections as money held. It is not a sale yet.`)) return;
         setIsRecordingPay(true);
         try {
@@ -5159,6 +5184,12 @@
                               <button type="button" disabled={isRecordingPay || !paymentsHere} onClick={recordPayment} className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-50 active:scale-95 transition">{isRecordingPay ? 'Recording…' : 'Record in POS Collections'}</button>
                               <span className="text-[11px] text-espresso-800/70">Under: <strong>{billingClientName || 'no client name yet'}</strong></span>
                             </div>
+                            {quotesSheetUrl.trim() && quoteSyncState !== 'synced' && (
+                              <div className="text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 flex flex-wrap items-center gap-2">
+                                <span>{quoteSyncState === 'unsaved' ? 'This quote is not saved yet.' : 'This quote is saved on this device only. It is not on the shared sheet yet.'}</span>
+                                <button type="button" onClick={() => handleSaveCurrentQuoteToLog()} className="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-extrabold">Save &amp; sync now</button>
+                              </div>
+                            )}
                             {!paymentsHere && <div className="text-[11px] font-semibold text-amber-900">Payments are received at the POS tablet{payDevice.name ? ` (${payDevice.name})` : ''}, where the cashbox is. You can confirm the quote on this device; record the payment there.</div>}
                             {!canCollect && <div className="text-[11px] font-semibold text-amber-900">Payments are recorded by the cashier or the owner. Your role can view this only.</div>}
                           </div>
