@@ -2628,8 +2628,15 @@
       } finally { clearTimeout(to); }
     }
     // need = { os: bool, si: bool }. Returns true when the numbers are ready, false (with a message) when not.
-    async function ensureNumbers(need) {
-      if (numberBusy) { showToast('One moment — getting the next number…', 'warning'); return false; }
+    // quiet = background prefetch: no messages, and it never holds a number when offline.
+    let numberWait = null;
+    async function ensureNumbers(need, quiet) {
+      if (numberBusy) {
+        if (quiet) return false;
+        if (numberWait) { try { await numberWait; } catch (e) {} }
+        if (numberBusy) { showToast('One moment — getting the next number…', 'warning'); return false; }
+      }
+      let release; numberWait = new Promise(r => { release = r; });
       numberBusy = true;
       try {
         const wanted = [];
@@ -2646,6 +2653,7 @@
             try { out = await issueNumberFromSheet(prefix); } catch (e) { out = null; offline = true; }
           }
           if (offline || !out) {
+            if (quiet) return false;
             // No connection. The POS tablet is the only device that sells, so it can safely carry on with its own next number.
             if (isClaimedTill()) {
               if (prefix === 'OS') appState.osHeld = true; else appState.siHeld = true;
@@ -2656,14 +2664,22 @@
             showToast('No connection to the sheet, so a new order number cannot be issued. The owner can mark this tablet as the POS under Control so it can sell offline.', 'error');
             return false;
           }
-          if (!out.ok) { showToast(out.error || 'Could not get a new order number. Try again.', 'error'); return false; }
+          if (!out.ok) { if (!quiet) showToast(out.error || 'Could not get a new order number. Try again.', 'error'); return false; }
           if (prefix === 'OS') { appState.nextOsNumber = Math.max(out.number, appState.nextOsNumber || 0); appState.osHeld = true; }
           else { appState.nextFolioReceiptNumber = Math.max(out.number, appState.nextFolioReceiptNumber || 0); appState.siHeld = true; }
           saveAppState();
         }
         return true;
-      } finally { numberBusy = false; }
+      } finally { numberBusy = false; if (release) release(); }
     }
+    // Keep the next Order Slip and Invoice numbers ready in the background, so Bill Out never waits for the sheet.
+    function prefetchNumbers() {
+      if (!isClaimedTill() || !navigator.onLine || numberBusy || document.visibilityState !== 'visible') return;
+      if (appState.osHeld && appState.siHeld) return;
+      if (authSession.get() === undefined) return;
+      ensureNumbers({ os: true, si: true }, true).catch(() => {});
+    }
+    setInterval(prefetchNumbers, 15000);
 
     // Device-proof ids: date + random tail, made once when the entry is created (a retry re-sends the same id,
     // two tills can never make the same one). Row counts are NOT used any more.
@@ -3947,6 +3963,7 @@
       renderClientAccountDropdowns();
       openOrderSlipReceipt(txRecord);
       showToast(`Bill Out ${docId} settled (${formatPHP(txRecord.netAmount)})!`);
+      setTimeout(prefetchNumbers, 400);
     }
 
     // =========================================================================
@@ -7426,7 +7443,7 @@
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { persistGranted = ok; updateOutboxPill(); }); } catch (e) {}
       keepAwake();
       renderPayablesBanner();
-      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => sendHeartbeat()); });
+      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => { sendHeartbeat(); prefetchNumbers(); }); });
     };
   </script>
 </body>
