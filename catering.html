@@ -1596,6 +1596,8 @@
       };
       const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
       const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
+      const [eventClose, setEventClose] = useState(() => draft.eventClose || null);
+      const [evCloseForm, setEvCloseForm] = useState({ finalPax: '', extras: '', equipmentBack: false, notes: '' });
       const [quoteHistory, setQuoteHistory] = useState(() => Array.isArray(draft.quoteHistory) ? draft.quoteHistory : []);
       const [hubTab, setHubTab] = useState('home');
       const [revising, setRevising] = useState(false);
@@ -1828,7 +1830,7 @@
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
             discountLabel, discountAmount, taxRatePercent, payments,
-            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, quoteHistory
+            poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, eventClose, quoteHistory
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
         } catch (e) {}
@@ -1843,7 +1845,7 @@
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
         discountLabel, discountAmount, taxRatePercent, payments,
-        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, quoteHistory
+        poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, eventClose, quoteHistory
       ]);
 
       async function syncAllSheets(overrideMenu, overrideServices, overrideRooms, silent = false, overrideQuotes) {
@@ -2311,6 +2313,7 @@
         setPosAccountId('');
         setPosAccountName('');
         setEventPosting(null);
+        setEventClose(null);
         setQuoteHistory([]);
         setRevising(false);
         setHubTab('home');
@@ -3398,6 +3401,33 @@
         }
       };
 
+      // ---- Close-out: the event was held and paid in full. Locks the record; only the owner can reopen it. ----
+      const handleCloseEvent = () => {
+        if (eventClose) return;
+        if (!eventPosting) { showToast('Post the bill to the POS first.'); return; }
+        if (!flowPaid) { showToast('The event is not fully paid yet. Close it once the balance is paid.'); return; }
+        if (!evCloseForm.equipmentBack) { showToast('Tick that equipment and rentals were returned and counted.'); return; }
+        const todayIso = new Date().toISOString().slice(0, 10);
+        if (eventDate && eventDate > todayIso && !window.confirm(`The event date (${formatPrettyDate(eventDate)}) has not happened yet. Close it anyway?`)) return;
+        const rec = {
+          closedAt: new Date().toISOString(), closedBy: (authUser && authUser.name) || '',
+          finalPax: evCloseForm.finalPax === '' ? null : Number(evCloseForm.finalPax), quotedPax: Number(paxCount) || null,
+          extras: evCloseForm.extras.trim(), notes: evCloseForm.notes.trim(), equipmentBack: true, total: Number(totals.grandTotal) || 0
+        };
+        const hist = addHistory('closed', `Event closed: held and paid in full${rec.finalPax != null ? `, ${rec.finalPax} guests served (quoted ${rec.quotedPax || '?'})` : ''}${rec.extras ? `. Extras: ${rec.extras}` : ''}`);
+        setEventClose(rec);
+        handleSaveCurrentQuoteToLog({ eventClose: rec, quoteHistory: hist });
+        showToast(`${docNumber} closed.`);
+      };
+      const handleReopenEvent = () => {
+        if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reopen a closed event.'); return; }
+        const reason = (window.prompt('Reopen this closed event.\n\nReason (required, kept in the history):') || '').trim();
+        if (!reason) { showToast('Cancelled. A reason is required.'); return; }
+        const hist = addHistory('reopened', `Closed event reopened. Reason: ${reason}`);
+        setEventClose(null);
+        handleSaveCurrentQuoteToLog({ eventClose: null, quoteHistory: hist });
+      };
+
       const askReason = label => {
         const r = (window.prompt(`${label}\n\nReason (required, kept in the audit log):`) || '').trim();
         if (!r) showToast('Cancelled — a reason is required.');
@@ -3405,6 +3435,7 @@
       };
 
       const handleVoidEventPosting = async () => {
+        if (eventClose) { showToast('This event is closed. The owner must reopen it before the billing can be voided.'); return; }
         const reason = askReason(`VOID ${docNumber}. This cancels the sale/charge and releases any deposits back to "held". It cannot be done if payments were received.`);
         if (!reason) return;
         const out = await runPosAction('Void_Charge', { txn_id: docNumber, reason }, `${docNumber} voided.`);
@@ -3594,6 +3625,7 @@
         </div>
       );
       const handleRevise = () => {
+        if (eventClose) { showToast('This event is closed. The owner must reopen it first.'); return; }
         if (eventPosting) { showToast('This quote is already billed. Void the billing first (Billing tab), then revise.'); return; }
         if (!window.confirm('Revise this confirmed quotation?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
         setReviseFrom(Number(totals.grandTotal) || 0);
@@ -3954,7 +3986,7 @@
           selectedServiceLines, roomBookingsMap,
           discountLabel, discountAmount, taxRatePercent, payments,
           poNumber, poApprovedBudget, poNotes,
-          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId: savedAcctId, posAccountName: savedAcctName, posContactId, resMode, resFee, eventPosting: savedPosting, quoteHistory: savedHistory,
+          beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId: savedAcctId, posAccountName: savedAcctName, posContactId, resMode, resFee, eventPosting: savedPosting, eventClose: hasO('eventClose') ? override.eventClose : eventClose, quoteHistory: savedHistory,
           grandTotal: totals.grandTotal, balanceDue: totals.balanceDue
         };
 
@@ -4089,6 +4121,7 @@
         setResMode(q.resMode || 'half');
         setResFee(Number(q.resFee) || 0);
         setEventPosting(asDuplicate ? null : q.eventPosting || null);
+        setEventClose(asDuplicate ? null : q.eventClose || null);
         setQuoteHistory(asDuplicate ? [] : (Array.isArray(q.quoteHistory) ? q.quoteHistory : []));
         setHomeOpen(false);
         setJustConfirmed(false);
@@ -4278,7 +4311,11 @@
       const filteredSavedQuotes = useMemo(() => {
         const q = savedQuotesSearch.trim().toLowerCase();
         return savedQuotes.filter(item =>
-          (savedQuotesStatusFilter === 'All' || (item.quoteStatus || 'Draft') === savedQuotesStatusFilter) &&
+          (savedQuotesStatusFilter === 'All'
+          || (savedQuotesStatusFilter === 'Closed' ? Boolean(item.eventClose)
+          : savedQuotesStatusFilter === 'Upcoming' ? (['Confirmed', 'Fully Paid'].includes(item.quoteStatus) && !item.eventClose)
+          : savedQuotesStatusFilter === 'Awaiting payment' ? (Boolean(item.eventPosting) && item.quoteStatus !== 'Fully Paid' && !item.eventClose)
+          : (item.quoteStatus || 'Draft') === savedQuotesStatusFilter)) &&
           (!q || (item.clientName || '').toLowerCase().includes(q) || (item.docNumber || '').toLowerCase().includes(q) || (item.occasion || '').toLowerCase().includes(q))
         );
       }, [savedQuotes, savedQuotesSearch, savedQuotesStatusFilter]);
@@ -4722,7 +4759,7 @@
                               <div className="font-bold text-espresso-950 break-words">{q.clientName || 'Client'}{q.clientOrg ? ` · ${q.clientOrg}` : ''}</div>
                               <div className="text-xs text-espresso-800/75 break-words">{q.occasion || 'Event'} · {q.eventDate ? formatPrettyDate(q.eventDate) : 'no date'}</div>
                             </div>
-                            <span className={`shrink-0 text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{q.quoteStatus === 'Fully Paid' ? 'Paid' : q.eventPosting ? 'Billed' : 'Confirmed'}</span>
+                            <span className={`shrink-0 text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{q.eventClose ? 'Closed' : q.quoteStatus === 'Fully Paid' ? 'Paid' : q.eventPosting ? 'Billed' : 'Confirmed'}</span>
                           </div>
                           <div className="flex items-center justify-between gap-2 mt-auto">
                             <div className="font-mono text-sm font-extrabold text-espresso-950">{formatCurrency(q.grandTotal || 0)} <span className="text-[10px] font-sans font-bold text-espresso-800/60">{q.docNumber}</span></div>
@@ -5212,6 +5249,37 @@
                       <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
                     </div>
 
+                    {eventPosting && (eventClose ? (
+                      <div className="p-3 rounded-xl bg-espresso-950 text-gold-200 text-xs space-y-1.5">
+                        <div className="font-extrabold text-gold-300">Event closed &middot; {new Date(eventClose.closedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}{eventClose.closedBy ? ` by ${eventClose.closedBy}` : ''}</div>
+                        <div>{eventClose.finalPax != null ? `${eventClose.finalPax} guests served (quoted ${eventClose.quotedPax || '?'}).` : 'Final guest count not recorded.'} Paid in full, equipment returned.</div>
+                        {eventClose.extras && <div>Extras on the day: {eventClose.extras}</div>}
+                        {eventClose.notes && <div>Notes: {eventClose.notes}</div>}
+                        <div className="text-[11px] opacity-80">This record is locked. Billing cannot be voided or revised.</div>
+                        {(!authInfo.authRequired || isOwner) && <button type="button" onClick={handleReopenEvent} className="font-bold underline text-gold-300">Reopen (owner)</button>}
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-white border border-gold-400 text-xs space-y-2">
+                        <div className="font-extrabold text-espresso-950">Close the event</div>
+                        {!flowPaid ? (
+                          <div className="text-[11px] text-espresso-800/80">Available once the bill is paid in full. Record the payments in the POS first.</div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <label className="block"><span className="block text-[11px] font-bold text-espresso-900 mb-1">Guests served (quoted {paxCount || '?'})</span>
+                                <input type="number" min="0" value={evCloseForm.finalPax} onChange={e => setEvCloseForm(f => ({ ...f, finalPax: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-cream-200 font-mono" /></label>
+                              <label className="block sm:col-span-2"><span className="block text-[11px] font-bold text-espresso-900 mb-1">Extras or changes on the day</span>
+                                <input type="text" value={evCloseForm.extras} onChange={e => setEvCloseForm(f => ({ ...f, extras: e.target.value }))} placeholder="e.g. 10 more guests, extra tables" className="w-full px-3 py-2 rounded-xl border border-cream-200" /></label>
+                            </div>
+                            <label className="block"><span className="block text-[11px] font-bold text-espresso-900 mb-1">Notes</span>
+                              <input type="text" value={evCloseForm.notes} onChange={e => setEvCloseForm(f => ({ ...f, notes: e.target.value }))} placeholder="Client feedback, damages, anything to remember" className="w-full px-3 py-2 rounded-xl border border-cream-200" /></label>
+                            <label className="flex items-center gap-2 font-semibold text-espresso-900"><input type="checkbox" checked={evCloseForm.equipmentBack} onChange={e => setEvCloseForm(f => ({ ...f, equipmentBack: e.target.checked }))} /> Equipment and rentals returned and counted</label>
+                            <button type="button" onClick={handleCloseEvent} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 font-extrabold active:scale-95 transition">Close event</button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+
                     {eventPosting ? (
                       <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
                         <div className="font-extrabold">
@@ -5222,7 +5290,7 @@
                         <div className="flex flex-wrap gap-3">
                           <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
                           <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
-                          <button type="button" onClick={() => { if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
+                          <button type="button" onClick={() => { if (eventClose) { showToast('Reopen the closed event first.'); return; } if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
                         </div>
                       </div>
                     ) : (
@@ -5323,7 +5391,7 @@
                         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
                           {[
                             ['Document', `${docType} ${docNumber}`],
-                            ['Status', flowPaid ? 'Paid in full' : eventPosting ? (eventPosting.mode === 'fully_paid' ? 'Billed, fully paid' : 'Billed to A/R') : 'Confirmed, not yet billed'],
+                            ['Status', eventClose ? 'Closed, paid in full' : flowPaid ? 'Paid in full' : eventPosting ? (eventPosting.mode === 'fully_paid' ? 'Billed, fully paid' : 'Billed to A/R') : 'Confirmed, not yet billed'],
                             ['Client', [clientName, clientOrg].filter(Boolean).join(' · ') || 'Not set'],
                             ['Event', `${occasion || 'Event'}, ${formatPrettyDate(eventDate)}`],
                             ['Bill total', formatCurrency(totals.grandTotal)],
@@ -9294,6 +9362,9 @@
                       <option value="Sent">Sent</option>
                       <option value="Confirmed">Confirmed</option>
                       <option value="Fully Paid">Fully Paid</option>
+                      <option value="Upcoming">Upcoming (confirmed, not closed)</option>
+                      <option value="Awaiting payment">Awaiting payment (billed)</option>
+                      <option value="Closed">Closed</option>
                     </select>
                   </div>
                 </div>
