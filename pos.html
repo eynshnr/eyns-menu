@@ -62,6 +62,8 @@
       tr { page-break-inside: avoid; }
       h3 { page-break-after: avoid; }
     }
+      .modal-x { position:absolute; top:.6rem; right:.6rem; z-index:5; padding:.45rem .8rem; border-radius:.75rem; background:#fff; color:#065f46; font-weight:800; font-size:.75rem; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+    @media print { .modal-x { display:none; } }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
@@ -69,7 +71,7 @@
     <form id="auth-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3" autocomplete="off">
       <h2 id="auth-title" class="text-lg font-extrabold text-emerald-950">Sign in</h2>
       <p id="auth-note" class="text-xs text-slate-600">Enter your name and PIN.</p>
-      <div id="auth-name-wrap"><label class="block text-[11px] font-bold mb-1">Name</label><input id="auth-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
+      <div id="auth-name-wrap"><label class="block text-[11px] font-bold mb-1">Who is signing in?</label><select id="auth-name-sel" class="hidden w-full px-3 py-3 rounded-xl border border-stone-300 text-sm font-semibold bg-white" onchange="authNameSel()"></select><input id="auth-name" type="text" required placeholder="Type your name" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
       <div><label id="auth-pin-label" class="block text-[11px] font-bold mb-1">PIN</label><input id="auth-pin" type="password" inputmode="numeric" required class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
       <div class="flex justify-end gap-2 pt-1">
         <button type="button" id="auth-cancel" class="hidden px-3 py-2 rounded-xl bg-stone-100 text-xs font-bold">Cancel</button>
@@ -774,33 +776,7 @@
             <h2 class="text-base font-bold text-slate-900">Log Purchase / Supplier Payment</h2>
             <p class="text-xs text-slate-500">Categorized expenses synced to <code class="font-mono text-emerald-800">Cash_Out_Log</code></p>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">1. Who did you buy from? Supplier (from the Supplier's List)</label>
-            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
-            <p class="text-[10px] text-slate-500 mt-1">Pick a listed supplier, or leave this and type the store below (e.g., Palengke, Kuya Wendell). Required for Supplier and Utilities payments.</p>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Supplier / Payee Name *</label>
-              <input type="text" id="co-payee" list="co-payee-dl" oninput="renderChips('co-lines'); lineChanged(null)" required placeholder="e.g., Catanauan Public Market" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">OR / Invoice / Voucher #</label>
-              <input type="text" id="co-ref" placeholder="e.g., OR#119 / CV-042" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">What was it for? * (fills in by itself when you pick a supplier)</label>
-            <select id="co-category" required class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
-              <option value="">— Choose what it was for —</option>
-            </select>
-            <label class="flex items-center gap-2 mt-2 text-[11px] font-bold text-slate-700"><input type="checkbox" id="co-split-on" onchange="coSplitToggle()" class="rounded" /> One receipt, several kinds of items (bulk groceries, mixed shopping). Split it.</label>
-            <div id="co-split-box" class="hidden mt-2 border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
-              <p class="text-[10px] text-slate-600">Share the receipt total across the types. The parts must add up to the Amount Paid.</p>
-              <div id="co-split-rows" class="space-y-1.5"></div>
-              <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd()" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="co-split-note" class="text-[11px] font-bold"></span></div>
-            </div>
-          </div>
+          <div id="co-quick-wrap" class="hidden"><label class="block text-[11px] font-bold text-slate-500 mb-1">Quick buy (tap one, then type the amount)</label><div id="co-quick" class="flex flex-wrap gap-1.5"></div></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Amount Paid (₱) *</label>
@@ -814,6 +790,35 @@
               </select>
             </div>
           </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">What was it for? *</label>
+            <select id="co-category" required onchange="coCatChanged()" class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
+              <option value="">— Choose what it was for —</option>
+            </select>
+            <label class="flex items-center gap-2 mt-2 text-[11px] font-bold text-slate-700"><input type="checkbox" id="co-split-on" onchange="coSplitToggle()" class="rounded" /> One receipt, several kinds of items (bulk groceries, mixed shopping). Split it.</label>
+            <div id="co-split-box" class="hidden mt-2 border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
+              <p class="text-[10px] text-slate-600">Share the receipt total across the types. The parts must add up to the Amount Paid.</p>
+              <div id="co-split-rows" class="space-y-1.5"></div>
+              <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd()" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="co-split-note" class="text-[11px] font-bold"></span></div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Who did you buy from?</label>
+            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
+            <p class="text-[10px] text-slate-500 mt-1">Pick the supplier. Needed for meat, groceries, drinks and utilities. For a palengke or fare trip, leave it blank.</p>
+          </div>
+          <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left">+ More details (receipt no., items bought, notes). Optional.</button>
+          <div id="co-more" class="hidden flex-col gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Store or person (only if not in the list)</label>
+              <input type="text" id="co-payee" list="co-payee-dl" oninput="renderChips('co-lines'); lineChanged(null)" placeholder="Left blank, it is filled in for you" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">OR / Invoice / Voucher #</label>
+              <input type="text" id="co-ref" placeholder="e.g., OR#119 / CV-042" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            </div>
+          </div>
           <div class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
             <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">Items bought <span class="font-normal text-slate-500">(optional, adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
             <div id="co-chips" class="mb-2"></div>
@@ -825,6 +830,7 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Particulars / Item Details</label>
             <textarea id="co-notes" rows="2" placeholder="Itemized description..." class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none"></textarea>
+          </div>
           </div>
           <button type="submit" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition">
             + Record Purchase / Payment
@@ -2400,7 +2406,7 @@
         }
         if (Array.isArray(payload.monthlyInputs)) {
           const mm = {}; payload.monthlyInputs.forEach(r => { const k = String(r.month || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(k)) return; const v = x => (x === '' || x == null) ? '' : Number(x);
-            mm[k] = { salaries: v(r.salaries), empContrib: v(r.emp_contrib), rent: v(r.rent), otherExp: v(r.other_exp), depreciation: v(r.depreciation), invOpen: v(r.inv_open), invClose: v(r.inv_close) }; });
+            mm[k] = { salaries: v(r.salaries), empContrib: v(r.emp_contrib), rent: v(r.rent), otherExp: v(r.other_exp), depreciation: v(r.depreciation), invOpen: v(r.inv_open), invClose: v(r.inv_close), remitted: v(r.remitted) }; });
           appState.monthly = mm;
         }
         if (Array.isArray(payload.dayCash)) {
@@ -2566,7 +2572,14 @@
     function authTokenParam() { const v = authSession.get(); return v ? `&token=${encodeURIComponent(v.token)}` : ''; }
 
     // Generic name/PIN prompt. Resolves with {name, pin} or null when cancelled.
-    function askCredentials({ title, note, needName = true, pinLabel = 'PIN', cancelable = false }) {
+    function authNameSel() {
+      const sel = document.getElementById('auth-name-sel'), inp = document.getElementById('auth-name');
+      const other = sel.value === '__other';
+      inp.classList.toggle('hidden', !other); inp.required = other && sel.dataset.on === '1';
+      if (!other) inp.value = sel.value;
+      setTimeout(() => document.getElementById(other ? 'auth-name' : 'auth-pin').focus(), 30);
+    }
+    function askCredentials({ title, note, needName = true, pinLabel = 'PIN', cancelable = false, names = null }) {
       return new Promise(resolve => {
         const ov = document.getElementById('auth-overlay');
         const f = document.getElementById('auth-form');
@@ -2575,11 +2588,19 @@
         document.getElementById('auth-pin-label').textContent = pinLabel;
         document.getElementById('auth-name-wrap').style.display = needName ? '' : 'none';
         document.getElementById('auth-name').required = needName;
+        { const sel = document.getElementById('auth-name-sel'), inp = document.getElementById('auth-name');
+          if (needName && names && names.length) {
+            let last = ''; try { last = localStorage.getItem('eyns_pos_last_user') || ''; } catch (e) {}
+            sel.innerHTML = names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('') + '<option value="__other">Owner or someone else...</option>';
+            sel.dataset.on = '1'; sel.classList.remove('hidden');
+            sel.value = names.includes(last) ? last : names[0]; inp.value = sel.value; inp.classList.add('hidden'); inp.required = false;
+          } else { sel.dataset.on = ''; sel.classList.add('hidden'); inp.classList.remove('hidden'); inp.value = ''; }
+        }
         const cancel = document.getElementById('auth-cancel');
         cancel.classList.toggle('hidden', !cancelable);
         document.getElementById('auth-pin').value = '';
         ov.classList.remove('hidden');
-        setTimeout(() => document.getElementById(needName ? 'auth-name' : 'auth-pin').focus(), 50);
+        setTimeout(() => document.getElementById(needName && !(names && names.length) ? 'auth-name' : 'auth-pin').focus(), 50);
         const done = v => { ov.classList.add('hidden'); f.onsubmit = null; cancel.onclick = null; resolve(v); };
         f.onsubmit = e => { e.preventDefault(); done({ name: document.getElementById('auth-name').value.trim(), pin: document.getElementById('auth-pin').value }); };
         cancel.onclick = () => done(null);
@@ -2687,14 +2708,15 @@
         if (!info || !info.authRequired) return true;
         const have = authSession.get();
         if (have) { applySignedInUser(have.user); return true; }
-        let note = 'Enter your name and PIN to open the POS.';
+        let note = 'Choose your name and enter your PIN to open the POS.';
         for (;;) {
-          const v = await askCredentials({ title: 'Sign in', note });
+          const v = await askCredentials({ title: 'Sign in', note, names: (info && info.cashiers) || null });
           try {
             const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
             const out = await r.json();
             if (!out.ok) { note = out.error || 'Could not sign in.'; continue; }
             if (out.user.role === 'sales') { note = 'Sales accounts use the Quotation Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
+            try { localStorage.setItem('eyns_pos_last_user', out.user.name); } catch (e) {}
             authSession.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
             applySignedInUser(out.user);
             showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
@@ -3304,6 +3326,7 @@
       if (!isOwnerRole()) { showToast('Only the owner can save these.', 'warning'); return; }
       const m = document.getElementById('fin-month').value; const g = id => { const v = document.getElementById(id).value; return v === '' ? '' : Math.round((parseFloat(v) || 0) * 100) / 100; };
       const rec = { salaries: g('fin-salaries'), empContrib: g('fin-emp'), rent: g('fin-rent'), otherExp: g('fin-other'), depreciation: g('fin-dep'), invOpen: g('fin-inv0'), invClose: g('fin-inv1') };
+      rec.remitted = (finInputs(m).remitted === undefined ? '' : finInputs(m).remitted);
       appState.monthly = appState.monthly || {}; appState.monthly[m] = rec; saveAppState();
       pushToGoogleSheets('Monthly_Inputs', Object.assign({ month: m }, rec));
       renderFinancials(true); showToast('Figures saved for ' + m + '.');
@@ -3332,7 +3355,7 @@
       const opexLines = OPEX.map(([l, ks]) => [l, sumOf(ks)]).concat([['Transport and other', otherOpex], ['Rent', num(inp.rent)], ['Other expenses not in the POS', num(inp.otherExp)]]);
       const opex = opexLines.reduce((x, o) => x + o[1], 0);
       const gross = totalRev - cogs; const ebitda = gross - payroll - opex; const net = ebitda - num(inp.depreciation);
-      const remitted = sumOf(REMIT); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
+      const remitted = sumOf(REMIT) + (Number(inp.remitted) || 0); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
       const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
       const owed = liveBills().reduce((x, b) => x + billBalance(b), 0);
       const held = (appState.collections || []).filter(c => !/Hotel Room Deposit/i.test(c.type || '') && /^(Held|Reserved)/.test(String(c.status || ''))).reduce((x, c) => x + num(c.amount), 0);
@@ -3364,7 +3387,7 @@
         <tr><td style="padding:2px 6px 2px 18px">Prime cost (cost of sales + payroll) to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${prime}</td></tr>
         ${head('Not in profit: money and balances to watch')}
         ${row('Assets bought (equipment, building, event assets). Spread over their life as depreciation.', r.capex, { indent: 1, nopct: 1 })}
-        ${row('Remitted to SSS, PhilHealth, Pag-IBIG (employee share about ' + P(employeeShare) + ')', r.remitted, { indent: 1, nopct: 1 })}
+        ${row('Paid to SSS, PhilHealth, Pag-IBIG from the bank (entered in the Employee app)', r.remitted, { indent: 1, nopct: 1 })}
         ${row('Owner withdrawals and non-business payments', r.nonBiz, { indent: 1, nopct: 1 })}
         ${row('Customers still owe you (A/R, all dates)', r.arOut, { indent: 1, nopct: 1 })}
         ${row('You still owe suppliers (unpaid bills, all dates)', r.owed, { indent: 1, nopct: 1 })}
@@ -3387,7 +3410,19 @@
       const el = document.getElementById(id);
       el.classList.remove('hidden');
       el.classList.add('flex');
+      // Never taller than the screen (it scrolls inside), and a Close button that is always in reach.
+      const box = el.firstElementChild;
+      if (box && box.tagName === 'DIV') { box.style.maxHeight = 'calc(100dvh - 1.5rem)'; box.style.overflowY = 'auto'; }
+      if (!el.querySelector(':scope > .modal-x')) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'modal-x';
+        b.textContent = 'Close \u2715'; b.onclick = () => closeModal(id); el.appendChild(b);
+      }
     }
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const open = [...document.querySelectorAll('[id$="-modal"]')].filter(m => !m.classList.contains('hidden'));
+      if (open.length) closeModal(open[open.length - 1].id);
+    });
 
     function closeModal(id) {
       const el = document.getElementById(id);
@@ -4589,7 +4624,14 @@
     const canonCat = c => { c = String(c || '').trim(); if (!c) return ''; return CAT_LEGACY[c.toLowerCase()] || c; };
     const catNeedsSupplier = c => SUPPLIER_TYPES.includes(canonCat(c));
     const PURCHASE_TYPES = CAT_TREE.reduce((a, g) => a.concat(g.types), []);
-    const catOptionsHtml = (billOnly) => CAT_TREE.filter(g => !(billOnly && g.noBill)).map(g => `<optgroup label="${escHtml(g.group)}">${g.types.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</optgroup>`).join('');
+    // A real supplier sells us goods or services. SSS, PhilHealth, Pag-IBIG and personal payments are not suppliers.
+    const NOT_SUPPLIER_NAME = /\b(sss|philhealth|phil health|pag-?ibig|hdmf|bir|bureau of internal|personal|owner)\b/i;
+    function isRealSupplier(x) {
+      const c = canonCat(x && x.supplies); const g = c ? CAT_TREE.find(g => g.types.includes(c)) : null;
+      if (g && g.noBill) return false;
+      return !NOT_SUPPLIER_NAME.test((x && x.name) || '');
+    }
+    const catOptionsHtml = (billOnly) => CAT_TREE.filter(g => !(billOnly && g.noBill) && !/^Payroll remittances/.test(g.group)).map(g => `<optgroup label="${escHtml(g.group)}">${g.types.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</optgroup>`).join('');
     // Split a receipt or bill across types. pfx: 'co' (purchase form) or 'bill' (supplier bill form).
     const SPLIT_IDS = { co: { amt: 'co-amount', sel: 'co-category' }, bill: { amt: 'bill-amount', sel: 'bill-type' } };
     function coSplitAdd(cat, amt, pfx) {
@@ -4673,7 +4715,7 @@
         return { name: g('.ln-name'), qty, unit: g('.ln-unit'), price, total, mode: whole ? 'total' : 'each' };
       }).filter(l => l.name || l.qty || l.price);
     }
-    const whereOfLines = cid => cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : ((document.getElementById('co-payee') || {}).value || '');
+    const whereOfLines = cid => cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : (((document.getElementById('co-payee') || {}).value || '') || supplierNameOf((document.getElementById('co-supplier') || {}).value, ''));
     // Show a price the way it was bought: "₱6,500 for 50 kg" when entered for the whole line, otherwise "₱300 / kg".
     const pbMult = x => (x.mode === 'total' && x.qty > 0) ? x.qty : 1;
     const pbShow = (x, v) => { const m = pbMult(x); return m === 1 ? `${formatPHP(v)}${x.unit ? ' / ' + x.unit : ''}` : `${formatPHP(v * m)} for ${qtyFmt(m)} ${x.unit || ''}`.trim(); };
@@ -4841,7 +4883,7 @@
           ${rs.map(r => { const diff = r.billed - r.account; return `<div class="border border-stone-200 rounded-xl mb-2 overflow-hidden"><div class="px-3 py-2 bg-stone-50 flex flex-wrap items-center gap-x-5 gap-y-1"><span class="font-extrabold text-slate-800 text-sm">${escHtml(r.name)}</span><span class="text-[11px]">Received on account <b class="font-mono">${formatPHP(r.account)}</b></span><span class="text-[11px]">Billed <b class="font-mono">${formatPHP(r.billed)}</b></span><span class="text-[11px] font-bold ${Math.abs(diff) < 0.5 ? 'text-emerald-700' : 'text-rose-600'}">${!r.account && !r.billed ? '' : Math.abs(diff) < 0.5 ? 'Tallies' : (diff > 0 ? 'Billed ' + formatPHP(diff) + ' more than we received' : 'Billed ' + formatPHP(-diff) + ' less than we received')}</span>${r.paid ? `<span class="text-[11px] text-slate-500">Paid on the spot ${formatPHP(r.paid)}</span>` : ''}</div><table class="w-full text-left text-[11px]"><tbody>${Object.values(r.items).sort((a, b) => b.amt - a.amt).map(i => `<tr class="border-t border-stone-100"><td class="px-3 py-1 font-bold">${escHtml(i.name)}</td><td class="font-mono">${qtyFmt(i.qty)} ${escHtml(i.unit || '')}</td><td class="font-mono text-right px-3">${formatPHP(i.amt)}</td></tr>`).join('')}</tbody></table></div>`; }).join('') || '<p class="py-6 text-center text-slate-400 italic text-xs">Nothing itemized or billed for this month.</p>'}`;
       } else {
         body.innerHTML = `<div class="border border-stone-200 rounded-xl p-3 bg-stone-50"><p class="text-xs font-bold text-slate-800 mb-0.5">Receive a delivery on account</p><p class="text-[11px] text-slate-500 mb-3">For goods delivered now and paid later (e.g., Rupra's monthly billing). This adds stock only. No cash moves. Record the supplier's bill in Suppliers when it arrives.</p>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"><select id="rc-supplier" onchange="renderChips('rc-lines'); lineChanged(null)" class="text-xs border border-stone-300 rounded-lg px-2 py-2"><option value="">Supplier…</option>${(appState.suppliers || []).filter(s => s.active !== false).map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('')}</select><input id="rc-ref" placeholder="Delivery receipt / DR #" class="text-xs border border-stone-300 rounded-lg px-2 py-2 font-mono"><input id="rc-date" type="date" value="${getTodayDateStr()}" class="text-xs border border-stone-300 rounded-lg px-2 py-2"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"><select id="rc-supplier" onchange="renderChips('rc-lines'); lineChanged(null)" class="text-xs border border-stone-300 rounded-lg px-2 py-2"><option value="">Supplier…</option>${(appState.suppliers || []).filter(s => s.active !== false && isRealSupplier(s)).map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('')}</select><input id="rc-ref" placeholder="Delivery receipt / DR #" class="text-xs border border-stone-300 rounded-lg px-2 py-2 font-mono"><input id="rc-date" type="date" value="${getTodayDateStr()}" class="text-xs border border-stone-300 rounded-lg px-2 py-2"></div>
           <div id="rc-chips" class="mb-2"></div>
           <div id="rc-lines" data-lines class="flex flex-col gap-1.5"></div>
           <div class="flex items-center justify-between mt-2"><button type="button" onclick="addLineRow('rc-lines')" class="text-xs font-bold text-emerald-800 underline">+ Add product</button><span class="text-xs">Total <b id="rc-lines-total" class="font-mono">₱0.00</b></span></div>
@@ -4891,7 +4933,7 @@
 
     function openSuppliersModal() {
       document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + '';
-      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + catOptionsHtml(false);
+      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + catOptionsHtml(true);
       renderSuppliersDirectory();
       openModal('suppliers-modal');
     }
@@ -4906,7 +4948,7 @@
       const vn = document.getElementById('sup-version-note'); if (vn) vn.classList.toggle('hidden', serverHasSuppliers);
       const list = (appState.suppliers || []).slice().sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
       tb.innerHTML = list.length ? list.map(x => `<tr class="${x.active === false ? 'opacity-50' : ''}">
-          <td class="py-2 px-3 font-bold text-slate-900">${escHtml(x.name)}<div class="font-mono text-[10px] text-slate-400">${escHtml(x.id)}${x.active === false ? ' · hidden' : ''}</div></td>
+          <td class="py-2 px-3 font-bold text-slate-900">${escHtml(x.name)}<div class="font-mono text-[10px] text-slate-400">${escHtml(x.id)}${x.active === false ? ' · hidden' : ''}</div>${isRealSupplier(x) ? '' : '<div class="text-[10px] font-bold text-amber-700">Not a supplier. Left out of the pick lists. Record it under Purchase, "What was it for?"</div>'}</td>
           <td class="py-2 px-3">${escHtml(canonCat(x.supplies) || '—')}</td>
           <td class="py-2 px-3">${escHtml(billingText(x))}${x.notes ? `<div class="text-[10px] text-slate-500">${escHtml(x.notes)}</div>` : ''}</td>
           <td class="py-2 px-3">${escHtml(x.contactPerson || '')}<div class="font-mono text-[10px] text-slate-500">${escHtml(x.phone || '')}</div></td>
@@ -4993,20 +5035,64 @@
       dl.innerHTML = [...names].sort().map(n => `<option value="${escHtml(n)}"></option>`).join('');
     }
     function renderSupplierPickers() {
-      fillPayeeList(); renderChips('co-lines');
+      fillPayeeList(); renderChips('co-lines'); try { renderQuickBuys(); } catch (e) {}
       const sel = document.getElementById('co-supplier');
       if (!sel) return;
       const prev = sel.value;
-      const active = (appState.suppliers || []).filter(x => x.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+      const active = (appState.suppliers || []).filter(x => x.active !== false && isRealSupplier(x)).sort((a, b) => a.name.localeCompare(b.name));
       sel.innerHTML = '<option value="">— Choose a supplier —</option>' + active.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}${x.supplies ? ' (' + escHtml(x.supplies) + ')' : ''}</option>`).join('') + '<option value="__unlisted">Not on the list (tell the owner)</option>';
       if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+
+    // ---- Quick purchase entry: tap a usual buy, type the amount, record ----
+    function coMoreToggle(force) {
+      const m = document.getElementById('co-more'), b = document.getElementById('co-more-btn'); if (!m) return;
+      const open = force === undefined ? m.classList.contains('hidden') : !!force;
+      m.classList.toggle('hidden', !open); m.classList.toggle('flex', open);
+      b.textContent = open ? '− Hide details' : '+ More details (receipt no., items bought, notes). Optional.';
+    }
+    function coCatChanged() {
+      if (document.getElementById('co-category').value === 'Online Orders (COD)') coMoreToggle(true);
+    }
+    function coQuickList() {
+      const tally = {};
+      (appState.cashOuts || []).slice(-80).forEach(c => {
+        if (!c || c.category === 'Split receipt' || !c.category || (c.source && c.source !== 'Cash Drawer')) return;
+        const k = (c.supplierId || '') + '|' + (c.payee || '') + '|' + c.category;
+        (tally[k] = tally[k] || { supplierId: c.supplierId || '', payee: c.payee || '', category: c.category, n: 0 }).n++;
+      });
+      let list = Object.values(tally).filter(x => x.payee || x.supplierId).sort((a, b) => b.n - a.n).slice(0, 6);
+      if (list.length < 3) {
+        [['Palengke', 'Fresh Produce & Ice'], ['Fare', 'Transport & Fare'], ['Cleaning supplies', 'Kitchen & Cleaning Supplies']].forEach(d => {
+          if (list.length < 4 && !list.some(x => x.payee === d[0])) list.push({ supplierId: '', payee: d[0], category: canonCat(d[1]), n: 0 });
+        });
+      }
+      return list;
+    }
+    function renderQuickBuys() {
+      const box = document.getElementById('co-quick'), wrap = document.getElementById('co-quick-wrap'); if (!box) return;
+      const list = coQuickList(); window._coQuick = list;
+      wrap.classList.toggle('hidden', !list.length);
+      box.innerHTML = list.map((x, i) => `<button type="button" onclick="coQuickPick(${i})" class="px-2.5 py-1.5 rounded-full border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100">${escHtml(supplierNameOf(x.supplierId, x.payee))}<span class="font-normal text-slate-500"> · ${escHtml(x.category)}</span></button>`).join('');
+    }
+    function coQuickPick(i) {
+      const x = (window._coQuick || [])[i]; if (!x) return;
+      const sel = document.getElementById('co-supplier');
+      sel.value = x.supplierId && [...sel.options].some(o => o.value === x.supplierId) ? x.supplierId : '';
+      document.getElementById('co-payee').value = x.supplierId ? '' : x.payee;
+      const cat = document.getElementById('co-category');
+      if ([...cat.options].some(o => o.value === x.category)) cat.value = x.category;
+      renderChips('co-lines');
+      const amt = document.getElementById('co-amount'); amt.focus(); amt.select();
     }
 
     function onPurchaseSupplierChange() {
       const v = document.getElementById('co-supplier').value;
       const x = (appState.suppliers || []).find(y => y.id === v);
+      if (v === '__unlisted') coMoreToggle(true);
       if (!x) return;
-      document.getElementById('co-payee').value = x.name; renderChips('co-lines');
+      document.getElementById('co-payee').value = ''; renderChips('co-lines');
       const cat = document.getElementById('co-category');
       if (x.supplies && [...cat.options].some(o => o.value === canonCat(x.supplies))) cat.value = canonCat(x.supplies);
     }
@@ -5069,7 +5155,7 @@
     }
 
     function openPayablesModal() {
-      const act = (appState.suppliers || []).filter(x => x.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+      const act = (appState.suppliers || []).filter(x => x.active !== false && isRealSupplier(x)).sort((a, b) => a.name.localeCompare(b.name));
       const opts = act.length ? '<option value="">— Choose a supplier —</option>' + act.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('') : '<option value="">No suppliers yet. Ask the owner to add them under Suppliers.</option>';
       document.getElementById('bill-sup').innerHTML = opts;
       document.getElementById('chk-sup').innerHTML = '<option value="">— Choose a supplier —</option>' + (appState.suppliers || []).map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('');
@@ -6990,7 +7076,7 @@
       if (!tapLock('cashout')) return;
       if (!requireTill()) return;
       const category = document.getElementById('co-category').value;
-      const payee = document.getElementById('co-payee').value.trim();
+      const typedPayee = document.getElementById('co-payee').value.trim();
       const ref = document.getElementById('co-ref').value.trim() || localId('CV');
       const amount = parseFloat(document.getElementById('co-amount').value) || 0;
       const source = document.getElementById('co-source').value;
@@ -6998,13 +7084,14 @@
       const supSel = document.getElementById('co-supplier');
       let supplierId = supSel ? supSel.value : '';
       const needsSupplier = catNeedsSupplier(category);
+      const payee = typedPayee || supplierNameOf(supplierId, '') || (document.getElementById('co-split-on').checked ? 'Mixed purchase' : category);
       const splitOn = document.getElementById('co-split-on').checked; let splitParts = null;
       if (splitOn) {
         splitParts = coSplitParts();
         if (splitParts.length < 2 || splitParts.some(x => !x.category || x.amount <= 0)) { showToast('Give each part a type and an amount, at least two parts.', 'warning'); return; }
         if (Math.abs(splitParts.reduce((x, y) => x + y.amount, 0) - amount) > 0.009) { showToast('The parts must add up to the Amount Paid.', 'warning'); return; }
       } else if (!category) { showToast('Choose what it was for first.', 'warning'); return; }
-      if (category === 'Online Orders (COD)' && notes.replace(/\[.*?\]/g, '').trim().length < 5) { showToast('For an online order, write what was bought in the Particulars box.', 'warning'); return; }
+      if (category === 'Online Orders (COD)' && notes.replace(/\[.*?\]/g, '').trim().length < 5) { showToast('For an online order, write what was bought in the Particulars box.', 'warning'); coMoreToggle(true); return; }
 
       if (amount <= 0) {
         showToast('Enter a valid amount greater than zero.', 'warning');
@@ -7039,9 +7126,9 @@
       pushToGoogleSheets('Cash_Out_Log', entry);
 
       document.getElementById('form-drawer-purchase').reset();
-      coSplitToggle();
+      coSplitToggle(); coMoreToggle(false);
       resetLineEditors();
-      renderSupplierPickers();
+      renderSupplierPickers(); renderQuickBuys();
       renderCashOutTable();
       showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}`);
     }
