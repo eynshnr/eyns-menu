@@ -77,6 +77,18 @@
       </div>
     </form>
   </div>
+  <div id="approval-code-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-3">
+      <h3 class="text-lg font-extrabold text-emerald-950">Approval code</h3>
+      <p class="text-xs text-slate-600">Read this to the staff member. It works once and expires soon. Your PIN stays private.</p>
+      <div id="approval-code-digits" class="font-mono text-4xl font-extrabold tracking-[0.3em] text-emerald-900 py-2">------</div>
+      <p id="approval-code-left" class="text-xs font-bold text-slate-500"></p>
+      <div class="flex justify-center gap-2">
+        <button onclick="openApprovalCode()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold">New code</button>
+        <button onclick="closeApprovalCode()" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Done</button>
+      </div>
+    </div>
+  </div>
   <div id="outbox-bar" class="fixed bottom-3 left-3 z-[250] flex items-center gap-2 no-print">
     <div id="outbox-pill" class="px-3 py-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
     <button type="button" onclick="downloadBackup()" class="px-2.5 py-1.5 rounded-full bg-stone-800 text-white text-[11px] font-bold shadow-lg" title="Save a copy of everything not yet sent, plus today's records, to a file">Backup</button>
@@ -163,7 +175,13 @@
             <option value="Jose Rizalino (PM)" class="text-slate-900">Jose Rizalino (PM)</option>
             <option value="Admin / Manager" class="text-slate-900">Admin / Manager</option>
           </select>
+          <button onclick="switchUser()" class="ml-1 px-2 py-0.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white font-bold" title="Sign out and let the next person sign in">Switch user</button>
         </div>
+
+        <button id="approval-btn" onclick="openApprovalCode()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition" title="Owner: one-time code to approve a void or refund on a till">
+          <i class="fa-solid fa-key"></i>
+          <span class="hidden md:inline">Approval code</span>
+        </button>
 
         <button onclick="openClientAccountsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Client Accounts & Consolidated A/R">
           <i class="fa-solid fa-building-user"></i>
@@ -2471,6 +2489,39 @@
       }
     }
 
+    // Sign out and let the next person sign in. Anything not yet sent stays saved on this device and goes out under the new sign-in.
+    async function switchUser() {
+      authSession.clear(); currentRole = 'cashier';
+      try { renderTillState(); } catch (e) {}
+      const sel = document.getElementById('cashier-select'); if (sel) sel.innerHTML = '';
+      await requireSignIn();
+    }
+    // Owner side: one-time code that approves a single action on a till without typing the owner's PIN there.
+    let _apprTimer = null;
+    async function openApprovalCode() {
+      const m = document.getElementById('approval-code-modal'); const dg = document.getElementById('approval-code-digits'); const lf = document.getElementById('approval-code-left');
+      m.classList.remove('hidden'); dg.textContent = '------'; lf.textContent = 'Getting a code...';
+      clearInterval(_apprTimer);
+      try {
+        const sess = authSession.get();
+        const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Approval_Code', data: {}, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined }) });
+        const out = await r.json();
+        if (!out.ok) { lf.textContent = out.error || 'Could not get a code.'; return; }
+        dg.textContent = out.code; let left = out.seconds || 120;
+        const tick = () => { lf.textContent = left > 0 ? `Expires in ${left}s` : 'Expired. Tap New code.'; if (left <= 0) { dg.textContent = '------'; clearInterval(_apprTimer); } left--; };
+        tick(); _apprTimer = setInterval(tick, 1000);
+      } catch (e) { lf.textContent = 'No connection. A code needs the internet.'; }
+    }
+    function closeApprovalCode() { clearInterval(_apprTimer); document.getElementById('approval-code-modal').classList.add('hidden'); document.getElementById('approval-code-digits').textContent = '------'; }
+    // An owner sign-in left on a till signs itself out after 5 minutes without a touch.
+    let _idleT = null;
+    function resetIdle() {
+      clearTimeout(_idleT);
+      if (currentRole === 'owner' && authSession.get()) _idleT = setTimeout(() => { if (currentRole === 'owner' && authSession.get()) { showToast('Owner signed out after 5 minutes without use.', 'warning'); switchUser(); } }, 5 * 60 * 1000);
+    }
+    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
+    setInterval(resetIdle, 60000);
+
     let authFlow = null;
     async function requireSignIn() {
       if (authFlow) return authFlow;
@@ -2547,6 +2598,7 @@
       const btn = document.getElementById('control-btn');
       if (btn) btn.classList.toggle('hidden', !isOwnerRole());
       const ib = document.getElementById('insights-btn'); if (ib) ib.classList.toggle('hidden', !isOwnerRole());
+      const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
       if (!el) return;
       if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
       el.className = 'no-print bg-slate-800 text-white text-xs font-bold px-4 py-2 text-center';
@@ -2720,9 +2772,9 @@
           if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
             if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
-            const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: the owner enters their name and PIN to approve this one action.`, cancelable: true });
+            const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
             if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
-            let o2; try { o2 = await sendOne(item, ap); } catch (e) { break; }
+            let o2; try { o2 = await sendOne(item, { code: String(ap.pin || '').trim() }); } catch (e) { break; }
             if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
             showToast((o2 && o2.error) || 'Approval failed.', 'error');
             continue; // ask again for the same item
