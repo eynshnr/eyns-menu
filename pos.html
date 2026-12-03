@@ -486,6 +486,7 @@
           <p class="text-xs text-slate-500">Tap Available/Reserved to Check-In, Occupied to view Folio & Issue Service Invoice on Check-Out, or Dirty to mark clean.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
+          <button onclick="openReservationLog()" class="px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold">Reservation log</button>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Available</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Occupied</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-500"></span> Reserved</span>
@@ -535,12 +536,31 @@
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Reservation / Event Type *</label>
-                <select id="col-type" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
+                <select id="col-type" onchange="onCollectionTypeChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
                   <option value="Hotel Room Reservation">Hotel Room Reservation</option>
                   <option value="Event / Catering Downpayment">Event / Catering Downpayment</option>
                   <option value="Function Hall Booking">Function Hall Booking</option>
                 </select>
               </div>
+            </div>
+            <div id="col-hotel-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3 bg-sky-50/60 border border-sky-200 rounded-xl p-3">
+              <div class="col-span-2">
+                <label class="block font-bold text-slate-700 mb-1">Room to reserve *</label>
+                <select id="col-room" onchange="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nights *</label>
+                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Pax</label>
+                <input type="number" id="col-pax" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div class="col-span-2 sm:col-span-4">
+                <label class="block font-bold text-slate-700 mb-1">Guest contact #</label>
+                <input type="text" id="col-contact" placeholder="0917-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <p id="col-room-note" class="col-span-2 sm:col-span-4 text-[11px] text-sky-900"></p>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -562,7 +582,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
-                <input type="date" id="col-target-date" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+                <input type="date" id="col-target-date" oninput="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
@@ -1122,6 +1142,22 @@
   <!-- ======================================================================= -->
 
   <!-- 1. HOTEL CHECK-IN MODAL -->
+  <div id="rsv-log-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[90vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div><span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Hotel Front-Desk</span><h3 class="text-lg font-extrabold">Reservation Log</h3></div>
+        <button onclick="closeModal('rsv-log-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 flex flex-wrap gap-2 border-b border-stone-200 shrink-0">
+        <input id="rsv-log-q" oninput="renderReservationLog()" placeholder="Search guest, room, number, date" class="text-xs rounded-lg px-3 py-2 border border-stone-300 flex-1 min-w-[12rem]" />
+        <select id="rsv-log-status" onchange="renderReservationLog()" class="text-xs font-bold rounded-lg px-2 py-2 border border-stone-300 bg-white">
+          <option value="All">All</option><option value="Open">Open (waiting to arrive)</option><option value="Confirmed">Confirmed</option><option value="Tentative">Tentative</option><option value="Checked In">Checked in</option><option value="Cancelled">Cancelled</option><option value="No-show">No-show</option>
+        </select>
+      </div>
+      <div class="overflow-auto p-4 text-xs"><table class="w-full text-left"><thead class="text-slate-500"><tr><th class="pb-1 pr-3">Number</th><th class="pb-1 pr-3">Guest</th><th class="pb-1 pr-3">Room</th><th class="pb-1 pr-3">Stay</th><th class="pb-1 pr-3">Deposit</th><th class="pb-1 pr-3">Status</th><th class="pb-1">Last update</th></tr></thead><tbody id="rsv-log-body"></tbody></table></div>
+    </div>
+  </div>
+
   <div id="checkin-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
@@ -1136,6 +1172,7 @@
 
       <form id="checkin-form" onsubmit="confirmHotelCheckIn(event)" class="p-5 space-y-3.5 text-xs">
         <input type="hidden" id="ci-room-number" />
+        <div id="ci-res-banner" class="hidden bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5 font-semibold"></div>
         <div class="bg-stone-50 p-3 rounded-xl border border-stone-200 flex justify-between items-center">
           <div>
             <span id="ci-room-type" class="font-bold text-slate-900 text-sm">Room 1</span>
@@ -1931,6 +1968,7 @@
         cashOuts: [],
         stockMoves: [],
         dayCash: {},
+        reservations: [],
         collections: [],
         staffDeductions: [],
         cashBoxInflows: [],
@@ -1954,6 +1992,7 @@
     if (!Array.isArray(appState.supplierBills)) appState.supplierBills = [];
     if (!Array.isArray(appState.stockMoves)) appState.stockMoves = [];
     if (!appState.dayCash || typeof appState.dayCash !== 'object' || Array.isArray(appState.dayCash)) appState.dayCash = {};
+    if (!Array.isArray(appState.reservations)) appState.reservations = [];
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
     let selectedClientAccountName = '';
@@ -2172,6 +2211,16 @@
             lines: (() => { try { const a = JSON.parse(c.items_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             cashier: String(c.cashier || appState.cashier)
           }));
+        }
+        if (Array.isArray(payload.reservations)) {
+          appState.reservations = payload.reservations.filter(r => r.reservation_id).map(r => {
+            let hist = []; try { const h = JSON.parse(r.history_json || '[]'); if (Array.isArray(h)) hist = h; } catch (e) {}
+            return { id: String(r.reservation_id), status: String(r.status || ''), roomNumber: String(r.room_no || ''), roomType: String(r.room_type || ''), name: String(r.guest_name || ''), contact: String(r.contact || ''),
+              pax: Number(r.pax) || 1, nights: Number(r.nights) || 1, extraBeds: Number(r.extra_beds) || 0, checkInDate: formatAnyDate(r.checkin_date), checkOutDate: formatAnyDate(r.checkout_date),
+              roomTotal: Number(r.room_total) || 0, depositTotal: Number(r.deposit_total) || 0, depositMethod: String(r.deposit_method || ''), colIds: String(r.col_ids || '').split(',').map(x => x.trim()).filter(Boolean),
+              refunded: Number(r.refunded) || 0, createdBy: String(r.created_by || ''), createdAt: String(r.created_at || ''), updatedBy: String(r.updated_by || ''), updatedAt: String(r.updated_at || ''),
+              checkedInOn: formatAnyDate(r.checked_in_on), endedReason: String(r.ended_reason || ''), notes: String(r.notes || ''), history: hist };
+          });
         }
         if (Array.isArray(payload.dayCash)) {
           const m = {};
@@ -2568,6 +2617,7 @@
           if (!arr.some(x => String(x.id) === String(d.id))) arr.push(it.sheet === 'Supplier_Bills' ? { ...d, date: d.invoiceDate, voided: false } : d);
         } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
         else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
+        else if (it.sheet === 'Reservation_Save' && d.id) { appState.reservations = appState.reservations || []; const ri = appState.reservations.findIndex(x => x.id === d.id); if (ri >= 0) appState.reservations[ri] = d; else appState.reservations.push(d); }
         else if (it.sheet === 'Day_Cash' && d.date) { const e = appState.dayCash[d.date] = appState.dayCash[d.date] || {}; if (d.opening !== undefined) { if (d.opening === null) delete e.opening; else e.opening = d.opening; } if (d.actual !== undefined) { if (d.actual === null) delete e.actual; else e.actual = d.actual; } }
         else if (it.sheet === 'Purchase_Void') { const c = (appState.cashOuts || []).find(x => x.id === d.cashout_id); if (c) { c.voided = true; c.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Bill_Void') { const b = (appState.supplierBills || []).find(x => x.id === d.bill_id); if (b) { b.voided = true; b.voidReason = d.reason || ''; } }
@@ -2604,7 +2654,14 @@
           let out;
           try { out = await sendOne(item); }
           catch (e) { if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
-          if (out && out.ok !== false) { markSaved(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000); continue; }
+          if (out && out.ok !== false) {
+            markSaved(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
+            if (item.sheet === 'Rooms_Master' && out.conflicts && out.conflicts.length) {
+              alert('DOUBLE BOOKING PREVENTED\n\n' + out.conflicts.join('\n') + '\n\nThe sheet kept the first booking. This screen will now reload the real room status. If you took a deposit or booked a guest here, re-check and tell the owner.');
+              syncFromGoogleSheets(false);
+            }
+            continue;
+          }
           const code = out && out.code;
           if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
@@ -2615,6 +2672,14 @@
             if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
             showToast((o2 && o2.error) || 'Approval failed.', 'error');
             continue; // ask again for the same item
+          }
+          if (code === 'DOUBLE_BOOKED') {
+            writeOutbox(readOutbox().slice(1));
+            const failedRsv = item.data || {};
+            const rolled = rsvRollback(failedRsv);
+            alert('DOUBLE BOOKING PREVENTED\n\n' + out.error + '\n\nThis reservation was NOT saved' + (rolled && rolled.dep > 0 ? `. A deposit of ${formatPHP(rolled.dep)} was already recorded for it: ask the owner to refund it.` : '.') );
+            syncFromGoogleSheets(false);
+            continue;
           }
           if (code === 'ID_CONFLICT') {
             // Another device already used this number for a different record. Keep it visible, never drop it silently.
@@ -5053,6 +5118,127 @@
     // =========================================================================
     // 7. MODULE 2: HOTEL ROOM RACK & COLLECTIONS LOGIC
     // =========================================================================
+    // =========================================================================
+    // RESERVATION LOG: one record per reservation, kept forever (sheet: Reservations_Log).
+    // Flow: Reserved (Tentative -> Confirmed by deposit) -> Checked In | Cancelled | No-show
+    // =========================================================================
+    const RSV_ACTIVE = ['Tentative', 'Confirmed'];
+    function rsvFind(id) { return (appState.reservations || []).find(x => x.id === id) || null; }
+    function rsvFor(room) {
+      const g = room && room.guest; if (!g) return null;
+      if (g.resId) { const r = rsvFind(g.resId); if (r) return r; }
+      return (appState.reservations || []).filter(r => r.roomNumber === room.number && RSV_ACTIVE.includes(r.status) && r.name === g.name).slice(-1)[0] || null;
+    }
+    function rsvNote(rec, text) { rec.history = rec.history || []; rec.history.push({ at: new Date().toISOString(), by: appState.cashier || '', text }); }
+    function rsvSave(rec) {
+      rec.updatedAt = new Date().toISOString(); rec.updatedBy = appState.cashier || '';
+      appState.reservations = appState.reservations || [];
+      const i = appState.reservations.findIndex(x => x.id === rec.id);
+      if (i >= 0) appState.reservations[i] = rec; else appState.reservations.push(rec);
+      pushToGoogleSheets('Reservation_Save', rec);
+    }
+    // Reserve a room for a future date. The deposit (if any) is attached afterwards through holdRoomPayment / rsvAttachDeposit.
+    function createReservation(room, o) {
+      const today = getTodayDateStr(); const id = localId('RSV');
+      room.status = 'Reserved';
+      room.guest = { name: o.name, contact: o.contact || '', pax: o.pax || 1, nights: o.nights, extraBeds: o.extraBeds || 0, checkInDate: o.arrival,
+        deposit: 0, depositMethod: '', depositUsed: 0, billedRoom: 0, paidRoom: 0, roomSales: [], roomCharges: [],
+        resStatus: o.resStatus || 'Tentative', reservedOn: today, reservedBy: appState.cashier || '', resId: id };
+      const rec = { id, status: o.resStatus || 'Tentative', roomNumber: room.number, roomType: room.type, name: o.name, contact: o.contact || '', pax: o.pax || 1, nights: o.nights, extraBeds: o.extraBeds || 0,
+        checkInDate: o.arrival, checkOutDate: addDaysStr(o.arrival, o.nights), roomTotal: (room.rate + (o.extraBeds || 0) * 400) * o.nights, depositTotal: 0, depositMethod: '', colIds: [], refunded: 0,
+        createdBy: appState.cashier || '', createdAt: new Date().toISOString(), checkedInOn: '', endedReason: '', notes: o.notes || '', history: [] };
+      rsvNote(rec, `Reserved Room ${room.number} for ${prettyDay(o.arrival)}, ${o.nights} night(s)`);
+      rsvSave(rec);
+      return rec;
+    }
+    // A deposit was taken for a reserved room: record it on the reservation. A deposit makes it Confirmed.
+    function rsvAttachDeposit(room, entry) {
+      if (room.status !== 'Reserved') return;
+      const rec = rsvFor(room); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
+      const g = room.guest;
+      rec.depositTotal = g.deposit || 0; rec.depositMethod = g.depositMethod || entry.method || '';
+      if (entry && entry.id && !rec.colIds.includes(entry.id)) rec.colIds.push(entry.id);
+      if (rec.status === 'Tentative') { rec.status = 'Confirmed'; g.resStatus = 'Confirmed'; }
+      rsvNote(rec, `Deposit ${formatPHP(entry.amount)} held (${entry.method || 'Cash'}), ${entry.id}`);
+      rsvSave(rec);
+    }
+    // The sheet refused a reservation as a double booking: undo it on this device.
+    function rsvRollback(rec) {
+      const id = rec && rec.id; if (!id) return null;
+      appState.reservations = (appState.reservations || []).filter(x => x.id !== id);
+      let dep = 0;
+      const room = (appState.rooms || []).find(r => r.guest && r.guest.resId === id);
+      if (room) { dep = room.guest.deposit || 0; room.status = 'Available'; room.guest = null; }
+      saveAppState(); try { renderRoomRack(); } catch (e) {}
+      return { dep };
+    }
+    // Ask the sheet, right now, whether the room is free for these nights. offline -> allowed, and checked again when it syncs.
+    async function verifyRoomFree(room, from, nights, resId) {
+      const sess = authSession.get();
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
+      try {
+        const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ sheet: 'Room_Check', data: { room_no: room.number, from, nights, res_id: resId || '' }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') }) });
+        const out = await r.json();
+        if (out && out.ok === false) return { free: true, offline: true };
+        return { free: out.free !== false, reason: out.reason || '' };
+      } catch (e) { return { free: true, offline: true }; }
+      finally { clearTimeout(to); }
+    }
+    async function roomFreeOrStop(room, from, nights, resId) {
+      const v = await verifyRoomFree(room, from, nights, resId);
+      if (!v.free) {
+        showToast(`Not saved. ${v.reason || 'That room is not free for those dates.'}`, 'error');
+        try { alert(`DOUBLE BOOKING PREVENTED\n\n${v.reason}\n\nChoose another room or other dates.`); } catch (e) {}
+        syncFromGoogleSheets(false);
+        return false;
+      }
+      if (v.offline) showToast('No connection: this room could not be checked against the sheet. It will be checked when you are back online.', 'warning');
+      return true;
+    }
+
+    function addReservationDeposit(roomNum) {
+      if (!requireTill()) return;
+      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest || room.status !== 'Reserved') return;
+      const a = parseFloat(window.prompt(`Deposit received from ${room.guest.name} (Room ${room.number}). Amount in pesos:`) || '');
+      if (!(a > 0)) return;
+      const m = (window.prompt('Paid by: type Cash or GCash', room.guest.depositMethod === 'GCash' ? 'GCash' : 'Cash') || '').trim();
+      const method = /^g/i.test(m) ? 'GCash' : /^c/i.test(m) ? 'Cash' : '';
+      if (!method) { showToast('Payment method must be Cash or GCash.', 'warning'); return; }
+      holdRoomPayment(room, a, method, `Reservation deposit, Room ${room.number}, arriving ${room.guest.checkInDate}`);
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      renderRoomRack(); renderCollectionsTable();
+      showToast(`${formatPHP(a)} deposit recorded. Reservation confirmed.`);
+    }
+    function rsvMarkCheckedIn(rec, room, saleTx) {
+      if (!rec) return;
+      rec.status = 'Checked In'; rec.checkedInOn = getTodayDateStr();
+      rsvNote(rec, `Checked in${rec.checkInDate && rec.checkInDate !== rec.checkedInOn ? ` (reserved for ${prettyDay(rec.checkInDate)})` : ''}${saleTx ? `, sale ${saleTx.id}` : ''}`);
+      rsvSave(rec);
+    }
+
+    // Look-up of every reservation ever made: search by guest, room or number; filter by status.
+    function openReservationLog() { document.getElementById('rsv-log-q').value = ''; document.getElementById('rsv-log-status').value = 'All'; renderReservationLog(); openModal('rsv-log-modal'); }
+    function renderReservationLog() {
+      const q = (document.getElementById('rsv-log-q').value || '').toLowerCase().trim();
+      const st = document.getElementById('rsv-log-status').value;
+      const list = (appState.reservations || []).filter(r => (st === 'All' || (st === 'Open' ? RSV_ACTIVE.includes(r.status) : r.status === st))
+        && (!q || [r.id, r.name, r.roomNumber, r.contact, r.checkInDate].join(' ').toLowerCase().includes(q)))
+        .sort((a, b) => String(b.checkInDate).localeCompare(String(a.checkInDate)));
+      const chip = { 'Confirmed': 'bg-emerald-100 text-emerald-800', 'Tentative': 'bg-amber-100 text-amber-800', 'Checked In': 'bg-sky-100 text-sky-800', 'Cancelled': 'bg-stone-200 text-stone-700', 'No-show': 'bg-rose-100 text-rose-800' };
+      document.getElementById('rsv-log-body').innerHTML = list.length ? list.map(r => {
+        const last = (r.history || []).slice(-1)[0];
+        return `<tr class="border-t border-stone-100 align-top">
+          <td class="py-2 pr-3 font-mono text-[11px]">${escHtml(r.id)}<div class="font-sans text-slate-400">${escHtml(String(r.createdAt || '').slice(0, 10))} ${escHtml(r.createdBy || '')}</div></td>
+          <td class="py-2 pr-3 font-bold">${escHtml(r.name)}<div class="font-normal text-slate-500">${escHtml(r.contact || '')}</div></td>
+          <td class="py-2 pr-3">Room ${escHtml(r.roomNumber)}<div class="text-slate-500">${escHtml(r.roomType || '')}</div></td>
+          <td class="py-2 pr-3 whitespace-nowrap">${r.checkInDate ? prettyDay(r.checkInDate) : ''} → ${r.checkOutDate ? prettyDay(r.checkOutDate) : ''}<div class="text-slate-500">${r.nights} night(s)</div></td>
+          <td class="py-2 pr-3 font-mono">${formatPHP(r.depositTotal || 0)}${r.refunded ? `<div class="text-rose-700 font-sans">refunded ${formatPHP(r.refunded)}</div>` : ''}</td>
+          <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded-full font-bold ${chip[r.status] || 'bg-stone-100'}">${escHtml(r.status)}</span>${r.endedReason ? `<div class="text-slate-500 mt-0.5">${escHtml(r.endedReason)}</div>` : ''}</td>
+          <td class="py-2 text-slate-500">${last ? `${escHtml(last.text)}<div class="text-slate-400">${escHtml(String(last.at || '').slice(0, 16).replace('T', ' '))} ${escHtml(last.by || '')}</div>` : ''}</td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="py-6 text-center text-slate-400">No reservations match.</td></tr>';
+    }
+
     // ---- Reservation board: every future / waiting booking, with deposit held, status and days to arrival ----
     function renderReservationBoard() {
       const el = document.getElementById('reservation-board'); if (!el) return;
@@ -5080,13 +5266,15 @@
           <td class="py-2 text-right whitespace-nowrap">
             ${(g.resStatus || 'Confirmed') === 'Tentative' ? `<button onclick="confirmReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
             <button onclick="handleRoomCardClick('${n}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
+            <button onclick="addReservationDeposit('${n}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>
+            ${d < 0 ? `<button onclick="cancelReservation('${n}','No-show')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">No-show</button>` : ''}
             <button onclick="cancelReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 font-bold">Cancel</button>
           </td></tr>`;
       }).join('');
       const late = list.filter(x => x.g.checkInDate && days(x.g.checkInDate) < 0).length;
       el.className = 'bg-white p-4 rounded-2xl border border-sky-200 shadow-xs';
       el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h3 class="text-sm font-bold text-slate-900">Room Reservations <span class="text-slate-400 font-normal">(${list.length})</span></h3>
+          <h3 class="text-sm font-bold text-slate-900">Room Reservations <span class="text-slate-400 font-normal">(${list.length})</span> <button onclick="openReservationLog()" class="ml-2 text-xs font-bold text-sky-700 underline">All reservations</button></h3>
           <p class="text-xs text-slate-600">Deposits held: <strong class="font-mono">${formatPHP(held)}</strong>${late ? ` · <span class="text-rose-700 font-bold">${late} past arrival date</span>` : ''}</p>
         </div>
         <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-500"><tr><th class="pb-1 pr-3">Stay</th><th class="pb-1 pr-3">Room</th><th class="pb-1 pr-3">Guest</th><th class="pb-1 pr-3">Deposit held</th><th class="pb-1 pr-3">Status</th><th class="pb-1"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -5100,23 +5288,27 @@
       showToast(`Reservation for ${room.guest.name} (Room ${room.number}) confirmed.`);
     }
 
-    // Cancel a reservation. With a deposit, only the owner can cancel, and the deposit is refunded as a cash out.
-    function cancelReservation(roomNum) {
+    // Cancel a reservation, or mark it a no-show. With a deposit, only the owner can do it, and the deposit is refunded as a cash out.
+    function cancelReservation(roomNum, kind) {
+      kind = kind === 'No-show' ? 'No-show' : 'Cancelled';
       if (!requireTill()) return;
       const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest || room.status !== 'Reserved') return;
       const g = room.guest; const dep = g.deposit || 0;
-      if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner can cancel it and refund the deposit.', 'warning'); return; }
-      const msg = dep > 0 ? `Cancel the reservation of ${g.name} for Room ${room.number} and refund the ${formatPHP(dep)} deposit? The refund is recorded as a cash out.` : `Cancel the reservation of ${g.name} for Room ${room.number}?`;
-      showConfirmDialog('Cancel reservation?', msg, () => {
+      if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner can end it and refund the deposit.', 'warning'); return; }
+      const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${g.name}, Room ${room.number}. The ${formatPHP(dep)} deposit will be refunded as a cash out.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${g.name}, Room ${room.number}. No money is held.`;
+      showConfirmDialog(kind === 'No-show' ? 'Guest did not arrive?' : 'Cancel reservation?', msg, () => {
+        const reason = (window.prompt(`Reason (optional):`, kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
+        const rec = rsvFor(room);
         if (dep > 0) {
-          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: g.name, amount: dep, notes: `Refund, cancelled reservation Room ${room.number}`, cashier: appState.cashier };
+          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: g.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${room.number}`, cashier: appState.cashier };
           appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); renderCashOutTable();
-          (appState.collections || []).forEach(c => { if (c.clientName === `${g.name} (Room ${room.number})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation cancelled)'; });
+          (appState.collections || []).forEach(c => { if (c.clientName === `${g.name} (Room ${room.number})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation ended)'; });
         }
+        if (rec) { rec.status = kind; rec.refunded = dep; rec.endedReason = reason; rsvNote(rec, `${kind}${reason ? ': ' + reason : ''}${dep > 0 ? `. Deposit ${formatPHP(dep)} refunded` : ''}`); rsvSave(rec); }
         room.status = 'Available'; room.guest = null;
         saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
         renderRoomRack(); renderCollectionsTable();
-        showToast('Reservation cancelled.');
+        showToast(kind === 'No-show' ? 'Marked as no-show. The room is free again.' : 'Reservation cancelled. The room is free again.');
       });
     }
 
@@ -5134,6 +5326,13 @@
     function renderCheckoutBanner() {
       const el = document.getElementById('checkout-banner'); if (!el) return;
       const due = (appState.rooms || []).filter(r => r.status === 'Occupied' && r.guest).map(r => ({ r, i: roomCheckoutInfo(r) })).filter(x => x.i && x.i.days <= 0).sort((a, b) => a.i.days - b.i.days);
+      const arr = (appState.rooms || []).filter(r => r.status === 'Reserved' && r.guest && r.guest.checkInDate && r.guest.checkInDate <= getTodayDateStr());
+      if (!due.length && arr.length) {
+        const lateA = arr.some(r => r.guest.checkInDate < getTodayDateStr());
+        el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${lateA ? 'bg-rose-700' : 'bg-sky-700'}`;
+        el.textContent = 'Arrivals: ' + arr.map(r => `Room ${r.number} ${r.guest.name}${r.guest.checkInDate < getTodayDateStr() ? ' (late, was ' + prettyDay(r.guest.checkInDate) + ')' : ' (today)'}`).join(' · ') + '. Tap to open Rooms.';
+        return;
+      }
       if (!due.length) { el.className = 'hidden'; el.textContent = ''; return; }
       const late = due.some(x => x.i.days < 0);
       el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${late ? 'bg-rose-700' : 'bg-sky-700'}`;
@@ -5144,6 +5343,7 @@
       try { renderHistories(); } catch (e) {}
       renderCheckoutBanner();
       try { renderReservationBoard(); } catch (e) { console.error(e); }
+      try { onCollectionTypeChange(true); } catch (e) {}
       const rooms = appState.rooms;
       const availCount = rooms.filter(r => r.status === 'Available').length;
       const occCount = rooms.filter(r => r.status === 'Occupied').length;
@@ -5288,6 +5488,12 @@
       document.getElementById('ci-pax').value = 2;
       const reserved = room.status === 'Reserved' && room.guest;
       const todayStr = getTodayDateStr();
+      const banner = document.getElementById('ci-res-banner');
+      if (reserved) {
+        const rr = rsvFor(room);
+        banner.classList.remove('hidden');
+        banner.textContent = `Reservation ${rr ? rr.id : ''}: reserved for ${prettyDay(room.guest.checkInDate)}, ${room.guest.resStatus || 'Confirmed'}. Deposit held ${formatPHP(room.guest.deposit || 0)}${room.guest.checkInDate > todayStr ? '. The guest is arriving early. Change the check-in date to keep the reservation instead.' : '.'} Confirming checks the guest in and uses the deposit on the bill.`;
+      } else banner.classList.add('hidden');
       const inDate = document.getElementById('ci-checkin-date');
       inDate.min = todayStr;
       // A reserved guest arrives on the reserved date (or today if already past); a walk-in starts today.
@@ -5356,16 +5562,18 @@
       const arrival = document.getElementById('ci-checkin-date').value || today;
       if (arrival < today) { showToast('Check-in date cannot be before today.', 'warning'); return; }
       const priorHeld = (room.status === 'Reserved' && room.guest) ? room.guest : null;
+      if (!(await roomFreeOrStop(room, arrival, nights, priorHeld ? priorHeld.resId : ''))) return;
 
       // FUTURE BOOKING: reserve the room and hold any deposit. No sale yet; the sale is made on the day of check-in.
       if (arrival > today) {
-        room.status = 'Reserved';
-        room.guest = {
-          name: guestName, contact, pax, nights, extraBeds, checkInDate: arrival,
-          deposit: priorHeld ? (priorHeld.deposit || 0) : 0, depositMethod: priorHeld ? (priorHeld.depositMethod || '') : '', depositUsed: 0,
-          resStatus: (deposit > 0 || (priorHeld && priorHeld.deposit > 0)) ? 'Confirmed' : document.getElementById('ci-res-status').value, reservedOn: priorHeld ? (priorHeld.reservedOn || today) : today, reservedBy: appState.cashier || '',
-          billedRoom: 0, paidRoom: 0, roomSales: [], roomCharges: []
-        };
+        const status = (deposit > 0) ? 'Confirmed' : document.getElementById('ci-res-status').value;
+        const keepRec = priorHeld ? rsvFor(room) : null;
+        if (keepRec) {
+          // Editing an existing reservation: update it in place rather than making a second one.
+          room.guest = { ...priorHeld, name: guestName, contact, pax, nights, extraBeds, checkInDate: arrival };
+          keepRec.name = guestName; keepRec.contact = contact; keepRec.pax = pax; keepRec.nights = nights; keepRec.extraBeds = extraBeds; keepRec.checkInDate = arrival;
+          keepRec.checkOutDate = addDaysStr(arrival, nights); keepRec.roomTotal = (room.rate + extraBeds * 400) * nights; rsvNote(keepRec, 'Reservation details changed'); rsvSave(keepRec);
+        } else createReservation(room, { name: guestName, contact, pax, nights, extraBeds, arrival, resStatus: status });
         if (deposit > 0) holdRoomPayment(room, deposit, depositMethod, `Reservation deposit, Room ${room.number}, arriving ${arrival}`);
         saveAppState();
         pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
@@ -5387,6 +5595,7 @@
         nights,
         extraBeds,
         checkInDate: today,
+        resId: priorHeld ? priorHeld.resId : undefined,
         deposit: priorHeld ? (priorHeld.deposit || 0) : 0,
         depositMethod: priorHeld ? (priorHeld.depositMethod || '') : '',
         depositUsed: 0,
@@ -5399,6 +5608,7 @@
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       closeModal('checkin-modal');
       const saleTx = await postRoomSale(room, { nights, paidAmount: deposit, method: depositMethod, subType: 'Room Booking', fromDate: today });
+      if (priorHeld) rsvMarkCheckedIn(priorHeld.resId ? rsvFind(priorHeld.resId) : (appState.reservations || []).filter(r => r.roomNumber === room.number && RSV_ACTIVE.includes(r.status) && r.name === priorHeld.name).slice(-1)[0], room, saleTx);
       renderRoomRack();
       renderCollectionsTable();
       showToast(`Checked in ${guestName} to Room ${room.number}!`);
@@ -5542,6 +5752,8 @@
       };
       appState.collections.push(colEntry);
       pushToGoogleSheets('Collections_Log', colEntry);
+      rsvAttachDeposit(room, colEntry);
+      return colEntry;
     }
 
     // A room sale (booking or extension). It is a SALE today. Paid now = cash/GCash/card sale. Not paid = charged to the room.
@@ -5851,6 +6063,81 @@
       }
     }
 
+    // Hotel Room Reservation: the form reserves a real room (it shows as Reserved on the rack and in the reservation list).
+    function isHotelResType() { const t = document.getElementById('col-type'); return !!t && t.value === 'Hotel Room Reservation'; }
+
+    function onCollectionTypeChange(fromRender) {
+      const hotel = isHotelResType();
+      if (fromRender === true && !hotel) return;
+      document.getElementById('col-hotel-fields').classList.toggle('hidden', !hotel);
+      const sel = document.getElementById('col-room');
+      document.getElementById('col-target-date').required = hotel;
+      document.getElementById('col-target-date').min = hotel ? addDaysStr(getTodayDateStr(), 1) : '';
+      document.getElementById('col-contract-total').readOnly = hotel;
+      if (hotel) {
+        const avail = (appState.rooms || []).filter(r => r.status === 'Available');
+        const keep = sel.value;
+        sel.innerHTML = avail.length
+          ? avail.map(r => `<option value="${escHtml(r.number)}">Room ${escHtml(r.number)} · ${escHtml(r.type)} · ${formatPHP(r.rate)}/night</option>`).join('')
+          : '<option value="">No room is available right now</option>';
+        if (keep && avail.some(r => r.number === keep)) sel.value = keep;
+        onCollectionRoomChange();
+      } else document.getElementById('col-contract-total').value = '';
+      if (fromRender !== true) onCollectionBasisChange();
+    }
+
+    function onCollectionRoomChange() {
+      if (!isHotelResType()) return;
+      const room = (appState.rooms || []).find(r => r.number === document.getElementById('col-room').value);
+      const n = Math.max(1, parseInt(document.getElementById('col-nights').value) || 1);
+      const total = room ? room.rate * n : 0;
+      document.getElementById('col-contract-total').value = total ? total.toFixed(2) : '';
+      const d = document.getElementById('col-target-date').value;
+      document.getElementById('col-room-note').textContent = room
+        ? `${room.type}: ${formatPHP(room.rate)} x ${n} night(s) = ${formatPHP(total)}${d ? `. Stay ${prettyDay(d)} to ${prettyDay(addDaysStr(d, n))}.` : '.'} Only rooms that are free now can be reserved; a room holds one reservation at a time.`
+        : '';
+      recomputeHalfDownpayment();
+    }
+
+    async function submitHotelReservation(basis, clientName, method, targetDate, notes, amountInput) {
+      const today = getTodayDateStr();
+      const room = (appState.rooms || []).find(r => r.number === document.getElementById('col-room').value);
+      if (!room || room.status !== 'Available') { showToast('Pick a room that is available.', 'warning'); return; }
+      if (!targetDate) { showToast('Enter the check-in date.', 'warning'); return; }
+      if (targetDate <= today) { showToast('For a guest arriving today, use the room card on the rack to check in.', 'warning'); return; }
+      const nights = Math.max(1, parseInt(document.getElementById('col-nights').value) || 1);
+      const pax = Math.max(1, parseInt(document.getElementById('col-pax').value) || 1);
+      if (!(await roomFreeOrStop(room, targetDate, nights, ''))) return;
+      const total = room.rate * nights;
+      let amount = 0;
+      if (basis === '50% Downpayment') amount = Math.round(total * 50) / 100;
+      else if (basis === 'Reservation Fee') { amount = amountInput; if (amount <= 0) { showToast('Enter the reservation fee amount.', 'warning'); return; } }
+      let colNumber = null;
+      if (amount > 0) {
+        if (!Array.isArray(appState.colReserve)) appState.colReserve = [];
+        if (appState.colReserve.length) colNumber = appState.colReserve.shift();
+        else {
+          let out; try { out = await issueNumberFromSheet('COL', isClaimedTill() ? 4 : 1); } catch (e) { showToast('No connection to the sheet, so a reservation number cannot be issued. Check the internet and try again.', 'error'); return; }
+          if (!out || !out.ok) { showToast((out && out.error) || 'Could not get a reservation number. Try again.', 'error'); return; }
+          colNumber = out.number; for (let k = 1; k < (out.count || 1); k++) appState.colReserve.push(out.number + k);
+        }
+      }
+      createReservation(room, { name: clientName, contact: document.getElementById('col-contact').value.trim(), pax, nights, extraBeds: 0, arrival: targetDate, resStatus: 'Confirmed',
+        notes: amount > 0 ? '' : 'Billed client: no deposit' });
+      if (amount > 0) {
+        room.guest.deposit = amount; room.guest.depositMethod = method;
+        const entry = { id: `COL-${String(colNumber).padStart(3, '0')}`, date: today, time: getCurrentTimeStr(), clientName: `${clientName} (Room ${room.number})`, type: 'Hotel Room Deposit', basis,
+          amount, contractTotal: total, method, targetDate, notes: notes || `${basis}, Room ${room.number}, arriving ${targetDate}`, status: 'Applied to Room Folio', cashier: appState.cashier };
+        appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
+        rsvAttachDeposit(room, entry);
+      }
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      document.getElementById('collection-form').reset();
+      onCollectionTypeChange();
+      renderRoomRack(); renderCollectionsTable();
+      showToast(`Room ${room.number} reserved for ${clientName}, arriving ${prettyDay(targetDate)}${amount > 0 ? `. ${formatPHP(amount)} held.` : '. No money taken.'}`);
+    }
+
     function recomputeHalfDownpayment() {
       if (getCollectionBasis() !== '50% Downpayment') return;
       const t = parseFloat(document.getElementById('col-contract-total').value) || 0;
@@ -5869,6 +6156,8 @@
       const notes = document.getElementById('col-notes').value.trim();
       let amount = parseFloat(document.getElementById('col-amount').value) || 0;
       const contractInput = parseFloat(document.getElementById('col-contract-total').value) || 0;
+
+      if (type === 'Hotel Room Reservation') { await submitHotelReservation(basis, clientName, method, targetDate, notes, amount); return; }
 
       if (basis === '50% Downpayment') {
         if (contractInput <= 0) { showToast('Enter the total contract amount so the 50% can be worked out.', 'warning'); return; }
