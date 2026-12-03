@@ -106,6 +106,7 @@
       <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
+      <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
     <div class="sp"></div>
     <span class="sub" id="who"></span>
@@ -143,10 +144,28 @@
     </div>
   </div>
 
+  <div class="wrap hidden" id="v-rec">
+    <div class="card">
+      <b>Salary records</b> <span class="note">Finalized weeks only. Each week belongs to the month it ends in.</span>
+      <div class="bar" style="margin-top:8px">
+        <label><b>View</b> <select id="rec-mode" onchange="renderRecords()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"><option value="month">By month (everyone)</option><option value="emp">By employee (history)</option></select></label>
+        <label id="rec-pick-wrap"><b id="rec-pick-label">Month</b> <select id="rec-pick" onchange="renderRecords()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
+        <span class="sp"></span><button class="btn" onclick="printRecords()">Print</button>
+      </div>
+      <div id="rec-body" style="overflow:auto;margin-top:8px"></div>
+    </div>
+  </div>
   <div class="wrap hidden" id="v-mon">
     <div class="card">
-      <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted. "Send to Financials" fills the Salaries and Employer share boxes in the POS Financials for that month.</span>
+      <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted. "Send salaries to Financials" fills the Salaries box in the POS Financials for that month.</span>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="mon-table"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <b>SSS, PhilHealth and Pag-IBIG</b> <span class="note">What you owe each month (the share taken from staff plus your own share) against what you paid from the bank. Saving also updates the POS Financials for that month.</span>
+      <div class="bar" style="margin-top:8px"><label><b>Month</b> <select id="ct-month" onchange="renderContrib()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label></div>
+      <p class="note" id="ct-staff" style="margin-top:8px"></p>
+      <div style="overflow:auto;margin-top:8px"><table class="t" id="ct-table"></table></div>
+      <div style="margin-top:8px"><button class="btn pri" onclick="saveContrib()">Save contributions</button></div>
     </div>
   </div>
 </div>
@@ -209,30 +228,32 @@ async function enterApp() {
   showTab('pay');
 }
 function showTab(t) {
-  ['pay', 'emp', 'mon'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  ['pay', 'emp', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
   if (t === 'mon') loadMonths();
+  if (t === 'rec') loadRecords();
 }
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================ employees
 async function loadEmployees() { const o = await apiGet('employees'); if (o.ok) employees = o.employees; else toast(o.error || 'Could not load employees.', true); }
 function renderEmployees() {
-  const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate</th><th>Has SSS, PhilHealth, Pag-IBIG</th><th>Staff share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Your share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
   $('emp-table').innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
 }
 function empRow(e, i) {
   const n = (k, cls) => `<td><input class="${cls || 's'}" type="number" step="0.01" min="0" value="${e[k] || ''}" onchange="empSet(${i},'${k}',this.value)"></td>`;
+  const c = k => `<td><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td><input value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent')}${n('sss')}${n('pagibig')}${n('philhealth')}
+    <td><input value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent')}<td style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td><button class="btn pri" onclick="saveEmp(${i})">Save</button></td></tr>`;
 }
 function empSet(i, k, v) {
-  const num = ['rateRest', 'ratePrep', 'rateEvent', 'sss', 'pagibig', 'philhealth', 'sort'];
-  employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : (k === 'active' ? !!v : v); employees[i]._dirty = true;
+  const num = ['rateRest', 'ratePrep', 'rateEvent', 'sss', 'pagibig', 'philhealth', 'erSss', 'erPagibig', 'erPhilhealth', 'sort'];
+  employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : ((k === 'active' || k === 'covered') ? !!v : v); employees[i]._dirty = true;
 }
-function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
+function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
   const o = await api('employee_save', e); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
@@ -251,7 +272,7 @@ function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s +
 function blankLine(e, carry) {
   const last = (carry.last || {})[e.id] || {};
   return { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
-    ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: last.sss != null ? last.sss : e.sss, pagibig: last.pagibig != null ? last.pagibig : e.pagibig, philhealth: last.philhealth != null ? last.philhealth : e.philhealth, loan: 0,
+    ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
 }
 async function newWeek() {
@@ -406,16 +427,92 @@ function printSlips() {
 // ============================================================ monthly
 async function loadMonths() {
   const o = await apiGet('months'); if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months;
-  if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; return; }
-  $('mon-table').innerHTML = '<tr><th>Month</th><th>Weeks</th><th>Gross salaries</th><th>of which bonus</th><th>Cash advances taken</th><th>Staff charges</th><th>Late</th><th>SSS (employee)</th><th>Pag-IBIG (employee)</th><th>PhilHealth (employee)</th><th>Loans</th><th>Employer share of SSS, PhilHealth, Pag-IBIG</th><th>Financials</th></tr>' +
+  if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; $('ct-table').innerHTML = ''; return; }
+  $('mon-table').innerHTML = '<tr><th>Month</th><th>Weeks</th><th>Gross salaries</th><th>of which bonus</th><th>Cash advances taken</th><th>Staff charges</th><th>Late</th><th>SSS (staff share)</th><th>Pag-IBIG (staff share)</th><th>PhilHealth (staff share)</th><th>Loans</th><th>Financials</th></tr>' +
     months.map((m, i) => `<tr><td><b>${esc(m.month)}</b></td><td>${m.runs}</td><td class="num"><b>${P(m.gross)}</b></td><td class="num">${P(m.bonus)}</td><td class="num">${P(m.ca)}</td><td class="num">${P(m.charge)}</td><td class="num">${P(m.late)}</td><td class="num">${P(m.sss)}</td><td class="num">${P(m.pagibig)}</td><td class="num">${P(m.philhealth)}</td><td class="num">${P(m.loan)}</td>
-      <td><input id="emp-${i}" type="number" step="0.01" min="0" value="${m.sentEmployer == null ? '' : m.sentEmployer}" placeholder="from your forms"></td>
-      <td><button class="btn pri" onclick="sendMonth(${i})">Send to Financials</button><div class="note">${m.sentSalaries != null ? 'Sent: ' + P(m.sentSalaries) : 'Not sent yet'}</div></td></tr>`).join('');
+      <td><button class="btn pri" onclick="sendMonth(${i})">Send salaries to Financials</button><div class="note">${m.sentSalaries != null ? 'Sent: ' + P(m.sentSalaries) : 'Not sent yet'}</div></td></tr>`).join('');
+  const c = await apiGet('contrib'); contribs = c.ok ? c.months : [];
+  const cur = $('ct-month').value; $('ct-month').innerHTML = contribs.map(x => `<option value="${esc(x.month)}">${esc(x.month)}</option>`).join('');
+  if (cur && contribs.some(x => x.month === cur)) $('ct-month').value = cur; renderContrib();
+}
+let contribs = [];
+function renderContrib() {
+  const m = contribs.find(x => x.month === $('ct-month').value); if (!m) { $('ct-table').innerHTML = ''; return; }
+  const rows = m.items.map((it, i) => `<tr><td><b>${esc(it.agency)}</b></td><td class="num">${P(it.withheld)}</td>
+    <td><input id="ct-e${i}" type="number" step="0.01" min="0" value="${it.employer === '' ? (it.suggested || '') : it.employer}" oninput="ctCalc()" placeholder="0.00"></td>
+    <td class="num" id="ct-due${i}"></td>
+    <td><input id="ct-r${i}" type="number" step="0.01" min="0" value="${it.remitted}" oninput="ctCalc()" placeholder="0.00"></td>
+    <td><input id="ct-d${i}" type="date" value="${esc(it.date)}"></td><td><input id="ct-f${i}" value="${esc(it.ref)}" placeholder="Payment reference"></td>
+    <td class="num" id="ct-left${i}"></td></tr>`).join('');
+  $('ct-staff').textContent = m.staff && m.staff.length ? 'Staff with contributions this month: ' + m.staff.join(', ') + '. Part-timers and others without them are left out. Change who is covered in the Employees tab.' : 'Nobody had contributions taken this month. Tick "Has SSS, PhilHealth, Pag-IBIG" in the Employees tab for regular staff.';
+  $('ct-table').innerHTML = '<tr><th>Agency</th><th>Taken from staff</th><th>Your share (employer, from the Employees tab)</th><th>Total owed</th><th>Paid from bank</th><th>Date paid</th><th>Reference</th><th>Still to pay</th></tr>' + rows + '<tr><td><b>Total</b></td><td class="num" id="ct-t0"></td><td class="num" id="ct-t1"></td><td class="num" id="ct-t2"></td><td class="num" id="ct-t3"></td><td></td><td></td><td class="num" id="ct-t4"></td></tr>';
+  ctCalc();
+}
+function ctCalc() {
+  const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return; const t = [0, 0, 0, 0, 0];
+  m.items.forEach((it, i) => {
+    const e = +$('ct-e' + i).value || 0, r = +$('ct-r' + i).value || 0, due = it.withheld + e, left = due - r;
+    $('ct-due' + i).textContent = P(due); $('ct-left' + i).textContent = P(left);
+    t[0] += it.withheld; t[1] += e; t[2] += due; t[3] += r; t[4] += left;
+  });
+  t.forEach((v, k) => { $('ct-t' + k).textContent = P(v); });
+}
+async function saveContrib() {
+  const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return;
+  const items = m.items.map((it, i) => ({ agency: it.agency, employer: $('ct-e' + i).value, remitted: $('ct-r' + i).value, date: $('ct-d' + i).value, ref: $('ct-f' + i).value.trim() }));
+  const bad = items.find(x => x.remitted !== '' && !x.date); if (bad) { toast('Add the date paid for ' + bad.agency + '.', true); return; }
+  const o = await api('contrib_save', { month: m.month, items }); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
+  toast('Contributions saved for ' + m.month + ' and sent to Financials.'); loadMonths();
 }
 async function sendMonth(i) {
-  const m = months[i]; const v = $('emp-' + i).value;
-  if (!confirm(`Send to the POS Financials for ${m.month}?\n\nSalaries and wages: ${P(m.gross)}\nEmployer share: ${v === '' ? 'left blank' : P(v)}\n\nRent, depreciation and stock figures are not touched.`)) return;
-  const o = await api('push_month', { month: m.month, empContrib: v }); if (!o.ok) { toast(o.error || 'Not sent.', true); return; } toast('Sent to Financials for ' + m.month + '.'); loadMonths();
+  const m = months[i];
+  if (!confirm(`Send to the POS Financials for ${m.month}?\n\nSalaries and wages: ${P(m.gross)}\n\nYour share and bank payments of SSS, PhilHealth and Pag-IBIG are sent when you save them in the contributions box below. Rent, depreciation and stock figures are not touched.`)) return;
+  const o = await api('push_month', { month: m.month }); if (!o.ok) { toast(o.error || 'Not sent.', true); return; } toast('Salaries sent to Financials for ' + m.month + '.'); loadMonths();
+}
+
+// ============================================================ records and history
+let recs = [], changes = [];
+async function loadRecords() {
+  const o = await apiGet('records'); if (!o.ok) { toast(o.error || 'Could not load.', true); return; }
+  recs = o.records; changes = o.changes; fillRecPick();
+}
+function fillRecPick() {
+  const mode = $('rec-mode').value; $('rec-pick-label').textContent = mode === 'month' ? 'Month' : 'Employee';
+  const keep = $('rec-pick').value;
+  if (mode === 'month') { const ms = [...new Set(recs.map(r => r.month))].sort().reverse(); $('rec-pick').innerHTML = ms.map(m => `<option>${esc(m)}</option>`).join(''); }
+  else { const seen = {}; recs.forEach(r => { seen[r.empId || r.empName] = r.empName; }); employees.forEach(e => { seen[e.id] = e.name; });
+    $('rec-pick').innerHTML = Object.keys(seen).sort((a, b) => seen[a].localeCompare(seen[b])).map(k => `<option value="${esc(k)}">${esc(seen[k])}</option>`).join(''); }
+  if (keep && [...$('rec-pick').options].some(o => o.value === keep)) $('rec-pick').value = keep;
+  renderRecords(true);
+}
+const RC = ['gross', 'bonus', 'ca', 'charge', 'late', 'sss', 'pagibig', 'philhealth', 'loan', 'toPay'];
+const RH = '<th>Gross</th><th>Bonus in gross</th><th>Cash adv.</th><th>Charge</th><th>Late</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Loan</th><th>Paid out</th>';
+const rcells = r => RC.map(k => `<td class="num">${P(r[k])}</td>`).join('');
+function rtotal(list) { const t = {}; RC.forEach(k => { t[k] = list.reduce((a, r) => a + (+r[k] || 0), 0); }); return t; }
+function renderRecords(fromFill) {
+  if (!fromFill && $('rec-mode')._m !== $('rec-mode').value) { $('rec-mode')._m = $('rec-mode').value; fillRecPick(); return; }
+  $('rec-mode')._m = $('rec-mode').value;
+  const body = $('rec-body'); if (!recs.length) { body.innerHTML = '<p class="note">No finalized weeks yet.</p>'; return; }
+  const pick = $('rec-pick').value;
+  if ($('rec-mode').value === 'month') {
+    const rows = recs.filter(r => r.month === pick); const by = {};
+    rows.forEach(r => { const k = r.empId || r.empName; const o = by[k] || (by[k] = { name: r.empName, weeks: 0, days: 0 }); o.weeks++; o.days += r.restDays + r.prepDays + r.evDays; RC.forEach(c => { o[c] = (o[c] || 0) + (+r[c] || 0); }); });
+    const list = Object.values(by).sort((a, b) => a.name.localeCompare(b.name)); const t = rtotal(list);
+    body.innerHTML = `<table class="t"><tr><th>Employee</th><th>Weeks</th><th>Days worked</th>${RH}</tr>` + list.map(o => `<tr><td><b>${esc(o.name)}</b></td><td>${o.weeks}</td><td>${o.days}</td>${rcells(o)}</tr>`).join('') + `<tr style="font-weight:700;background:#ecf5ef"><td>Total</td><td></td><td></td>${rcells(t)}</tr></table>`;
+  } else {
+    const rows = recs.filter(r => (r.empId || r.empName) === pick).sort((a, b) => b.end.localeCompare(a.end)); const bm = {};
+    rows.forEach(r => { const o = bm[r.month] || (bm[r.month] = { month: r.month, weeks: 0, days: 0 }); o.weeks++; o.days += r.restDays + r.prepDays + r.evDays; RC.forEach(c => { o[c] = (o[c] || 0) + (+r[c] || 0); }); });
+    const ms = Object.values(bm).sort((a, b) => b.month.localeCompare(a.month)); const yr = {}; ms.forEach(m => { const y = m.month.slice(0, 4); const o = yr[y] || (yr[y] = { month: y + ' total', weeks: 0, days: 0 }); o.weeks += m.weeks; o.days += m.days; RC.forEach(c => { o[c] = (o[c] || 0) + m[c]; }); });
+    const ch = changes.filter(c => c.empId === pick || (!c.empId && c.name === pick));
+    body.innerHTML = `<h4 style="margin:4px 0">By month</h4><table class="t"><tr><th>Month</th><th>Weeks</th><th>Days worked</th>${RH}</tr>` + ms.map(o => `<tr><td><b>${esc(o.month)}</b></td><td>${o.weeks}</td><td>${o.days}</td>${rcells(o)}</tr>`).join('') + Object.values(yr).map(o => `<tr style="font-weight:700;background:#ecf5ef"><td>${esc(o.month)}</td><td>${o.weeks}</td><td>${o.days}</td>${rcells(o)}</tr>`).join('') + '</table>' +
+      `<h4 style="margin:14px 0 4px">Every week</h4><table class="t"><tr><th>Week</th><th>Restaurant days</th><th>Prep days</th><th>Event days</th>${RH}<th>Balance carried</th></tr>` + rows.map(r => `<tr><td>${esc(fmtRange(r.start, r.end))}</td><td>${r.restDays}</td><td>${r.prepDays}</td><td>${r.evDays}</td>${rcells(r)}<td class="num">${P(r.balanceOut)}</td></tr>`).join('') + '</table>' +
+      `<h4 style="margin:14px 0 4px">Changes to this employee's record</h4>` + (ch.length ? '<table class="t"><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th></tr>' + ch.map(c => `<tr><td>${esc(c.when.slice(0, 16).replace('T', ' '))}</td><td>${esc(c.field)}</td><td>${esc(c.oldValue)}</td><td>${esc(c.newValue)}</td><td>${esc(c.by)}</td></tr>`).join('') + '</table>' : '<p class="note">No changes recorded yet. Changes are recorded from now on.</p>');
+  }
+}
+function printRecords() {
+  const label = $('rec-mode').value === 'month' ? 'Salary record: ' + $('rec-pick').value : 'Employee history: ' + ($('rec-pick').selectedOptions[0] || {}).text;
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant</h3><p style="margin:2px 0 8px">${esc(label)}</p>${$('rec-body').innerHTML.replace(/class="t"/g, 'class="pt"')}</div>`;
+  window.print();
 }
 
 start();
