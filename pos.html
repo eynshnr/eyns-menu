@@ -232,6 +232,10 @@
           <i class="fa-solid fa-chart-line"></i>
           <span class="hidden md:inline">Insights</span>
         </button>
+        <button id="fin-btn" onclick="openFinancials()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition" title="Owner: monthly income statement">
+          <i class="fa-solid fa-scale-balanced"></i>
+          <span class="hidden md:inline">Financials</span>
+        </button>
 
         <button id="control-btn" onclick="openControlModal()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Owner control: devices, till, start fresh">
           <i class="fa-solid fa-sliders"></i>
@@ -1763,6 +1767,36 @@
     </div>
   </div>
 
+  <div id="fin-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[94vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0 gap-3">
+        <div class="flex items-center gap-2.5"><i class="fa-solid fa-scale-balanced text-amber-400 text-lg"></i><div><h3 class="text-base font-extrabold">Monthly financials</h3><p class="text-[11px] text-emerald-300">Income statement in the hotel and restaurant format (USALI style).</p></div></div>
+        <div class="flex items-center gap-2">
+          <select id="fin-month" onchange="renderFinancials()" class="text-xs font-bold rounded-lg px-2 py-1.5 bg-emerald-900 text-white border border-emerald-700 focus:outline-none"></select>
+          <button onclick="printFinancials()" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-extrabold"><i class="fa-solid fa-print mr-1"></i>Print</button>
+          <button onclick="closeModal('fin-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-4 text-xs flex-1">
+        <div class="border border-amber-200 bg-amber-50/60 rounded-xl p-3">
+          <p class="font-bold text-slate-800 mb-0.5">Figures the POS does not have (enter once a month)</p>
+          <p class="text-[10px] text-slate-600 mb-2">Take these from your payroll, contribution forms, lease and stock count. Leave blank if none.</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <label class="block"><span class="font-bold">Salaries and wages</span><input id="fin-salaries" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Employer share: SSS, PhilHealth, Pag-IBIG</span><input id="fin-emp" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Rent</span><input id="fin-rent" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Other expenses not in the POS</span><input id="fin-other" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Depreciation</span><input id="fin-dep" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Food and drink stock, start of month</span><input id="fin-inv0" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="font-bold">Food and drink stock, end of month</span><input id="fin-inv1" type="number" step="0.01" min="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" /></label>
+            <div class="flex items-end"><button onclick="saveFinInputs()" class="w-full px-3 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">Save figures</button></div>
+          </div>
+        </div>
+        <div id="fin-body"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="control-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
@@ -2093,6 +2127,7 @@
         cashOuts: [],
         stockMoves: [],
         dayCash: {},
+        monthly: {},
         reservations: [],
         collections: [],
         staffDeductions: [],
@@ -2117,6 +2152,7 @@
     if (!Array.isArray(appState.supplierBills)) appState.supplierBills = [];
     if (!Array.isArray(appState.stockMoves)) appState.stockMoves = [];
     if (!appState.dayCash || typeof appState.dayCash !== 'object' || Array.isArray(appState.dayCash)) appState.dayCash = {};
+    if (!appState.monthly || typeof appState.monthly !== 'object' || Array.isArray(appState.monthly)) appState.monthly = {};
     if (!Array.isArray(appState.reservations)) appState.reservations = [];
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
@@ -2357,6 +2393,11 @@
               refunded: Number(r.refunded) || 0, createdBy: String(r.created_by || ''), createdAt: String(r.created_at || ''), updatedBy: String(r.updated_by || ''), updatedAt: String(r.updated_at || ''),
               checkedInOn: formatAnyDate(r.checked_in_on), endedReason: String(r.ended_reason || ''), notes: String(r.notes || ''), history: hist };
           });
+        }
+        if (Array.isArray(payload.monthlyInputs)) {
+          const mm = {}; payload.monthlyInputs.forEach(r => { const k = String(r.month || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(k)) return; const v = x => (x === '' || x == null) ? '' : Number(x);
+            mm[k] = { salaries: v(r.salaries), empContrib: v(r.emp_contrib), rent: v(r.rent), otherExp: v(r.other_exp), depreciation: v(r.depreciation), invOpen: v(r.inv_open), invClose: v(r.inv_close) }; });
+          appState.monthly = mm;
         }
         if (Array.isArray(payload.dayCash)) {
           const m = {};
@@ -2704,6 +2745,7 @@
       const btn = document.getElementById('control-btn');
       if (btn) btn.classList.toggle('hidden', !isOwnerRole());
       const ib = document.getElementById('insights-btn'); if (ib) ib.classList.toggle('hidden', !isOwnerRole());
+      const fb = document.getElementById('fin-btn'); if (fb) fb.classList.toggle('hidden', !isOwnerRole());
       const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
       if (!el) return;
       if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
@@ -3244,6 +3286,96 @@
         <p class="text-[10px] text-slate-500 mt-2">Collected (cash, digital and A/R payments) ${P(collected)}. This is a money view, not a full profit and loss: payroll, rent and depreciation are not in the POS.</p>`);
 
       body.innerHTML = head + finances + hotel + dishes + purchases + events + cats + timing + '<p class="text-[10px] text-slate-500">Dishes ordered on a room charge count on the day they were ordered.</p>';
+    }
+
+    // ---------- MONTHLY FINANCIALS (owner) ----------
+    function openFinancials() {
+      const sel = document.getElementById('fin-month'); const d = new Date(); d.setDate(1); let h = '';
+      for (let i = 0; i < 18; i++) { const v = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); h += `<option value="${v}">${d.toLocaleString('en-PH', { month: 'long', year: 'numeric' })}</option>`; d.setMonth(d.getMonth() - 1); }
+      sel.innerHTML = h; openModal('fin-modal'); renderFinancials();
+    }
+    function finInputs(m) { return (appState.monthly && appState.monthly[m]) || {}; }
+    function saveFinInputs() {
+      if (!isOwnerRole()) { showToast('Only the owner can save these.', 'warning'); return; }
+      const m = document.getElementById('fin-month').value; const g = id => { const v = document.getElementById(id).value; return v === '' ? '' : Math.round((parseFloat(v) || 0) * 100) / 100; };
+      const rec = { salaries: g('fin-salaries'), empContrib: g('fin-emp'), rent: g('fin-rent'), otherExp: g('fin-other'), depreciation: g('fin-dep'), invOpen: g('fin-inv0'), invClose: g('fin-inv1') };
+      appState.monthly = appState.monthly || {}; appState.monthly[m] = rec; saveAppState();
+      pushToGoogleSheets('Monthly_Inputs', Object.assign({ month: m }, rec));
+      renderFinancials(true); showToast('Figures saved for ' + m + '.');
+    }
+    function finCompute(m) {
+      const inM = d => d && String(d).slice(0, 7) === m;
+      const num = v => Number(v) || 0; const inp = finInputs(m);
+      const tx = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && inM(t.date));
+      const rev = { rooms: 0, fb: 0, events: 0 };
+      tx.forEach(t => { const v = num(t.netAmount); if (t.source === 'Hotel') rev.rooms += v; else if (t.source === 'Collection Settlement') rev.events += v; else rev.fb += v; });
+      const parts = [];
+      (appState.cashOuts || []).filter(c => !c.voided && !c.billId && inM(c.date)).forEach(c => purParts(c).forEach(q => parts.push(q)));
+      liveBills().filter(b => inM(b.date)).forEach(b => purParts(b).forEach(q => parts.push(q)));
+      const by = {}; parts.forEach(q => { const k = q.cat || 'Other'; by[k] = (by[k] || 0) + q.amt; });
+      const sumOf = list => list.reduce((x, k) => x + (by[k] || 0), 0);
+      const FOOD = ['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods'], BEV = ['Liquors & Beverages'];
+      const OPEX = [['Utilities', ['Utilities']], ['Supplies (kitchen, cleaning, rooms, packaging)', ['Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables']], ['Repairs and maintenance', ['Maintenance & Repair']], ['Catering and event costs', ['Catering Purchases']], ['Taxes and permits', ['Taxes & Permits']], ['Representation', ['Representation']]];
+      const CAPEX = ['Business Assets', 'Building Assets', 'Event Assets'], REMIT = ['SSS contribution', 'PhilHealth contribution', 'Pag-IBIG contribution'], NONBIZ = ['Owner personal expense', 'Other non-business payment'];
+      const known = new Set([].concat(FOOD, BEV, CAPEX, REMIT, NONBIZ, ...OPEX.map(o => o[1]), ['Transport & Fare', 'Other']));
+      const otherOpex = sumOf(['Transport & Fare', 'Other']) + Object.keys(by).filter(k => !known.has(k)).reduce((x, k) => x + by[k], 0);
+      const foodBought = sumOf(FOOD), bevBought = sumOf(BEV);
+      const invAdj = num(inp.invOpen) - num(inp.invClose);
+      const cogs = foodBought + bevBought + invAdj;
+      const totalRev = rev.rooms + rev.fb + rev.events;
+      const payroll = num(inp.salaries) + num(inp.empContrib);
+      const opexLines = OPEX.map(([l, ks]) => [l, sumOf(ks)]).concat([['Transport and other', otherOpex], ['Rent', num(inp.rent)], ['Other expenses not in the POS', num(inp.otherExp)]]);
+      const opex = opexLines.reduce((x, o) => x + o[1], 0);
+      const gross = totalRev - cogs; const ebitda = gross - payroll - opex; const net = ebitda - num(inp.depreciation);
+      const remitted = sumOf(REMIT); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
+      const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
+      const owed = liveBills().reduce((x, b) => x + billBalance(b), 0);
+      const held = (appState.collections || []).filter(c => !/Hotel Room Deposit/i.test(c.type || '') && /^(Held|Reserved)/.test(String(c.status || ''))).reduce((x, c) => x + num(c.amount), 0);
+      return { m, inp, rev, totalRev, foodBought, bevBought, invAdj, cogs, gross, payroll, opexLines, opex, ebitda, net, remitted, nonBiz, capex, arOut, owed, held, dep: num(inp.depreciation), fbBase: rev.fb + rev.events };
+    }
+    function finHtml(r) {
+      const P = n => formatPHP(n); const pct = v => r.totalRev > 0 ? (v / r.totalRev * 100).toFixed(1) + '%' : '';
+      const row = (l, v, o) => { o = o || {}; return `<tr style="${o.top ? 'border-top:1.5px solid #334155;' : ''}${o.bold ? 'font-weight:800;' : ''}${o.bg ? 'background:#f1f5f2;' : ''}"><td style="padding:3px 6px;${o.indent ? 'padding-left:18px;' : ''}">${l}</td><td style="padding:3px 6px;text-align:right;font-family:monospace">${v < 0 ? '(' + P(-v) + ')' : (o.neg && v ? '(' + P(v) + ')' : P(v))}</td><td style="padding:3px 6px;text-align:right;color:#64748b;width:56px">${o.nopct ? '' : pct(v)}</td></tr>`; };
+      const head = t => `<tr><td colspan="3" style="padding:7px 6px 2px;font-weight:800;text-transform:none;color:#065f46;border-bottom:1px solid #cbd5e1">${t}</td></tr>`;
+      const fbRev = r.fbBase;
+      const foodPct = fbRev > 0 ? ((r.cogs) / fbRev * 100).toFixed(1) + '%' : 'n/a';
+      const prime = r.totalRev > 0 ? ((r.cogs + r.payroll) / r.totalRev * 100).toFixed(1) + '%' : 'n/a';
+      const labor = r.totalRev > 0 ? (r.payroll / r.totalRev * 100).toFixed(1) + '%' : 'n/a';
+      const employeeShare = Math.max(0, r.remitted - (Number(r.inp.empContrib) || 0));
+      return `<table style="width:100%;border-collapse:collapse;font-size:12px">
+        <tr><td style="padding:2px 6px;font-weight:800;font-size:14px">EYNS Hotel &amp; Restaurant</td><td colspan="2" style="text-align:right;color:#64748b">${escHtml(r.m)}</td></tr>
+        <tr><td colspan="3" style="padding:0 6px 4px;color:#64748b">Income statement for the month. Amounts in pesos; percentages are of total revenue.</td></tr>
+        ${head('Revenue')}${row('Rooms', r.rev.rooms, { indent: 1 })}${row('Food and beverage', r.rev.fb, { indent: 1 })}${row('Events and catering', r.rev.events, { indent: 1 })}${row('Total revenue', r.totalRev, { bold: 1, top: 1 })}
+        ${head('Cost of sales')}${row('Food purchases', r.foodBought, { indent: 1 })}${row('Beverage purchases', r.bevBought, { indent: 1 })}${row('Change in stock (start less end)', r.invAdj, { indent: 1 })}${row('Total cost of sales', r.cogs, { bold: 1, top: 1, neg: 1 })}
+        ${row('Gross profit', r.gross, { bold: 1, bg: 1, top: 1 })}
+        ${head('Payroll and related')}${row('Salaries and wages', Number(r.inp.salaries) || 0, { indent: 1 })}${row('Employer SSS, PhilHealth, Pag-IBIG', Number(r.inp.empContrib) || 0, { indent: 1 })}${row('Total payroll and related', r.payroll, { bold: 1, top: 1, neg: 1 })}
+        ${head('Other operating expenses')}${r.opexLines.map(o => row(escHtml(o[0]), o[1], { indent: 1 })).join('')}${row('Total other operating expenses', r.opex, { bold: 1, top: 1, neg: 1 })}
+        ${row('Operating profit before depreciation', r.ebitda, { bold: 1, bg: 1, top: 1 })}
+        ${row('Depreciation', r.dep, { indent: 1, neg: 1 })}
+        ${row('Net operating profit', r.net, { bold: 1, bg: 1, top: 1 })}
+        ${head('Key ratios')}
+        <tr><td style="padding:2px 6px 2px 18px">Cost of sales to food, beverage and event revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${foodPct}</td></tr>
+        <tr><td style="padding:2px 6px 2px 18px">Payroll to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${labor}</td></tr>
+        <tr><td style="padding:2px 6px 2px 18px">Prime cost (cost of sales + payroll) to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${prime}</td></tr>
+        ${head('Not in profit: money and balances to watch')}
+        ${row('Assets bought (equipment, building, event assets). Spread over their life as depreciation.', r.capex, { indent: 1, nopct: 1 })}
+        ${row('Remitted to SSS, PhilHealth, Pag-IBIG (employee share about ' + P(employeeShare) + ')', r.remitted, { indent: 1, nopct: 1 })}
+        ${row('Owner withdrawals and non-business payments', r.nonBiz, { indent: 1, nopct: 1 })}
+        ${row('Customers still owe you (A/R, all dates)', r.arOut, { indent: 1, nopct: 1 })}
+        ${row('You still owe suppliers (unpaid bills, all dates)', r.owed, { indent: 1, nopct: 1 })}
+        ${row('Event deposits held for customers', r.held, { indent: 1, nopct: 1 })}
+      </table>
+      <p style="font-size:10px;color:#64748b;margin-top:6px">Sales count when billed or consumed. Purchases count on the day bought or invoiced, not when paid. Cost of sales uses the stock figures above; without them it equals purchases. Employee cash advances are money owed back to you and are not an expense. Figures from the POS are only as complete as what was entered.</p>`;
+    }
+    function renderFinancials(keepInputs) {
+      const m = document.getElementById('fin-month').value; const inp = finInputs(m);
+      if (!keepInputs) { [['fin-salaries', 'salaries'], ['fin-emp', 'empContrib'], ['fin-rent', 'rent'], ['fin-other', 'otherExp'], ['fin-dep', 'depreciation'], ['fin-inv0', 'invOpen'], ['fin-inv1', 'invClose']].forEach(([id, k]) => { document.getElementById(id).value = inp[k] === '' || inp[k] == null ? '' : inp[k]; }); }
+      document.getElementById('fin-body').innerHTML = finHtml(finCompute(m));
+    }
+    function printFinancials() {
+      const m = document.getElementById('fin-month').value;
+      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${finHtml(finCompute(m))}</div>`;
+      window.print();
     }
 
     function openModal(id) {
