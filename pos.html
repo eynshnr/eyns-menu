@@ -64,6 +64,7 @@
     }
       .modal-x { position:absolute; top:.6rem; right:.6rem; z-index:5; padding:.45rem .8rem; border-radius:.75rem; background:#fff; color:#065f46; font-weight:800; font-size:.75rem; box-shadow:0 2px 8px rgba(0,0,0,.25); }
     @media print { .modal-x { display:none; } }
+    .thermal-preview { max-width: 302px !important; padding: .5rem !important; font-size: 11px; }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
@@ -1563,6 +1564,9 @@
         <button onclick="closeModal('receipt-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 text-xs font-bold">
           Close Preview
         </button>
+        <label class="mr-auto flex items-center gap-2 text-xs font-bold text-slate-600">Paper
+          <select id="paper-select" onchange="setPaper(this.value)" class="px-2 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold"><option value="A4">A4 page</option><option value="80">80 mm receipt printer</option></select>
+        </label>
         <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
           <i class="fa-solid fa-image"></i> Share as JPEG
         </button>
@@ -2041,9 +2045,14 @@
       </div>
 
       <div class="p-4 bg-stone-50 border-t border-stone-200 flex flex-wrap justify-between items-center gap-2 shrink-0">
+        <div class="flex flex-wrap gap-2">
         <button type="button" onclick="voidEntireTransaction()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
           <i class="fa-solid fa-ban"></i> Void Entire Transaction
         </button>
+        <button type="button" id="edit-tx-si-btn" onclick="issueSiLater(document.getElementById('edit-tx-id').value)" class="hidden px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold text-xs shadow-xs flex items-center gap-1.5">
+          <i class="fa-solid fa-file-invoice"></i> Issue Service Invoice (document only)
+        </button>
+        </div>
         <div class="flex gap-2">
           <button type="button" onclick="closeModal('edit-tx-modal')" class="px-4 py-2.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-xs">Close</button>
           <button type="button" onclick="saveEditedTransaction()" class="px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm flex items-center gap-1.5">
@@ -2366,6 +2375,8 @@
               source: String(t.source || 'Restaurant'),
               subType: String(t.order_type || 'Dine-In'),
               salesClassification: isTakeoutOnly ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
+              siNumber: (txnId.match(/SI-\d+/i) || [''])[0],
+              laterSi: t.si_later_number ? { number: String(t.si_later_number), date: formatAnyDate(t.si_later_date), by: '' } : null,
               detail: String(t.customer_name || ''),
               items: Array.isArray(parsedItems) ? parsedItems : [],
               grossAmount: Number(t.gross_amount) || 0,
@@ -2392,7 +2403,7 @@
           });
 
           appState.nextOsNumber = Math.max(deriveNextDocNumber(appState.transactions, 'OS', 1001), appState.osHeld ? appState.nextOsNumber : 0);
-          appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions, 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
+          appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions.concat(appState.transactions.filter(t => t.laterSi).map(t => ({ id: t.laterSi.number }))), 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
         }
 
         if (Array.isArray(payload.cashOuts)) {
@@ -3424,6 +3435,7 @@
     function printFinancials() {
       const m = document.getElementById('fin-month').value;
       document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${finHtml(finCompute(m))}</div>`;
+      applyPaperStyle(false);
       window.print();
     }
 
@@ -5598,8 +5610,9 @@
         `Settle All Open A/R — ${selectedClientAccountName}`,
         `Record consolidated cash payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?`,
         async () => {
-          if (!(await ensureNumbers({ os: false, si: true }))) return;
-          const siTag = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+          const allHave = stats.unpaidTxs.every(u => u.laterSi && u.laterSi.number);
+          if (!allHave && !(await ensureNumbers({ os: false, si: true }))) return;
+          const siTag = allHave ? Array.from(new Set(stats.unpaidTxs.map(u => u.laterSi.number))).join(', ') : `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
           const today = getTodayDateStr();
           const timeNow = getCurrentTimeStr();
           const crId = `CR-CONS-${Date.now().toString().slice(-4)} / ${siTag}`;
@@ -5643,7 +5656,7 @@
           };
 
           appState.transactions.push(colRecord);
-          appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
+          if (!allHave) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
 
@@ -7827,6 +7840,37 @@
     // =========================================================================
     let editingTxDraft = null;
 
+
+    // ---- Service Invoice asked for days after an Order Slip sale ----
+    // The sale and the money were already counted on the day of the Order Slip. The invoice is only the document, so it adds no sales and moves no cash.
+    function canIssueSiLater(tx) {
+      if (!tx || tx.voided || tx.source !== 'Restaurant' || tx.siNumber || tx.laterSi) return false;
+      if (tx.paymentMethod === 'Charge / A/R') return (Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004;   // charged to a client and nothing paid yet
+      return !/^(Employee Charge|Room Charge)$/.test(tx.paymentMethod || '');
+    }
+    async function issueSiLater(txId) {
+      const tx = appState.transactions.find(t => t.id === txId); if (!canIssueSiLater(tx)) return;
+      if (!requireTill()) return;
+      const charged = tx.paymentMethod === 'Charge / A/R';
+      const msg = charged
+        ? `This sale was charged to ${tx.arAccount || tx.detail} on ${tx.date} and is still unpaid (${formatPHP(arRemaining(tx))}). The invoice is the paper they need to process payment. It adds NO sales today and NO cash. When they pay, record the A/R payment as usual: it will use this same invoice number and will not issue a second one.`
+        : `This sale was already counted on ${tx.date} and the ${formatPHP(tx.netAmount)} was already received. The invoice is only the paper. It will NOT add sales today and will NOT put money in the drawer. Do not record it as an A/R payment.`;
+      showConfirmDialog('Issue a Service Invoice for ' + tx.id + '?', msg, async () => {
+        if (!tapLock('silater', 2500)) return;
+        if (!(await ensureNumbers({ si: true }))) return;
+        const siTag = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+        tx.laterSi = { number: siTag, date: getTodayDateStr(), by: appState.cashier || '' };
+        appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
+        saveAppState();
+        pushToGoogleSheets('Transaction_SI_Later', { txn_id: tx.id, si_number: siTag, si_date: tx.laterSi.date, issued_by: tx.laterSi.by });
+        closeModal('edit-tx-modal');
+        try { renderSalesSummary(); } catch (e) {}
+        openOrderSlipReceipt({ ...tx, siNumber: siTag, id: `${tx.id} / ${siTag}` });
+        showToast(`${siTag} issued for ${tx.id}. No sales or cash added today.`);
+        setTimeout(prefetchNumbers, 400);
+      });
+    }
+
     function openEditTransactionModal(txId) {
       const tx = appState.transactions.find(t => t.id === txId);
       if (!tx) return;
@@ -7845,6 +7889,7 @@
       document.getElementById('edit-tx-payment').textContent = `${tx.paymentMethod} (${tx.salesClassification || tx.source})`;
       document.getElementById('edit-tx-reason').value = tx.voidReason || '';
 
+      { const b = document.getElementById('edit-tx-si-btn'); if (b) b.classList.toggle('hidden', !canIssueSiLater(tx)); }
       renderEditTxItems();
       openModal('edit-tx-modal');
     }
@@ -8038,8 +8083,9 @@
         `Record A/R Payment (${tx.id})`,
         `Record ${formatPHP(dueNow)} Cash payment for "${tx.arAccount || tx.detail}" today? ${(Number(tx.arPaid) || 0) > 0 ? '(Remaining balance after earlier payments.)' : ''}`,
         async () => {
-          if (!(await ensureNumbers({ os: false, si: true }))) return;
-          const siTag = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+          const hadSi = !!(tx.laterSi && tx.laterSi.number);
+          if (!hadSi && !(await ensureNumbers({ os: false, si: true }))) return;
+          const siTag = hadSi ? tx.laterSi.number : `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
           const today = getTodayDateStr();
           tx.arPaid = (Number(tx.arPaid) || 0) + dueNow;
           tx.arStatus = 'Paid';
@@ -8067,7 +8113,7 @@
           };
 
           appState.transactions.push(colRecord);
-          appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
+          if (!hadSi) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
           pushToGoogleSheets('AR_Payment', {
@@ -8090,6 +8136,7 @@
 
     function saveDailySummaryToSheet() {
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
+      const dayTx0 = appState.transactions.filter(t => !t.voided);
       const dayTx = appState.transactions.filter(t => t.date === targetDate && !t.voided);
       const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate && !c.voided);
       const dayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
@@ -8153,7 +8200,8 @@
         deposits_non_cash: allDep - cashCol,
         reservation_deposits: roomDep,
         event_deposits: allDep - roomDep,
-        deposits_applied_to_bills: depApplied
+        deposits_applied_to_bills: depApplied,
+        invoices_issued_for_earlier_sales: dayTx0.filter(t => t.laterSi && t.laterSi.date === targetDate).reduce((a, t) => a + (Number(t.netAmount) || 0), 0)
       });
 
       showToast(`Z-Reading for ${targetDate} posted to Daily_Sales_Summary!`);
@@ -8711,10 +8759,33 @@
       showPrintPreviewModal(`Daily Sales Summary — ${targetDate}`, html, 'max-w-[820px]');
     }
 
+    // Paper: 'A4' (reports, statements) or '80' (80 mm thermal receipt printer). Set per device, because each till has its own printer.
+    let paperMode = 'A4'; try { paperMode = localStorage.getItem('eyns_paper') === '80' ? '80' : 'A4'; } catch (e) {}
+    let _lastPrintKind = 'receipt';
+    function applyPaperStyle(asReceipt) {
+      let el = document.getElementById('paper-style'); if (!el) { el = document.createElement('style'); el.id = 'paper-style'; document.head.appendChild(el); }
+      if (!(asReceipt && paperMode === '80')) { el.textContent = ''; return; }
+      // Chrome ignores "auto" page height, so measure the slip and cut the page to fit it. No blank paper is fed.
+      const pa = document.getElementById('print-area'); let mm = 150;
+      if (pa) {
+        const keep = pa.getAttribute('style') || '';
+        pa.setAttribute('style', 'display:block;position:absolute;left:-9999px;top:0;width:72mm;font-size:11px;');
+        mm = Math.min(1000, Math.max(40, Math.ceil(pa.scrollHeight * 25.4 / 96) + 8));
+        if (keep) pa.setAttribute('style', keep); else pa.removeAttribute('style');
+      }
+      el.textContent = `@media print { @page { size: 80mm ${mm}mm; margin: 2mm 3mm; } #print-area { width: 72mm !important; font-size: 11px !important; } #print-area * { max-width: 100% !important; } #print-area table { width: 100% !important; } }`;
+    }
+    function setPaper(v) {
+      paperMode = v === '80' ? '80' : 'A4'; try { localStorage.setItem('eyns_paper', paperMode); } catch (e) {}
+      const paper = document.getElementById('receipt-preview-paper');
+      if (paper && _lastPrintKind === 'receipt') paper.classList.toggle('thermal-preview', paperMode === '80');
+    }
     function showPrintPreviewModal(title, innerHtml, widthClass = 'max-w-[380px]') {
       document.getElementById('receipt-modal-title').textContent = title;
       const paper = document.getElementById('receipt-preview-paper');
-      paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full ${widthClass}`;
+      _lastPrintKind = /max-w-\[(3\d\d|4[0-4]\d)px\]/.test(widthClass) ? 'receipt' : 'report';
+      { const sel = document.getElementById('paper-select'); if (sel) { sel.value = paperMode; sel.parentElement.classList.toggle('hidden', _lastPrintKind !== 'receipt'); } }
+      paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full ${widthClass}${_lastPrintKind === 'receipt' && paperMode === '80' ? ' thermal-preview' : ''}`;
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
       openModal('receipt-modal');
@@ -8747,8 +8818,10 @@
     }
 
     function triggerBrowserPrint() {
+      applyPaperStyle(_lastPrintKind === 'receipt');
       window.print();
     }
+    window.addEventListener('afterprint', () => applyPaperStyle(false));
 
     // =========================================================================
     // 11. INITIALIZATION ON WINDOW LOAD
