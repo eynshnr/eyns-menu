@@ -480,6 +480,24 @@
         </div>
       </div>
 
+      <!-- HOTEL SECTIONS: walk-in rooms vs reservations -->
+      <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-stone-200 shadow-xs">
+        <button id="hotel-sec-btn-rooms" onclick="setHotelSection('rooms')" class="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-extrabold transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-bed"></i> Rooms &amp; Walk-in
+        </button>
+        <button id="hotel-sec-btn-cal" onclick="setHotelSection('cal')" class="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-extrabold transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-calendar-days"></i> Calendar
+        </button>
+        <button id="hotel-sec-btn-resv" onclick="setHotelSection('resv')" class="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-extrabold transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-calendar-check"></i> Reservations &amp; Deposits
+          <span id="hotel-resv-badge" class="hidden min-w-[1.4rem] px-1.5 py-0.5 rounded-full text-[11px] font-extrabold text-center"></span>
+        </button>
+        <button onclick="newReservationShortcut()" class="w-full sm:w-auto sm:ml-auto px-5 py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2">
+          <i class="fa-solid fa-plus"></i> New reservation
+        </button>
+      </div>
+
+      <div id="hotel-sec-rooms" class="flex flex-col gap-5">
       <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-bold text-slate-900">Front-Desk Room Rack</h2>
@@ -489,14 +507,42 @@
           <button onclick="openReservationLog()" class="px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold">Reservation log</button>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Available</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Occupied</span>
-          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-500"></span> Reserved</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-200 border border-sky-400"></span> Has a reservation coming</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500"></span> Dirty</span>
         </div>
       </div>
 
-      <div id="reservation-board" class="hidden"></div>
-
       <div id="room-rack-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"></div>
+      </div>
+
+      <div id="hotel-sec-cal" class="hidden flex flex-col gap-3">
+        <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Room Calendar</h2>
+              <p id="cal-summary" class="text-xs text-slate-500"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <button onclick="calShift(-7)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200" aria-label="Earlier"><i class="fa-solid fa-chevron-left"></i></button>
+              <button onclick="calToday()" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200">Today</button>
+              <button onclick="calShift(7)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200" aria-label="Later"><i class="fa-solid fa-chevron-right"></i></button>
+              <select id="cal-span" onchange="renderReservationCalendar()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white">
+                <option value="14">2 weeks</option><option value="21">3 weeks</option><option value="30">30 days</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-600 mb-2">
+            <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded bg-amber-500"></span> Staying</span>
+            <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded bg-sky-600"></span> Reserved, confirmed</span>
+            <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded border-2 border-dashed border-sky-500 bg-sky-50"></span> Reserved, tentative</span>
+            <span class="text-slate-400">Tap an empty day on a free room to reserve it. Tap a bar to open it.</span>
+          </div>
+          <div id="cal-grid" class="overflow-x-auto border border-stone-200 rounded-xl"></div>
+        </div>
+      </div>
+
+      <div id="hotel-sec-resv" class="hidden flex flex-col gap-5">
+      <div id="reservation-board" class="hidden"></div>
 
       <!-- COLLECTIONS SECTION: Downpayments & Reservations -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2">
@@ -550,7 +596,7 @@
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Nights *</label>
-                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionDatesChanged('nights')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Pax</label>
@@ -581,8 +627,12 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
-                <input type="date" id="col-target-date" oninput="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+                <label id="col-date-label" class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
+                <input type="date" id="col-target-date" oninput="onCollectionDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div id="col-checkout-box" class="hidden">
+                <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
+                <input type="date" id="col-checkout" oninput="onCollectionDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
@@ -618,6 +668,8 @@
             </table>
           </div>
         </div>
+      </div>
+
       </div>
 
       <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
@@ -1172,6 +1224,7 @@
 
       <form id="checkin-form" onsubmit="confirmHotelCheckIn(event)" class="p-5 space-y-3.5 text-xs">
         <input type="hidden" id="ci-room-number" />
+        <input type="hidden" id="ci-res-id" />
         <div id="ci-res-banner" class="hidden bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5 font-semibold"></div>
         <div class="bg-stone-50 p-3 rounded-xl border border-stone-200 flex justify-between items-center">
           <div>
@@ -1213,6 +1266,7 @@
             <option value="Tentative">Tentative (not yet confirmed)</option>
           </select>
         </div>
+        <p id="ci-conflict-note" class="hidden bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-2.5 font-bold"></p>
         <p id="ci-future-note" class="hidden bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5 font-semibold"></p>
 
         <div class="grid grid-cols-2 gap-3">
@@ -3059,6 +3113,7 @@
       if (tabName === 'hotel') {
         renderRoomRack();
         renderCollectionsTable();
+        if (!window._hotelSecInit) { window._hotelSecInit = true; let sv = 'rooms'; try { sv = localStorage.getItem('eyns_hotel_sec') || 'rooms'; } catch (e) {} setHotelSection(sv); }
       }
       if (tabName === 'cashout') {
         renderCashOutTable();
@@ -5124,11 +5179,9 @@
     // =========================================================================
     const RSV_ACTIVE = ['Tentative', 'Confirmed'];
     function rsvFind(id) { return (appState.reservations || []).find(x => x.id === id) || null; }
-    function rsvFor(room) {
-      const g = room && room.guest; if (!g) return null;
-      if (g.resId) { const r = rsvFind(g.resId); if (r) return r; }
-      return (appState.reservations || []).filter(r => r.roomNumber === room.number && RSV_ACTIVE.includes(r.status) && r.name === g.name).slice(-1)[0] || null;
-    }
+    function rsvOpen() { return (appState.reservations || []).filter(r => RSV_ACTIVE.includes(r.status)).sort((a, b) => String(a.checkInDate).localeCompare(String(b.checkInDate))); }
+    // The next open reservation for a room that has not ended before `from` (default today).
+    function rsvNextFor(roomNum, from) { from = from || getTodayDateStr(); return rsvOpen().find(r => String(r.roomNumber) === String(roomNum) && (r.checkOutDate || addDaysStr(r.checkInDate, r.nights || 1)) > from) || null; }
     function rsvNote(rec, text) { rec.history = rec.history || []; rec.history.push({ at: new Date().toISOString(), by: appState.cashier || '', text }); }
     function rsvSave(rec) {
       rec.updatedAt = new Date().toISOString(); rec.updatedBy = appState.cashier || '';
@@ -5137,42 +5190,90 @@
       if (i >= 0) appState.reservations[i] = rec; else appState.reservations.push(rec);
       pushToGoogleSheets('Reservation_Save', rec);
     }
-    // Reserve a room for a future date. The deposit (if any) is attached afterwards through holdRoomPayment / rsvAttachDeposit.
+    // Instant (offline-safe) overlap check; the sheet repeats it. A stay is [from, from+nights).
+    function rsvLocalConflict(room, from, nights, ignoreId) {
+      const to = addDaysStr(from, Math.max(1, nights));
+      for (const r of rsvOpen()) {
+        if (String(r.roomNumber) !== String(room.number) || r.id === ignoreId) continue;
+        const a = r.checkInDate, b = r.checkOutDate || addDaysStr(a, r.nights || 1);
+        if (a < to && from < b) return `Room ${room.number} is already reserved for ${r.name} from ${prettyDay(a)} to ${prettyDay(b)}.`;
+      }
+      const g = room.guest;
+      if (room.status === 'Occupied' && g && g.checkInDate) {
+        const a = g.checkInDate, b = addDaysStr(a, g.nights || 1);
+        if (!(ignoreId && g.resId === ignoreId) && to > a && from < b) return `Room ${room.number} is occupied by ${g.name} until ${prettyDay(b)}.`;
+      }
+      return '';
+    }
+    // Reserve a room for dates. The room itself stays available for walk-ins; a reservation only blocks its own dates.
     function createReservation(room, o) {
-      const today = getTodayDateStr(); const id = localId('RSV');
-      room.status = 'Reserved';
-      room.guest = { name: o.name, contact: o.contact || '', pax: o.pax || 1, nights: o.nights, extraBeds: o.extraBeds || 0, checkInDate: o.arrival,
-        deposit: 0, depositMethod: '', depositUsed: 0, billedRoom: 0, paidRoom: 0, roomSales: [], roomCharges: [],
-        resStatus: o.resStatus || 'Tentative', reservedOn: today, reservedBy: appState.cashier || '', resId: id };
+      const id = localId('RSV');
       const rec = { id, status: o.resStatus || 'Tentative', roomNumber: room.number, roomType: room.type, name: o.name, contact: o.contact || '', pax: o.pax || 1, nights: o.nights, extraBeds: o.extraBeds || 0,
         checkInDate: o.arrival, checkOutDate: addDaysStr(o.arrival, o.nights), roomTotal: (room.rate + (o.extraBeds || 0) * 400) * o.nights, depositTotal: 0, depositMethod: '', colIds: [], refunded: 0,
         createdBy: appState.cashier || '', createdAt: new Date().toISOString(), checkedInOn: '', endedReason: '', notes: o.notes || '', history: [] };
-      rsvNote(rec, `Reserved Room ${room.number} for ${prettyDay(o.arrival)}, ${o.nights} night(s)`);
+      rsvNote(rec, `Reserved Room ${room.number}, ${prettyDay(o.arrival)} to ${prettyDay(rec.checkOutDate)}, ${o.nights} night(s)`);
       rsvSave(rec);
       return rec;
     }
-    // A deposit was taken for a reserved room: record it on the reservation. A deposit makes it Confirmed.
-    function rsvAttachDeposit(room, entry) {
-      if (room.status !== 'Reserved') return;
-      const rec = rsvFor(room); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
-      const g = room.guest;
-      rec.depositTotal = g.deposit || 0; rec.depositMethod = g.depositMethod || entry.method || '';
-      if (entry && entry.id && !rec.colIds.includes(entry.id)) rec.colIds.push(entry.id);
-      if (rec.status === 'Tentative') { rec.status = 'Confirmed'; g.resStatus = 'Confirmed'; }
+    // A deposit already recorded in the collections log (COL number): attach it to the reservation. A deposit makes it Confirmed.
+    function rsvAttachEntry(rec, entry) {
+      rec.depositTotal = Math.round(((rec.depositTotal || 0) + entry.amount) * 100) / 100; rec.depositMethod = (rec.depositMethod && rec.depositMethod !== entry.method) ? 'Mixed' : entry.method;
+      if (entry.id && !rec.colIds.includes(entry.id)) rec.colIds.push(entry.id);
+      if (rec.status === 'Tentative') rec.status = 'Confirmed';
       rsvNote(rec, `Deposit ${formatPHP(entry.amount)} held (${entry.method || 'Cash'}), ${entry.id}`);
       rsvSave(rec);
+    }
+    function holdReservationDeposit(rec, amount, method, note) {
+      const entry = { id: localId('RD'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: `${rec.name} (Room ${rec.roomNumber})`, type: 'Hotel Room Deposit', amount,
+        contractTotal: rec.roomTotal, method, targetDate: rec.checkInDate, notes: note, status: 'Applied to Room Folio', cashier: appState.cashier };
+      appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
+      rsvAttachEntry(rec, entry);
+      return entry;
+    }
+    function addReservationDeposit(resId) {
+      if (!requireTill()) return;
+      const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
+      const a = parseFloat(window.prompt(`Deposit received from ${rec.name} (Room ${rec.roomNumber}). Amount in pesos:`) || '');
+      if (!(a > 0)) return;
+      const m = (window.prompt('Paid by: type Cash or GCash', rec.depositMethod === 'GCash' ? 'GCash' : 'Cash') || '').trim();
+      const method = /^g/i.test(m) ? 'GCash' : /^c/i.test(m) ? 'Cash' : '';
+      if (!method) { showToast('Payment method must be Cash or GCash.', 'warning'); return; }
+      holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}`);
+      saveAppState(); renderRoomRack(); renderCollectionsTable();
+      showToast(`${formatPHP(a)} deposit recorded. Reservation confirmed.`);
+    }
+    function rsvMarkCheckedIn(rec, saleTx) {
+      if (!rec) return;
+      rec.status = 'Checked In'; rec.checkedInOn = getTodayDateStr();
+      rsvNote(rec, `Checked in${rec.checkInDate && rec.checkInDate !== rec.checkedInOn ? ` (reserved for ${prettyDay(rec.checkInDate)})` : ''}${saleTx ? `, sale ${saleTx.id}` : ''}`);
+      rsvSave(rec);
+    }
+    // Older builds marked the whole room Reserved. Turn those into normal reservations and free the room.
+    function rsvMigrate() {
+      let changed = false;
+      (appState.rooms || []).forEach(r => {
+        if (r.status !== 'Reserved' || !r.guest) return;
+        const g = r.guest; let rec = g.resId ? rsvFind(g.resId) : null;
+        if (!rec) {
+          rec = { id: g.resId || localId('RSV'), status: (g.resStatus || 'Confirmed') === 'Tentative' ? 'Tentative' : 'Confirmed', roomNumber: r.number, roomType: r.type, name: g.name, contact: g.contact || '', pax: g.pax || 1, nights: g.nights || 1,
+            extraBeds: g.extraBeds || 0, checkInDate: g.checkInDate, checkOutDate: addDaysStr(g.checkInDate, g.nights || 1), roomTotal: (r.rate + (g.extraBeds || 0) * 400) * (g.nights || 1),
+            depositTotal: g.deposit || 0, depositMethod: g.depositMethod || '', colIds: [], refunded: 0, createdBy: g.reservedBy || '', createdAt: new Date().toISOString(), checkedInOn: '', endedReason: '', notes: '', history: [] };
+          rsvNote(rec, 'Moved from the old room-level reservation'); rsvSave(rec);
+        }
+        r.status = 'Available'; r.guest = null; changed = true;
+      });
+      if (changed) { saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
+      return changed;
     }
     // The sheet refused a reservation as a double booking: undo it on this device.
     function rsvRollback(rec) {
       const id = rec && rec.id; if (!id) return null;
+      const old = rsvFind(id); const dep = old ? (old.depositTotal || 0) : 0;
       appState.reservations = (appState.reservations || []).filter(x => x.id !== id);
-      let dep = 0;
-      const room = (appState.rooms || []).find(r => r.guest && r.guest.resId === id);
-      if (room) { dep = room.guest.deposit || 0; room.status = 'Available'; room.guest = null; }
       saveAppState(); try { renderRoomRack(); } catch (e) {}
       return { dep };
     }
-    // Ask the sheet, right now, whether the room is free for these nights. offline -> allowed, and checked again when it syncs.
+    // Ask the sheet, right now, whether the room is free for these nights. Offline -> allowed, and checked again when it syncs.
     async function verifyRoomFree(room, from, nights, resId) {
       const sess = authSession.get();
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
@@ -5197,26 +5298,6 @@
       return true;
     }
 
-    function addReservationDeposit(roomNum) {
-      if (!requireTill()) return;
-      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest || room.status !== 'Reserved') return;
-      const a = parseFloat(window.prompt(`Deposit received from ${room.guest.name} (Room ${room.number}). Amount in pesos:`) || '');
-      if (!(a > 0)) return;
-      const m = (window.prompt('Paid by: type Cash or GCash', room.guest.depositMethod === 'GCash' ? 'GCash' : 'Cash') || '').trim();
-      const method = /^g/i.test(m) ? 'GCash' : /^c/i.test(m) ? 'Cash' : '';
-      if (!method) { showToast('Payment method must be Cash or GCash.', 'warning'); return; }
-      holdRoomPayment(room, a, method, `Reservation deposit, Room ${room.number}, arriving ${room.guest.checkInDate}`);
-      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
-      renderRoomRack(); renderCollectionsTable();
-      showToast(`${formatPHP(a)} deposit recorded. Reservation confirmed.`);
-    }
-    function rsvMarkCheckedIn(rec, room, saleTx) {
-      if (!rec) return;
-      rec.status = 'Checked In'; rec.checkedInOn = getTodayDateStr();
-      rsvNote(rec, `Checked in${rec.checkInDate && rec.checkInDate !== rec.checkedInOn ? ` (reserved for ${prettyDay(rec.checkInDate)})` : ''}${saleTx ? `, sale ${saleTx.id}` : ''}`);
-      rsvSave(rec);
-    }
-
     // Look-up of every reservation ever made: search by guest, room or number; filter by status.
     function openReservationLog() { document.getElementById('rsv-log-q').value = ''; document.getElementById('rsv-log-status').value = 'All'; renderReservationLog(); openModal('rsv-log-modal'); }
     function renderReservationLog() {
@@ -5239,39 +5320,129 @@
       }).join('') : '<tr><td colspan="7" class="py-6 text-center text-slate-400">No reservations match.</td></tr>';
     }
 
-    // ---- Reservation board: every future / waiting booking, with deposit held, status and days to arrival ----
+    // ---- Room calendar: rooms down the side, days across. Staying and reserved guests are bars. ----
+    let _calStart = null;
+    function calToday() { _calStart = getTodayDateStr(); renderReservationCalendar(); }
+    function calShift(n) { _calStart = addDaysStr(_calStart || getTodayDateStr(), n); renderReservationCalendar(); }
+    function calBars() {
+      const bars = [];
+      (appState.rooms || []).forEach(r => {
+        const g = r.guest; if (!g || !g.checkInDate || r.status !== 'Occupied') return;
+        bars.push({ room: r.number, from: g.checkInDate, to: addDaysStr(g.checkInDate, g.nights || 1), name: g.name, kind: 'stay', deposit: g.deposit || 0, resId: '' });
+      });
+      rsvOpen().forEach(x => bars.push({ room: x.roomNumber, from: x.checkInDate, to: x.checkOutDate || addDaysStr(x.checkInDate, x.nights || 1), name: x.name, kind: x.status === 'Tentative' ? 'tent' : 'conf', deposit: x.depositTotal || 0, resId: x.id }));
+      return bars;
+    }
+    function renderReservationCalendar() {
+      const host = document.getElementById('cal-grid'); if (!host) return;
+      const today = getTodayDateStr(); if (!_calStart) _calStart = today;
+      const n = parseInt(document.getElementById('cal-span').value) || 14;
+      const days = Array.from({ length: n }, (_, i) => addDaysStr(_calStart, i));
+      const last = addDaysStr(_calStart, n);
+      const bars = calBars();
+      const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const cols = `grid-template-columns: 9.5rem repeat(${n}, minmax(2.6rem, 1fr));`;
+      const dow = d => new Date(d + 'T00:00:00').getDay();
+      const head = `<div class="grid sticky top-0 z-20 bg-stone-50 border-b border-stone-200 text-[11px]" style="${cols}">
+        <div class="sticky left-0 z-30 bg-stone-50 px-3 py-2 font-bold text-slate-500 border-r border-stone-200">${new Date(_calStart + 'T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</div>
+        ${days.map(d => { const t = d === today, we = dow(d) === 0 || dow(d) === 6; const day = parseInt(d.slice(8), 10);
+          return `<div class="text-center py-1.5 border-l border-stone-100 ${t ? 'bg-emerald-900 text-white font-extrabold' : we ? 'bg-stone-100 text-slate-500' : 'text-slate-600'}"><div class="text-[10px] ${t ? 'text-amber-300' : 'text-slate-400'}">${W[dow(d)]}</div><div class="font-mono text-xs ${day === 1 ? 'underline' : ''}">${day}</div></div>`; }).join('')}
+      </div>`;
+      const rows = (appState.rooms || []).map(r => {
+        const mine = bars.filter(b => String(b.room) === String(r.number) && b.to > _calStart && b.from < last);
+        const cells = days.map((d, i) => {
+          const covered = mine.some(b => b.from <= d && d < b.to);
+          const t = d === today, we = dow(d) === 0 || dow(d) === 6, past = d < today;
+          return `<div style="grid-column:${i + 2};grid-row:1" class="border-l border-stone-100 ${t ? 'bg-emerald-50' : we ? 'bg-stone-50' : ''} ${(!covered && !past) ? 'cursor-pointer hover:bg-sky-100' : ''}" ${(!covered && !past) ? `onclick="calCellClick('${escHtml(r.number)}','${d}')"` : ''} title="${past || covered ? '' : 'Book Room ' + escHtml(r.number) + ' from ' + d}"></div>`;
+        }).join('');
+        const barsHtml = mine.map(b => {
+          const s0 = Math.max(0, Math.round((new Date(b.from + 'T00:00:00') - new Date(_calStart + 'T00:00:00')) / 86400000));
+          const e0 = Math.min(n, Math.round((new Date(b.to + 'T00:00:00') - new Date(_calStart + 'T00:00:00')) / 86400000));
+          const cls = b.kind === 'stay' ? 'bg-amber-500 text-white' : b.kind === 'conf' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-900 border-2 border-dashed border-sky-500';
+          const clipL = b.from < _calStart, clipR = b.to > last;
+          return `<button style="grid-column:${s0 + 2} / ${e0 + 2};grid-row:1" onclick="calBarClick('${escHtml(r.number)}','${b.resId}')" title="${escHtml(b.name)}: ${prettyDay(b.from)} to ${prettyDay(b.to)}${b.deposit ? ', deposit ' + formatPHP(b.deposit) : ''}" class="relative z-10 my-1.5 mx-0.5 px-2 text-left text-[11px] font-bold truncate ${cls} ${clipL ? 'rounded-l-none' : 'rounded-l-lg'} ${clipR ? 'rounded-r-none' : 'rounded-r-lg'} shadow-sm">${escHtml(b.name)}${b.deposit ? ' · ' + formatPHP(b.deposit) : ''}</button>`;
+        }).join('');
+        const st = r.status === 'Dirty' ? '<span class="text-rose-600">needs cleaning</span>' : '';
+        return `<div class="grid border-b border-stone-100 relative min-h-[2.6rem]" style="${cols}">
+          <div class="sticky left-0 z-10 bg-white px-3 py-1.5 border-r border-stone-200 flex flex-col justify-center" style="grid-column:1;grid-row:1"><span class="font-bold text-xs text-slate-900">Room ${escHtml(r.number)}</span><span class="text-[10px] text-slate-500">${escHtml(r.type)} ${st}</span></div>
+          ${cells}${barsHtml}
+        </div>`;
+      }).join('');
+      host.innerHTML = head + rows;
+      const arrive = bars.filter(b => b.from === today && b.kind !== 'stay').length, leave = bars.filter(b => b.to === today && b.kind === 'stay').length;
+      const inH = bars.filter(b => b.kind === 'stay').length;
+      document.getElementById('cal-summary').textContent = `In house ${inH} · Arriving today ${arrive} · Leaving today ${leave} · Open reservations ${bars.filter(b => b.kind !== 'stay').length}`;
+    }
+    function calBarClick(roomNum, resId) {
+      if (resId) { const rec = rsvFind(resId); if (rec) { if (rec.checkInDate <= getTodayDateStr()) checkInReservation(resId); else editReservation(resId); } return; }
+      const room = (appState.rooms || []).find(r => r.number === roomNum); if (room) openFolioModal(room);
+    }
+    function calCellClick(roomNum, date) {
+      const room = (appState.rooms || []).find(r => r.number === roomNum); if (!room) return;
+      const today = getTodayDateStr(); if (date < today) return;
+      if (date === today && room.status !== 'Available') { showToast(room.status === 'Dirty' ? `Room ${room.number} needs cleaning first. Mark it clean on the Rooms tab.` : `Room ${room.number} is occupied today. Pick a later day to reserve it.`, 'warning'); return; }
+      openCheckInModal(room, null, date);
+    }
+
+    function setHotelSection(name) {
+      if (!['rooms', 'cal', 'resv'].includes(name)) name = 'rooms';
+      const on = 'bg-emerald-900 text-white shadow-sm', off = 'bg-stone-100 text-slate-600 hover:bg-stone-200';
+      ['rooms', 'cal', 'resv'].forEach(k => {
+        document.getElementById('hotel-sec-' + k).classList.toggle('hidden', k !== name);
+        const b = document.getElementById('hotel-sec-btn-' + k);
+        b.className = b.className.replace(/bg-emerald-900 text-white shadow-sm|bg-stone-100 text-slate-600 hover:bg-stone-200/g, '').trim() + ' ' + (k === name ? on : off);
+      });
+      try { localStorage.setItem('eyns_hotel_sec', name); } catch (e) {}
+      if (name === 'resv') { try { onCollectionTypeChange(); } catch (e) {} }
+      if (name === 'cal') { try { renderReservationCalendar(); } catch (e) { console.error(e); } }
+    }
+    function newReservationShortcut() {
+      setHotelSection('resv');
+      const t = document.getElementById('col-type'); if (t && t.value !== 'Hotel Room Reservation') { t.value = 'Hotel Room Reservation'; onCollectionTypeChange(); }
+      const f = document.getElementById('collection-form'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n) n.focus(); }, 350); }
+    }
+
+
+    // ---- Reservation board: every open reservation, with deposit held, status and days to arrival ----
     function renderReservationBoard() {
       const el = document.getElementById('reservation-board'); if (!el) return;
       const today = getTodayDateStr();
-      const list = (appState.rooms || []).filter(r => r.status === 'Reserved' && r.guest).map(r => ({ r, g: r.guest }))
-        .sort((a, b) => String(a.g.checkInDate || '9999').localeCompare(String(b.g.checkInDate || '9999')));
+      const list = rsvOpen();
+      { const bd = document.getElementById('hotel-resv-badge');
+        if (bd) {
+          const due = list.filter(r => r.checkInDate <= today).length;
+          bd.textContent = list.length;
+          bd.className = `${list.length ? '' : 'hidden '}min-w-[1.4rem] px-1.5 py-0.5 rounded-full text-[11px] font-extrabold text-center ${due ? 'bg-rose-600 text-white animate-pulse' : 'bg-sky-200 text-sky-900'}`;
+          bd.title = due ? `${due} arriving today or late` : `${list.length} open reservation(s)`;
+        } }
       if (!list.length) { el.className = 'hidden'; el.innerHTML = ''; return; }
       const days = d => Math.round((new Date(d + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
-      const held = list.reduce((s, x) => s + (x.g.deposit || 0), 0);
-      const rows = list.map(({ r, g }) => {
-        const d = g.checkInDate ? days(g.checkInDate) : 0;
+      const held = list.reduce((s, x) => s + (x.depositTotal || 0), 0);
+      const rows = list.map(r => {
+        const d = days(r.checkInDate);
         const when = d < 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">Did not arrive (${-d} day${d === -1 ? '' : 's'} late)</span>`
           : d === 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Arrives today</span>`
           : `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">In ${d} day${d === 1 ? '' : 's'}</span>`;
-        const conf = (g.resStatus || 'Confirmed') === 'Confirmed'
+        const conf = r.status === 'Confirmed'
           ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">Confirmed</span>`
           : `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 font-bold">Tentative</span>`;
-        const n = escHtml(r.number);
+        const id = escHtml(r.id);
         return `<tr class="border-t border-stone-100 align-top">
-          <td class="py-2 pr-3 font-mono font-bold whitespace-nowrap">${prettyDay(g.checkInDate)} → ${prettyDay(addDaysStr(g.checkInDate, g.nights || 1))}<div class="font-sans font-normal text-slate-500">${g.nights || 1} night(s)</div></td>
-          <td class="py-2 pr-3 font-bold">Room ${n}<div class="font-normal text-slate-500">${escHtml(r.type)}</div></td>
-          <td class="py-2 pr-3">${escHtml(g.name)}<div class="text-slate-500">${escHtml(g.contact || 'no contact')} · ${g.pax || 1} pax</div></td>
-          <td class="py-2 pr-3 font-mono">${g.deposit ? formatPHP(g.deposit) : '<span class="text-slate-400">none</span>'}</td>
-          <td class="py-2 pr-3 space-y-1"><div class="flex flex-wrap gap-1">${conf}${when}</div></td>
-          <td class="py-2 text-right whitespace-nowrap">
-            ${(g.resStatus || 'Confirmed') === 'Tentative' ? `<button onclick="confirmReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
-            <button onclick="handleRoomCardClick('${n}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
-            <button onclick="addReservationDeposit('${n}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>
-            ${d < 0 ? `<button onclick="cancelReservation('${n}','No-show')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">No-show</button>` : ''}
-            <button onclick="cancelReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 font-bold">Cancel</button>
+          <td class="py-2 pr-3 font-mono font-bold whitespace-nowrap">${prettyDay(r.checkInDate)} → ${prettyDay(r.checkOutDate)}<div class="font-sans font-normal text-slate-500">${r.nights} night(s)</div></td>
+          <td class="py-2 pr-3 font-bold">Room ${escHtml(r.roomNumber)}<div class="font-normal text-slate-500">${escHtml(r.roomType || '')}</div></td>
+          <td class="py-2 pr-3">${escHtml(r.name)}<div class="text-slate-500">${escHtml(r.contact || 'no contact')} · ${r.pax || 1} pax</div></td>
+          <td class="py-2 pr-3 font-mono">${r.depositTotal ? formatPHP(r.depositTotal) : '<span class="text-slate-400">none</span>'}</td>
+          <td class="py-2 pr-3"><div class="flex flex-wrap gap-1">${conf}${when}</div></td>
+          <td class="py-2 text-right whitespace-nowrap space-x-1">
+            ${r.status === 'Tentative' ? `<button onclick="confirmReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
+            <button onclick="checkInReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
+            <button onclick="editReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Edit</button>
+            <button onclick="addReservationDeposit('${id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>
+            ${d < 0 ? `<button onclick="cancelReservation('${id}','No-show')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">No-show</button>` : ''}
+            <button onclick="cancelReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 font-bold">Cancel</button>
           </td></tr>`;
       }).join('');
-      const late = list.filter(x => x.g.checkInDate && days(x.g.checkInDate) < 0).length;
+      const late = list.filter(x => days(x.checkInDate) < 0).length;
       el.className = 'bg-white p-4 rounded-2xl border border-sky-200 shadow-xs';
       el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <h3 class="text-sm font-bold text-slate-900">Room Reservations <span class="text-slate-400 font-normal">(${list.length})</span> <button onclick="openReservationLog()" class="ml-2 text-xs font-bold text-sky-700 underline">All reservations</button></h3>
@@ -5280,35 +5451,45 @@
         <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-500"><tr><th class="pb-1 pr-3">Stay</th><th class="pb-1 pr-3">Room</th><th class="pb-1 pr-3">Guest</th><th class="pb-1 pr-3">Deposit held</th><th class="pb-1 pr-3">Status</th><th class="pb-1"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
 
-    function confirmReservation(roomNum) {
+    function confirmReservation(resId) {
       if (!requireTill()) return;
-      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest) return;
-      room.guest.resStatus = 'Confirmed';
-      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); renderRoomRack();
-      showToast(`Reservation for ${room.guest.name} (Room ${room.number}) confirmed.`);
+      const rec = rsvFind(resId); if (!rec) return;
+      rec.status = 'Confirmed'; rsvNote(rec, 'Confirmed'); rsvSave(rec);
+      saveAppState(); renderRoomRack();
+      showToast(`Reservation for ${rec.name} (Room ${rec.roomNumber}) confirmed.`);
     }
-
+    // Guest has arrived: open the check-in screen filled from the reservation, dated today.
+    function checkInReservation(resId) {
+      if (!requireTill()) return;
+      const rec = rsvFind(resId); if (!rec) return;
+      const room = appState.rooms.find(r => r.number === rec.roomNumber); if (!room) return;
+      if (room.status !== 'Available') { showToast(room.status === 'Occupied' ? `Room ${room.number} is still occupied by ${room.guest ? room.guest.name : 'a guest'}. Check them out first.` : `Room ${room.number} needs cleaning first. Mark it clean on the Rooms tab.`, 'warning'); return; }
+      switchTab('hotel'); openCheckInModal(room, rec, getTodayDateStr());
+    }
+    function editReservation(resId) {
+      const rec = rsvFind(resId); if (!rec) return;
+      const room = appState.rooms.find(r => r.number === rec.roomNumber); if (!room) return;
+      openCheckInModal(room, rec, rec.checkInDate);
+    }
     // Cancel a reservation, or mark it a no-show. With a deposit, only the owner can do it, and the deposit is refunded as a cash out.
-    function cancelReservation(roomNum, kind) {
+    function cancelReservation(resId, kind) {
       kind = kind === 'No-show' ? 'No-show' : 'Cancelled';
       if (!requireTill()) return;
-      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest || room.status !== 'Reserved') return;
-      const g = room.guest; const dep = g.deposit || 0;
+      const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
+      const dep = rec.depositTotal || 0;
       if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner can end it and refund the deposit.', 'warning'); return; }
-      const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${g.name}, Room ${room.number}. The ${formatPHP(dep)} deposit will be refunded as a cash out.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${g.name}, Room ${room.number}. No money is held.`;
+      const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. The ${formatPHP(dep)} deposit will be refunded as a cash out.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. No money is held.`;
       showConfirmDialog(kind === 'No-show' ? 'Guest did not arrive?' : 'Cancel reservation?', msg, () => {
         const reason = (window.prompt(`Reason (optional):`, kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
-        const rec = rsvFor(room);
         if (dep > 0) {
-          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: g.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${room.number}`, cashier: appState.cashier };
+          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: rec.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${rec.roomNumber}`, cashier: appState.cashier };
           appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); renderCashOutTable();
-          (appState.collections || []).forEach(c => { if (c.clientName === `${g.name} (Room ${room.number})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation ended)'; });
+          (appState.collections || []).forEach(c => { if (c.clientName === `${rec.name} (Room ${rec.roomNumber})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation ended)'; });
         }
-        if (rec) { rec.status = kind; rec.refunded = dep; rec.endedReason = reason; rsvNote(rec, `${kind}${reason ? ': ' + reason : ''}${dep > 0 ? `. Deposit ${formatPHP(dep)} refunded` : ''}`); rsvSave(rec); }
-        room.status = 'Available'; room.guest = null;
-        saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
-        renderRoomRack(); renderCollectionsTable();
-        showToast(kind === 'No-show' ? 'Marked as no-show. The room is free again.' : 'Reservation cancelled. The room is free again.');
+        rec.status = kind; rec.refunded = dep; rec.endedReason = reason;
+        rsvNote(rec, `${kind}${reason ? ': ' + reason : ''}${dep > 0 ? `. Deposit ${formatPHP(dep)} refunded` : ''}`); rsvSave(rec);
+        saveAppState(); renderRoomRack(); renderCollectionsTable();
+        showToast(kind === 'No-show' ? 'Marked as no-show.' : 'Reservation cancelled.');
       });
     }
 
@@ -5326,24 +5507,28 @@
     function renderCheckoutBanner() {
       const el = document.getElementById('checkout-banner'); if (!el) return;
       const due = (appState.rooms || []).filter(r => r.status === 'Occupied' && r.guest).map(r => ({ r, i: roomCheckoutInfo(r) })).filter(x => x.i && x.i.days <= 0).sort((a, b) => a.i.days - b.i.days);
-      const arr = (appState.rooms || []).filter(r => r.status === 'Reserved' && r.guest && r.guest.checkInDate && r.guest.checkInDate <= getTodayDateStr());
+      const arr = rsvOpen().filter(r => r.checkInDate <= getTodayDateStr());
       if (!due.length && arr.length) {
-        const lateA = arr.some(r => r.guest.checkInDate < getTodayDateStr());
+        const lateA = arr.some(r => r.checkInDate < getTodayDateStr());
         el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${lateA ? 'bg-rose-700' : 'bg-sky-700'}`;
-        el.textContent = 'Arrivals: ' + arr.map(r => `Room ${r.number} ${r.guest.name}${r.guest.checkInDate < getTodayDateStr() ? ' (late, was ' + prettyDay(r.guest.checkInDate) + ')' : ' (today)'}`).join(' · ') + '. Tap to open Rooms.';
+        el.onclick = () => { switchTab('hotel'); setHotelSection('resv'); };
+        el.textContent = 'Arrivals: ' + arr.map(r => `Room ${r.roomNumber} ${r.name}${r.checkInDate < getTodayDateStr() ? ' (late, was ' + prettyDay(r.checkInDate) + ')' : ' (today)'}`).join(' · ') + '. Tap to open Reservations.';
         return;
       }
       if (!due.length) { el.className = 'hidden'; el.textContent = ''; return; }
+      el.onclick = () => { switchTab('hotel'); setHotelSection('rooms'); };
       const late = due.some(x => x.i.days < 0);
       el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${late ? 'bg-rose-700' : 'bg-sky-700'}`;
       el.textContent = 'Check-outs: ' + due.map(x => `Room ${x.r.number} ${x.r.guest.name} (${x.i.days < 0 ? 'overdue ' + (-x.i.days) + ' day' + (x.i.days === -1 ? '' : 's') : 'today'}, owes ${formatPHP(x.i.balance)})`).join(' · ') + '. Tap to open Rooms.';
     }
 
     function renderRoomRack() {
+      try { rsvMigrate(); } catch (e) { console.error(e); }
       try { renderHistories(); } catch (e) {}
       renderCheckoutBanner();
       try { renderReservationBoard(); } catch (e) { console.error(e); }
       try { onCollectionTypeChange(true); } catch (e) {}
+      try { if (!document.getElementById('hotel-sec-cal').classList.contains('hidden')) renderReservationCalendar(); } catch (e) {}
       const rooms = appState.rooms;
       const availCount = rooms.filter(r => r.status === 'Available').length;
       const occCount = rooms.filter(r => r.status === 'Occupied').length;
@@ -5433,6 +5618,13 @@
           `;
         }
 
+        const nx = rsvNextFor(room.number, today);
+        if (nx) {
+          const freeNights = Math.round((new Date(nx.checkInDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+          bodyHtml += `<div class="rounded-lg bg-sky-50 border border-sky-200 px-2 py-1.5 text-[11px] text-sky-900">
+            <i class="fa-solid fa-calendar-check mr-1"></i><strong>Reserved ${prettyDay(nx.checkInDate)} to ${prettyDay(nx.checkOutDate)}</strong> · ${escHtml(nx.name)} ${nx.status === 'Tentative' ? '(tentative)' : ''}
+            ${room.status === 'Available' ? `<div class="font-semibold">${freeNights > 0 ? `Free for walk-ins up to ${freeNights} night${freeNights === 1 ? '' : 's'}` : 'Arriving today'}</div>` : ''}</div>`;
+        }
         return `
           <div onclick="handleRoomCardClick('${room.number}')" class="cursor-pointer bg-white rounded-2xl border-2 ${cfg.border} shadow-xs hover:shadow-md transition overflow-hidden flex flex-col justify-between active:scale-[0.98]">
             <div class="${cfg.headerBg} px-3.5 py-2.5 flex items-center justify-between">
@@ -5477,35 +5669,32 @@
       }
     }
 
-    function openCheckInModal(room) {
+    // room: the room. rec: an existing reservation to check in or edit (optional). date: starting check-in date (default today).
+    function openCheckInModal(room, rec, date) {
+      const todayStr = getTodayDateStr();
       document.getElementById('ci-room-number').value = room.number;
-      document.getElementById('ci-modal-title').textContent = `Check-In: Room ${room.number}`;
+      document.getElementById('ci-res-id').value = rec ? rec.id : '';
       document.getElementById('ci-room-type').textContent = `${room.type} (${room.floor})`;
       document.getElementById('ci-room-rate').textContent = formatPHP(room.rate);
-
-      document.getElementById('ci-guest-name').value = room.guest?.name || '';
-      document.getElementById('ci-contact').value = room.guest?.contact || '';
-      document.getElementById('ci-pax').value = 2;
-      const reserved = room.status === 'Reserved' && room.guest;
-      const todayStr = getTodayDateStr();
-      const banner = document.getElementById('ci-res-banner');
-      if (reserved) {
-        const rr = rsvFor(room);
-        banner.classList.remove('hidden');
-        banner.textContent = `Reservation ${rr ? rr.id : ''}: reserved for ${prettyDay(room.guest.checkInDate)}, ${room.guest.resStatus || 'Confirmed'}. Deposit held ${formatPHP(room.guest.deposit || 0)}${room.guest.checkInDate > todayStr ? '. The guest is arriving early. Change the check-in date to keep the reservation instead.' : '.'} Confirming checks the guest in and uses the deposit on the bill.`;
-      } else banner.classList.add('hidden');
+      document.getElementById('ci-guest-name').value = rec ? rec.name : '';
+      document.getElementById('ci-contact').value = rec ? (rec.contact || '') : '';
+      document.getElementById('ci-pax').value = rec ? (rec.pax || 2) : 2;
+      document.getElementById('ci-extra-beds').value = rec ? (rec.extraBeds || 0) : 0;
+      document.getElementById('ci-nights').value = rec ? (rec.nights || 1) : 1;
       const inDate = document.getElementById('ci-checkin-date');
-      inDate.min = todayStr;
-      // A reserved guest arrives on the reserved date (or today if already past); a walk-in starts today.
-      inDate.value = reserved && room.guest.checkInDate ? (room.guest.checkInDate < todayStr ? todayStr : room.guest.checkInDate) : todayStr;
-      document.getElementById('ci-nights').value = reserved ? (room.guest.nights || 1) : 1;
-      document.getElementById('ci-pax').value = reserved ? (room.guest.pax || 2) : 2;
-      document.getElementById('ci-extra-beds').value = reserved ? (room.guest.extraBeds || 0) : 0;
+      inDate.min = todayStr; inDate.value = date || todayStr;
       document.getElementById('ci-deposit').value = 0;
+      document.getElementById('ci-res-status').value = rec ? rec.status : 'Confirmed';
+      const banner = document.getElementById('ci-res-banner');
+      if (rec) {
+        banner.classList.remove('hidden');
+        banner.textContent = `Reservation ${rec.id}: ${rec.status}, ${prettyDay(rec.checkInDate)} to ${prettyDay(rec.checkOutDate)}. Deposit held ${formatPHP(rec.depositTotal || 0)}. ${(date || todayStr) <= todayStr ? 'Confirming checks the guest in now and uses the deposit on the bill.' : 'Changing the dates updates this reservation.'}`;
+      } else {
+        const nx = rsvNextFor(room.number, todayStr);
+        if (nx && room.status === 'Available') { banner.classList.remove('hidden'); banner.textContent = `Room ${room.number} has a reservation from ${prettyDay(nx.checkInDate)} (${nx.name}). A walk-in must check out before then.`; }
+        else banner.classList.add('hidden');
+      }
       ciDatesChanged('nights');
-      document.getElementById('ci-res-status').value = reserved ? (room.guest.resStatus || 'Confirmed') : 'Confirmed';
-
-      updateCheckInEstimate();
       openModal('checkin-modal');
     }
 
@@ -5523,11 +5712,17 @@
       outEl.value = addDaysStr(inEl.value, n);
       nEl.value = n;
       const note = document.getElementById('ci-future-note');
+      const roomNo = document.getElementById('ci-room-number').value; const room = appState.rooms.find(r => r.number === roomNo);
+      const resId = document.getElementById('ci-res-id').value;
       document.getElementById('ci-res-status-box').classList.toggle('hidden', !(inEl.value > todayStr));
+      document.getElementById('ci-modal-title').textContent = `${inEl.value > todayStr ? 'Reserve' : 'Check-In'}: Room ${roomNo}`;
       if (inEl.value > todayStr) {
         note.classList.remove('hidden');
-        note.textContent = `Future booking. The room is marked Reserved for ${prettyDay(inEl.value)}. The deposit is held as a collection. The room sale is recorded on the day the guest checks in.`;
+        note.textContent = `Future booking for ${prettyDay(inEl.value)}. The room stays open for walk-ins until then. The deposit is held as a collection, and the room sale is recorded on the day the guest checks in.`;
       } else note.classList.add('hidden');
+      const cf = document.getElementById('ci-conflict-note');
+      const why = room ? rsvLocalConflict(room, inEl.value, n, resId) : '';
+      cf.textContent = why ? `${why} Choose other dates.` : ''; cf.classList.toggle('hidden', !why);
       document.getElementById('ci-checkin-submit').textContent = inEl.value > todayStr ? 'Save Reservation' : 'Confirm Check-In';
       updateCheckInEstimate();
     }
@@ -5561,25 +5756,26 @@
       const today = getTodayDateStr();
       const arrival = document.getElementById('ci-checkin-date').value || today;
       if (arrival < today) { showToast('Check-in date cannot be before today.', 'warning'); return; }
-      const priorHeld = (room.status === 'Reserved' && room.guest) ? room.guest : null;
-      if (!(await roomFreeOrStop(room, arrival, nights, priorHeld ? priorHeld.resId : ''))) return;
+      const resId = document.getElementById('ci-res-id').value;
+      const rec = resId ? rsvFind(resId) : null;
+      if (arrival <= today && room.status !== 'Available') { showToast(room.status === 'Occupied' ? `Room ${room.number} is occupied today. Pick a later check-in date to reserve it.` : `Room ${room.number} needs cleaning first.`, 'warning'); return; }
+      const clash = rsvLocalConflict(room, arrival, nights, resId);
+      if (clash) { showToast(`${clash} Choose other dates.`, 'error'); return; }
+      if (!(await roomFreeOrStop(room, arrival, nights, resId))) return;
 
-      // FUTURE BOOKING: reserve the room and hold any deposit. No sale yet; the sale is made on the day of check-in.
+      // FUTURE BOOKING: reserve the room for those dates and hold any deposit. No sale yet; the sale is made on the day of check-in.
       if (arrival > today) {
-        const status = (deposit > 0) ? 'Confirmed' : document.getElementById('ci-res-status').value;
-        const keepRec = priorHeld ? rsvFor(room) : null;
-        if (keepRec) {
-          // Editing an existing reservation: update it in place rather than making a second one.
-          room.guest = { ...priorHeld, name: guestName, contact, pax, nights, extraBeds, checkInDate: arrival };
-          keepRec.name = guestName; keepRec.contact = contact; keepRec.pax = pax; keepRec.nights = nights; keepRec.extraBeds = extraBeds; keepRec.checkInDate = arrival;
-          keepRec.checkOutDate = addDaysStr(arrival, nights); keepRec.roomTotal = (room.rate + extraBeds * 400) * nights; rsvNote(keepRec, 'Reservation details changed'); rsvSave(keepRec);
-        } else createReservation(room, { name: guestName, contact, pax, nights, extraBeds, arrival, resStatus: status });
-        if (deposit > 0) holdRoomPayment(room, deposit, depositMethod, `Reservation deposit, Room ${room.number}, arriving ${arrival}`);
+        let r2 = rec;
+        if (r2) {
+          r2.name = guestName; r2.contact = contact; r2.pax = pax; r2.nights = nights; r2.extraBeds = extraBeds; r2.checkInDate = arrival; r2.checkOutDate = addDaysStr(arrival, nights);
+          r2.roomTotal = (room.rate + extraBeds * 400) * nights; rsvNote(r2, 'Reservation details changed'); rsvSave(r2);
+        } else r2 = createReservation(room, { name: guestName, contact, pax, nights, extraBeds, arrival, resStatus: 'Tentative' });
+        if (deposit > 0) holdReservationDeposit(r2, deposit, depositMethod, `Reservation deposit, Room ${room.number}, arriving ${arrival}`);
+        else if (document.getElementById('ci-res-status').value === 'Confirmed' && r2.status === 'Tentative') { r2.status = 'Confirmed'; rsvNote(r2, 'Confirmed'); rsvSave(r2); }
         saveAppState();
-        pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
         closeModal('checkin-modal');
         renderRoomRack(); renderCollectionsTable();
-        showToast(`Room ${room.number} reserved for ${guestName}, arriving ${prettyDay(arrival)}.`);
+        showToast(`Room ${room.number} reserved for ${guestName}, ${prettyDay(arrival)} to ${prettyDay(addDaysStr(arrival, nights))}.`);
         return;
       }
 
@@ -5595,9 +5791,9 @@
         nights,
         extraBeds,
         checkInDate: today,
-        resId: priorHeld ? priorHeld.resId : undefined,
-        deposit: priorHeld ? (priorHeld.deposit || 0) : 0,
-        depositMethod: priorHeld ? (priorHeld.depositMethod || '') : '',
+        resId: rec ? rec.id : undefined,
+        deposit: rec ? (rec.depositTotal || 0) : 0,
+        depositMethod: rec ? (rec.depositMethod === 'Mixed' ? 'Cash' : (rec.depositMethod || '')) : '',
         depositUsed: 0,
         billedRoom: 0,
         paidRoom: 0,
@@ -5608,7 +5804,7 @@
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       closeModal('checkin-modal');
       const saleTx = await postRoomSale(room, { nights, paidAmount: deposit, method: depositMethod, subType: 'Room Booking', fromDate: today });
-      if (priorHeld) rsvMarkCheckedIn(priorHeld.resId ? rsvFind(priorHeld.resId) : (appState.reservations || []).filter(r => r.roomNumber === room.number && RSV_ACTIVE.includes(r.status) && r.name === priorHeld.name).slice(-1)[0], room, saleTx);
+      if (rec) rsvMarkCheckedIn(rec, saleTx);
       renderRoomRack();
       renderCollectionsTable();
       showToast(`Checked in ${guestName} to Room ${room.number}!`);
@@ -5752,7 +5948,6 @@
       };
       appState.collections.push(colEntry);
       pushToGoogleSheets('Collections_Log', colEntry);
-      rsvAttachDeposit(room, colEntry);
       return colEntry;
     }
 
@@ -6073,17 +6268,35 @@
       const sel = document.getElementById('col-room');
       document.getElementById('col-target-date').required = hotel;
       document.getElementById('col-target-date').min = hotel ? addDaysStr(getTodayDateStr(), 1) : '';
+      document.getElementById('col-checkout-box').classList.toggle('hidden', !hotel);
+      document.getElementById('col-checkout').required = hotel;
+      document.getElementById('col-date-label').textContent = hotel ? 'Check-in date *' : 'Event / Check-In Date';
+      if (hotel) onCollectionDatesChanged('in');
       document.getElementById('col-contract-total').readOnly = hotel;
       if (hotel) {
-        const avail = (appState.rooms || []).filter(r => r.status === 'Available');
+        const avail = appState.rooms || [];
         const keep = sel.value;
-        sel.innerHTML = avail.length
-          ? avail.map(r => `<option value="${escHtml(r.number)}">Room ${escHtml(r.number)} · ${escHtml(r.type)} · ${formatPHP(r.rate)}/night</option>`).join('')
-          : '<option value="">No room is available right now</option>';
+        sel.innerHTML = avail.map(r => `<option value="${escHtml(r.number)}">Room ${escHtml(r.number)} · ${escHtml(r.type)} · ${formatPHP(r.rate)}/night${r.status === 'Occupied' ? ' (occupied now)' : ''}</option>`).join('');
         if (keep && avail.some(r => r.number === keep)) sel.value = keep;
         onCollectionRoomChange();
       } else document.getElementById('col-contract-total').value = '';
       if (fromRender !== true) onCollectionBasisChange();
+    }
+
+    // Check-in, check-out and nights stay consistent: edit any one and the others follow.
+    function onCollectionDatesChanged(which) {
+      if (!isHotelResType()) return;
+      const inEl = document.getElementById('col-target-date'), outEl = document.getElementById('col-checkout'), nEl = document.getElementById('col-nights');
+      if (inEl.value) {
+        outEl.min = addDaysStr(inEl.value, 1);
+        if (which === 'out' && outEl.value) {
+          const n = Math.round((new Date(outEl.value + 'T00:00:00') - new Date(inEl.value + 'T00:00:00')) / 86400000);
+          nEl.value = Math.min(60, Math.max(1, n));
+        }
+        const n = Math.max(1, parseInt(nEl.value) || 1); nEl.value = n;
+        if (which !== 'out' || !outEl.value || outEl.value <= inEl.value) outEl.value = addDaysStr(inEl.value, n);
+      }
+      onCollectionRoomChange();
     }
 
     function onCollectionRoomChange() {
@@ -6094,7 +6307,7 @@
       document.getElementById('col-contract-total').value = total ? total.toFixed(2) : '';
       const d = document.getElementById('col-target-date').value;
       document.getElementById('col-room-note').textContent = room
-        ? `${room.type}: ${formatPHP(room.rate)} x ${n} night(s) = ${formatPHP(total)}${d ? `. Stay ${prettyDay(d)} to ${prettyDay(addDaysStr(d, n))}.` : '.'} Only rooms that are free now can be reserved; a room holds one reservation at a time.`
+        ? `${room.type}: ${formatPHP(room.rate)} x ${n} night(s) = ${formatPHP(total)}${d ? `. Check-in ${prettyDay(d)}, check-out ${prettyDay(addDaysStr(d, n))}.` : '.'} The sheet checks that no other guest or reservation overlaps these dates.`
         : '';
       recomputeHalfDownpayment();
     }
@@ -6102,11 +6315,16 @@
     async function submitHotelReservation(basis, clientName, method, targetDate, notes, amountInput) {
       const today = getTodayDateStr();
       const room = (appState.rooms || []).find(r => r.number === document.getElementById('col-room').value);
-      if (!room || room.status !== 'Available') { showToast('Pick a room that is available.', 'warning'); return; }
-      if (!targetDate) { showToast('Enter the check-in date.', 'warning'); return; }
+      if (!room) { showToast('Pick a room.', 'warning'); return; }
+      const outDate = document.getElementById('col-checkout').value;
+      if (!targetDate) { showToast('Enter the exact check-in date.', 'warning'); return; }
+      if (!outDate) { showToast('Enter the exact check-out date.', 'warning'); return; }
       if (targetDate <= today) { showToast('For a guest arriving today, use the room card on the rack to check in.', 'warning'); return; }
-      const nights = Math.max(1, parseInt(document.getElementById('col-nights').value) || 1);
+      if (outDate <= targetDate) { showToast('Check-out must be after check-in.', 'warning'); return; }
+      const nights = Math.max(1, Math.round((new Date(outDate + 'T00:00:00') - new Date(targetDate + 'T00:00:00')) / 86400000));
       const pax = Math.max(1, parseInt(document.getElementById('col-pax').value) || 1);
+      const clash = rsvLocalConflict(room, targetDate, nights, '');
+      if (clash) { showToast(`${clash} Choose other dates.`, 'error'); return; }
       if (!(await roomFreeOrStop(room, targetDate, nights, ''))) return;
       const total = room.rate * nights;
       let amount = 0;
@@ -6122,16 +6340,15 @@
           colNumber = out.number; for (let k = 1; k < (out.count || 1); k++) appState.colReserve.push(out.number + k);
         }
       }
-      createReservation(room, { name: clientName, contact: document.getElementById('col-contact').value.trim(), pax, nights, extraBeds: 0, arrival: targetDate, resStatus: 'Confirmed',
+      const rec = createReservation(room, { name: clientName, contact: document.getElementById('col-contact').value.trim(), pax, nights, extraBeds: 0, arrival: targetDate, resStatus: 'Confirmed',
         notes: amount > 0 ? '' : 'Billed client: no deposit' });
       if (amount > 0) {
-        room.guest.deposit = amount; room.guest.depositMethod = method;
         const entry = { id: `COL-${String(colNumber).padStart(3, '0')}`, date: today, time: getCurrentTimeStr(), clientName: `${clientName} (Room ${room.number})`, type: 'Hotel Room Deposit', basis,
           amount, contractTotal: total, method, targetDate, notes: notes || `${basis}, Room ${room.number}, arriving ${targetDate}`, status: 'Applied to Room Folio', cashier: appState.cashier };
         appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
-        rsvAttachDeposit(room, entry);
+        rsvAttachEntry(rec, entry);
       }
-      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      saveAppState();
       document.getElementById('collection-form').reset();
       onCollectionTypeChange();
       renderRoomRack(); renderCollectionsTable();
