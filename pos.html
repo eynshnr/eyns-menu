@@ -785,36 +785,21 @@
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">What type of purchase? * (fills in by itself when you pick a supplier)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">What was it for? * (fills in by itself when you pick a supplier)</label>
             <select id="co-category" required class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
-              <option value="">— Choose the type of payment —</option>
-              <optgroup label="Utilities"><option value="Utilities">Utilities (Electricity, Water, LPG, Internet)</option></optgroup>
-              <optgroup label="Supplier payments (include their delivery fees)">
-                <option value="Supplier - Meat">Supplier — Meat</option>
-                <option value="Supplier - Liquors & Beverages">Supplier — Liquors & Beverages</option>
-                <option value="Supplier - Groceries & Dry Goods">Supplier — Groceries & Dry Goods</option>
-              </optgroup>
-              <optgroup label="Daily restaurant purchases"><option value="Daily Purchases for Restaurant">Daily Purchases for Restaurant (Palengke, Ice, Produce)</option></optgroup>
-              <optgroup label="Online orders"><option value="Online Orders (COD)">Online Orders (COD) — write what was bought</option></optgroup>
-              <optgroup label="Maintenance and repair"><option value="Maintenance & Repair">Maintenance & Repair</option></optgroup>
-              <optgroup label="Assets">
-                <option value="Event Assets Purchases">Event Assets Purchases</option>
-                <option value="Building Assets">Building Assets</option>
-                <option value="Business Assets">Business Assets</option>
-              </optgroup>
-              <optgroup label="Catering"><option value="Catering Purchases">Catering Purchases</option></optgroup>
-              <optgroup label="Employee compensation & benefits">
-                <option value="Employee Benefits - SSS">SSS contribution</option>
-                <option value="Employee Benefits - PhilHealth">PhilHealth contribution</option>
-                <option value="Employee Benefits - Pag-IBIG">Pag-IBIG contribution</option>
-              </optgroup>
-              <optgroup label="Other"><option value="Taxes & Permits">Taxes & Permits</option><option value="Representation">Representation</option></optgroup>
+              <option value="">— Choose what it was for —</option>
             </select>
+            <label class="flex items-center gap-2 mt-2 text-[11px] font-bold text-slate-700"><input type="checkbox" id="co-split-on" onchange="coSplitToggle()" class="rounded" /> One receipt, several kinds of items (bulk groceries, mixed shopping). Split it.</label>
+            <div id="co-split-box" class="hidden mt-2 border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
+              <p class="text-[10px] text-slate-600">Share the receipt total across the types. The parts must add up to the Amount Paid.</p>
+              <div id="co-split-rows" class="space-y-1.5"></div>
+              <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd()" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="co-split-note" class="text-[11px] font-bold"></span></div>
+            </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Amount Paid (₱) *</label>
-              <input type="number" step="0.01" min="1" id="co-amount" oninput="this.dataset.touched=1; coLinesNote()" required placeholder="0.00" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+              <input type="number" step="0.01" min="1" id="co-amount" oninput="this.dataset.touched=1; coLinesNote(); coSplitNote()" required placeholder="0.00" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Payment Source *</label>
@@ -1693,9 +1678,15 @@
             <div><label class="block font-bold text-slate-700 mb-1">Invoice / DR #</label><input type="text" id="bill-no" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
-            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Type of purchase *</label><select id="bill-type" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select></div>
-            <div><label class="block font-bold text-slate-700 mb-1">Amount (₱) *</label><input type="number" step="0.01" min="0.01" id="bill-amount" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold focus:outline-none" /></div>
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Type of purchase *</label><select id="bill-type" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
+              <label class="flex items-center gap-2 mt-1.5 text-[11px] font-bold text-slate-700"><input type="checkbox" id="bill-split-on" onchange="coSplitToggle('bill')" class="rounded" /> One invoice, several kinds of goods. Split it.</label></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Amount (₱) *</label><input type="number" step="0.01" min="0.01" id="bill-amount" oninput="coSplitNote('bill')" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold focus:outline-none" /></div>
             <div><label class="block font-bold text-slate-700 mb-1">Due date (worked out from their terms)</label><input type="date" id="bill-due" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+          </div>
+          <div id="bill-split-box" class="hidden border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
+            <p class="text-[10px] text-slate-600">Share the invoice total across the types. The parts must add up to the Amount.</p>
+            <div id="bill-split-rows" class="space-y-1.5"></div>
+            <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd('', '', 'bill')" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="bill-split-note" class="text-xs font-bold"></span></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
             <div class="sm:col-span-3"><label class="block font-bold text-slate-700 mb-1">Notes (items, delivery fee, etc.)</label><input type="text" id="bill-notes" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></div>
@@ -1760,7 +1751,7 @@
   <div id="insights-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0 gap-3">
-        <div class="flex items-center gap-2.5"><i class="fa-solid fa-chart-line text-amber-400 text-lg"></i><div><h3 class="text-base font-extrabold">Insights</h3><p class="text-[11px] text-emerald-300">Hotel occupancy, best sellers and busy hours. Voided sales are left out.</p></div></div>
+        <div class="flex items-center gap-2.5"><i class="fa-solid fa-chart-line text-amber-400 text-lg"></i><div><h3 class="text-base font-extrabold">Insights</h3><p class="text-[11px] text-emerald-300">Sales, dishes, hotel, purchases, events and finances. Voided entries are left out.</p></div></div>
         <div class="flex items-center gap-2">
           <select id="ins-period" onchange="renderInsights()" class="text-xs font-bold rounded-lg px-2 py-1.5 bg-emerald-900 text-white border border-emerald-700 focus:outline-none">
             <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="month">This month</option><option value="all">All time</option>
@@ -2352,6 +2343,7 @@
             amount: Number(c.amount) || 0,
             source: String(c.source_drawer || 'Cash Drawer'),
             notes: String(c.description || ''),
+            split: (() => { try { const a = JSON.parse(c.split_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             lines: (() => { try { const a = JSON.parse(c.items_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             cashier: String(c.cashier || appState.cashier)
           }));
@@ -2483,7 +2475,8 @@
           appState.supplierBills = payload.supplierBills.filter(b => b.bill_id).map(b => ({
             id: String(b.bill_id), supplierId: String(b.supplier_id || ''), supplierName: String(b.supplier_name || ''), invoiceNo: String(b.invoice_no || ''),
             date: formatAnyDate(b.invoice_date || b.timestamp), dueDate: b.due_date ? formatAnyDate(b.due_date) : '', category: String(b.category || ''),
-            amount: Number(b.amount) || 0, notes: String(b.notes || ''), voided: /^void/i.test(String(b.status || '')), voidReason: String(b.void_reason || ''), cashier: String(b.cashier || '')
+            amount: Number(b.amount) || 0, notes: String(b.notes || ''), voided: /^void/i.test(String(b.status || '')), voidReason: String(b.void_reason || ''), cashier: String(b.cashier || ''),
+            split: (() => { try { const a = JSON.parse(b.split_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })()
           }));
         }
         reapplyUnsaved(syncStartedAt);
@@ -3173,7 +3166,84 @@
       const restoTot = tx.filter(t => t.source !== 'Hotel' && t.source !== 'Collection Settlement').reduce((x, t) => x + (Number(t.netAmount) || 0), 0);
       const hotelTot = tx.filter(t => t.source === 'Hotel' || t.source === 'Collection Settlement').reduce((x, t) => x + (Number(t.netAmount) || 0), 0);
       const head = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">${stat('Period', days + ' day(s)', start + ' to ' + today)}${stat('Restaurant sales', P(restoTot), 'avg ' + P(restoTot / days) + ' a day')}${stat('Hotel + events', P(hotelTot), 'when checked out / billed')}${stat('Orders', tx.filter(t => t.source !== 'Hotel' && t.source !== 'Collection Settlement').length, 'restaurant slips')}</div>`;
-      body.innerHTML = head + hotel + dishes + cats + timing + '<p class="text-[10px] text-slate-500">Dishes ordered on a room charge count on the day they were ordered.</p>';
+      // ---- Purchases ----
+      const inP = d => d && d >= start && d <= today;
+      const isBankSrc = c => /gcash|bank/i.test(String(c.source || ''));
+      const direct = (appState.cashOuts || []).filter(c => !c.voided && !c.billId && inP(c.date));
+      const billsIn = liveBills().filter(b => inP(b.date));
+      const pItems = direct.flatMap(c => purParts(c).map(x => ({ cat: x.cat || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || ''), amt: x.amt, from: isBankSrc(c) ? 'bank' : 'cash' })))
+        .concat(billsIn.flatMap(b => purParts(b).map(q => ({ cat: q.cat || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), amt: q.amt, from: 'credit' }))));
+      const isRemit = c => /^Payroll remittances/.test(purchaseGroup(c));
+      const isNonBiz = c => /^Not for the business/.test(purchaseGroup(c));
+      const remitTot = pItems.filter(i => isRemit(i.cat)).reduce((x, i) => x + i.amt, 0);
+      const nonBizTot = pItems.filter(i => isNonBiz(i.cat)).reduce((x, i) => x + i.amt, 0);
+      pItems.splice(0, pItems.length, ...pItems.filter(i => !isRemit(i.cat) && !isNonBiz(i.cat)));
+      const pTot = pItems.reduce((x, i) => x + i.amt, 0);
+      const pGroup = {}; pItems.forEach(i => { const g = purchaseGroup(i.cat); pGroup[g] = (pGroup[g] || 0) + i.amt; });
+      const pGroupArr = Object.entries(pGroup).sort((a, b) => b[1] - a[1]);
+      const pSup = {}; pItems.filter(i => i.who).forEach(i => { pSup[i.who] = (pSup[i.who] || 0) + i.amt; });
+      const pSupArr = Object.entries(pSup).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const pFrom = { cash: 0, bank: 0, credit: 0 }; pItems.forEach(i => pFrom[i.from] += i.amt);
+      const owedNow = liveBills().reduce((x, b) => x + billBalance(b), 0);
+      const dailyBuy = (pGroup['Food and ingredients'] || 0) + (pGroup['Beverages'] || 0);
+      const rankBars = (arr, color) => arr.length ? arr.map(([k, v]) => `<div class="flex items-center gap-2 py-1"><span class="w-40 truncate font-semibold text-slate-800">${escHtml(k)}</span><div class="flex-1">${bar(v / arr[0][1] * 100, color)}</div><span class="w-24 text-right font-mono">${P(v)}</span></div>`).join('') : '<p class="text-slate-400 italic">Nothing recorded in this period.</p>';
+      const purchases = card('Purchases', `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
+          ${stat('Bought', P(pTot), pItems.length + ' purchase(s) and bill(s)')}
+          ${stat('Paid from cash box', P(pFrom.cash), 'Gcash / bank ' + P(pFrom.bank))}
+          ${stat('On credit', P(pFrom.credit), 'bills received this period')}
+          ${stat('Owed to suppliers now', P(owedNow), 'all unpaid bills')}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div><p class="font-bold text-slate-700 mb-1">By type</p>${rankBars(pGroupArr, '#b45309')}</div><div><p class="font-bold text-slate-700 mb-1">Biggest suppliers and payees</p>${rankBars(pSupArr, '#0f766e')}</div></div>
+        <p class="text-[10px] text-slate-500 mt-2">Food, ingredients and beverages are ${restoTot ? Math.round(dailyBuy / restoTot * 100) : 0}% of restaurant sales. Payments on older bills are not counted again here.</p>`, 'when bought, not when paid');
+
+      // ---- Events (catering and other collections) ----
+      const evTx = tx.filter(t => t.source === 'Collection Settlement');
+      const evRev = evTx.reduce((x, t) => x + (Number(t.netAmount) || 0), 0);
+      const evType = {}; evTx.forEach(t => { const k = t.subType || 'Event'; const a = evType[k] || (evType[k] = { n: 0, v: 0 }); a.n++; a.v += Number(t.netAmount) || 0; });
+      const evTypeArr = Object.entries(evType).sort((a, b) => b[1].v - a[1].v);
+      const evCols = (appState.collections || []).filter(c => !/Hotel Room Deposit/i.test(c.type || ''));
+      const held = evCols.filter(c => /^(Held|Reserved)/.test(String(c.status || '')));
+      const heldAmt = held.reduce((x, c) => x + (Number(c.amount) || 0), 0);
+      const upcoming = held.filter(c => c.targetDate && c.targetDate >= realToday).sort((a, b) => a.targetDate.localeCompare(b.targetDate));
+      const events = card('Events', `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
+          ${stat('Events billed', evTx.length, 'settled with an invoice')}
+          ${stat('Event sales', P(evRev), evTx.length ? 'avg ' + P(evRev / evTx.length) + ' per event' : '')}
+          ${stat('Deposits held', P(heldAmt), held.length + ' event(s) not yet billed')}
+          ${stat('Coming up', upcoming.length, upcoming[0] ? 'next: ' + escHtml(upcoming[0].targetDate) : 'none dated')}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><p class="font-bold text-slate-700 mb-1">By type of event</p>${evTypeArr.length ? evTypeArr.map(([k, a]) => `<div class="flex justify-between py-1 border-b border-stone-100"><span class="font-semibold text-slate-800">${escHtml(k)} <span class="text-slate-500 font-normal">(${a.n})</span></span><span class="font-mono">${P(a.v)}</span></div>`).join('') : '<p class="text-slate-400 italic">No events billed in this period.</p>'}</div>
+          <div><p class="font-bold text-slate-700 mb-1">Coming up</p>${upcoming.length ? upcoming.slice(0, 6).map(c => `<div class="flex justify-between py-1 border-b border-stone-100"><span class="truncate"><span class="font-semibold text-slate-800">${escHtml(c.clientName || '')}</span> <span class="text-slate-500">${escHtml(c.type || '')}</span></span><span class="font-mono shrink-0 ml-2">${escHtml(c.targetDate)} · ${P(c.amount)}</span></div>`).join('') : '<p class="text-slate-400 italic">No dated events with a deposit held.</p>'}</div>
+        </div>
+        <p class="text-[10px] text-slate-500 mt-2">An event counts as a sale when it is billed. Quotations still being drafted in the Quotation Builder are not shown here.</p>`);
+
+      // ---- Finances ----
+      const sales = restoTot + hotelTot;
+      const how = { cash: 0, digital: 0, ar: 0, emp: 0 };
+      tx.forEach(t => { const v = Number(t.netAmount) || 0; if (t.paymentMethod === 'Cash') how.cash += v; else if (t.paymentMethod === 'Charge / A/R') how.ar += v; else if (t.paymentMethod === 'Employee Charge') how.emp += v; else how.digital += v; });
+      const arPaid = (appState.transactions || []).filter(t => !t.voided && t.source === 'A/R Collection' && inP(t.date)).reduce((x, t) => x + (Number(t.netAmount) || 0), 0);
+      const paidOut = (appState.cashOuts || []).filter(c => !c.voided && inP(c.date)).reduce((x, c) => x + purParts(c).filter(q => !isRemit(q.cat) && !isNonBiz(q.cat)).reduce((y, q) => y + q.amt, 0), 0);
+      const adv = (appState.staffDeductions || []).filter(d => inP(d.date) && String(d.type || '').includes('Cash Advance')).reduce((x, d) => x + (Number(d.amount) || 0), 0);
+      const mgmt = (appState.mgmtCashOuts || []).filter(c => inP(c.date)).reduce((x, c) => x + (Number(c.amount) || 0), 0);
+      const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
+      const collected = how.cash + how.digital + arPaid;
+      const frow = (l, v, cls) => `<div class="flex justify-between py-1 border-b border-stone-100 ${cls || ''}"><span>${l}</span><span class="font-mono font-semibold">${P(v)}</span></div>`;
+      const finances = card('Finances', `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
+          ${stat('Sales', P(sales), 'restaurant, hotel, events')}
+          ${stat('Bought', P(pTot), 'purchases and bills')}
+          ${stat('Sales less purchases', P(sales - pTot), sales ? Math.round((sales - pTot) / sales * 100) + '% of sales' : '')}
+          ${stat('Still to collect (A/R)', P(arOut), 'all unpaid charges')}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><p class="font-bold text-slate-700 mb-1">How sales were paid</p>${frow('Cash', how.cash)}${frow('Gcash, card, bank', how.digital)}${frow('Charged to A/R', how.ar)}${frow('Charged to employees', how.emp)}${frow('A/R payments received', arPaid, 'text-emerald-800')}</div>
+          <div><p class="font-bold text-slate-700 mb-1">Money out</p>${frow('Purchases and bill payments', paidOut)}${frow('SSS, PhilHealth, Pag-IBIG remitted', remitTot)}${frow('Non-business payments', nonBizTot)}${frow('Cash advances to employees', adv)}${frow('Cash out to management', mgmt)}${frow('Owed to suppliers (unpaid bills)', owedNow, 'text-rose-700')}${frow('Deposits held for events', heldAmt)}</div>
+        </div>
+        <p class="text-[10px] text-slate-500 mt-2">Collected (cash, digital and A/R payments) ${P(collected)}. This is a money view, not a full profit and loss: payroll, rent and depreciation are not in the POS.</p>`);
+
+      body.innerHTML = head + finances + hotel + dishes + purchases + events + cats + timing + '<p class="text-[10px] text-slate-500">Dishes ordered on a room charge count on the day they were ordered.</p>';
     }
 
     function openModal(id) {
@@ -4358,7 +4428,60 @@
     // =========================================================================
     // SUPPLIER'S LIST (counterpart of the Client's List). The owner maintains it; cashiers only pick from it.
     // =========================================================================
-    const PURCHASE_TYPES = ['Daily Purchases for Restaurant', 'Catering Purchases', 'Event Assets Purchases', 'Building Assets', 'Business Assets', 'Maintenance & Repair', 'Utilities', 'Employee Benefits - SSS', 'Employee Benefits - PhilHealth', 'Employee Benefits - Pag-IBIG', 'Supplier - Meat', 'Supplier - Liquors & Beverages', 'Supplier - Groceries & Dry Goods', 'Taxes & Permits', 'Representation'];
+    // What was bought or paid for. Where it was bought (palengke, supplier, online) is the payee, not the type.
+    const CAT_TREE = [
+      { group: 'Food and ingredients', types: ['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods'] },
+      { group: 'Beverages', types: ['Liquors & Beverages'] },
+      { group: 'Utilities', types: ['Utilities'] },
+      { group: 'Supplies', types: ['Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables'] },
+      { group: 'Repairs and equipment', types: ['Maintenance & Repair', 'Business Assets', 'Building Assets', 'Event Assets'] },
+      { group: 'Catering and events', types: ['Catering Purchases'] },
+      { group: 'Payroll remittances (not purchases)', types: ['SSS contribution', 'PhilHealth contribution', 'Pag-IBIG contribution'], noBill: true },
+      { group: 'Taxes and permits', types: ['Taxes & Permits'] },
+      { group: 'Representation', types: ['Representation'] },
+      { group: 'Other business costs', types: ['Transport & Fare', 'Other'] },
+      { group: 'Not for the business (non-business payments)', types: ['Owner personal expense', 'Other non-business payment'], noBill: true, nonBiz: true }
+    ];
+    // Older entries keep the name they were saved with; these map them to today's types.
+    const CAT_LEGACY = { 'supplier - meat': 'Meat & Seafood', 'supplier - liquors & beverages': 'Liquors & Beverages', 'supplier - groceries & dry goods': 'Groceries & Dry Goods',
+      'daily purchases for restaurant': 'Fresh Produce & Ice', 'event assets purchases': 'Event Assets', 'employee benefits - sss': 'SSS contribution', 'employee benefits - philhealth': 'PhilHealth contribution',
+      'employee benefits - pag-ibig': 'Pag-IBIG contribution', 'online orders (cod)': 'Other', 'representation': 'Representation' };
+    // A receipt that covers more than one type is saved once, with its parts: [{cat, amt}].
+    const purParts = c => { const sp = Array.isArray(c.split) ? c.split.filter(x => x && Number(x.amount) > 0) : []; return sp.length > 1 ? sp.map(x => ({ cat: canonCat(x.category), amt: Number(x.amount) || 0 })) : [{ cat: canonCat(c.category), amt: Number(c.amount) || 0 }]; };
+    const SUPPLIER_TYPES = ['Meat & Seafood', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Utilities'];
+    const canonCat = c => { c = String(c || '').trim(); if (!c) return ''; return CAT_LEGACY[c.toLowerCase()] || c; };
+    const catNeedsSupplier = c => SUPPLIER_TYPES.includes(canonCat(c));
+    const PURCHASE_TYPES = CAT_TREE.reduce((a, g) => a.concat(g.types), []);
+    const catOptionsHtml = (billOnly) => CAT_TREE.filter(g => !(billOnly && g.noBill)).map(g => `<optgroup label="${escHtml(g.group)}">${g.types.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</optgroup>`).join('');
+    // Split a receipt or bill across types. pfx: 'co' (purchase form) or 'bill' (supplier bill form).
+    const SPLIT_IDS = { co: { amt: 'co-amount', sel: 'co-category' }, bill: { amt: 'bill-amount', sel: 'bill-type' } };
+    function coSplitAdd(cat, amt, pfx) {
+      pfx = pfx || 'co';
+      const d = document.createElement('div'); d.className = 'flex gap-2';
+      d.innerHTML = `<select class="sp-cat flex-1 min-w-0 px-2 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" onchange="coSplitNote('${pfx}')"><option value="">Type...</option>${catOptionsHtml(pfx === 'bill')}</select><input type="number" step="0.01" min="0" placeholder="0.00" class="sp-amt w-28 px-2 py-1.5 text-xs font-mono rounded-lg border border-stone-300" oninput="coSplitNote('${pfx}')" /><button type="button" class="text-slate-400 font-bold px-1" onclick="var q=this.parentNode.parentNode; this.parentNode.remove(); coSplitNote('${pfx}')">x</button>`;
+      document.getElementById(pfx + '-split-rows').appendChild(d);
+      if (cat) d.querySelector('select').value = cat; if (amt) d.querySelector('input').value = amt; coSplitNote(pfx);
+    }
+    function coSplitParts(pfx) {
+      pfx = pfx || 'co';
+      return [...document.querySelectorAll('#' + pfx + '-split-rows > div')].map(r => ({ category: r.querySelector('select').value, amount: Math.round((parseFloat(r.querySelector('input').value) || 0) * 100) / 100 })).filter(x => x.category || x.amount);
+    }
+    function coSplitNote(pfx) {
+      pfx = pfx || 'co'; const n = document.getElementById(pfx + '-split-note'); if (!n) return;
+      const total = parseFloat(document.getElementById(SPLIT_IDS[pfx].amt).value) || 0; const used = coSplitParts(pfx).reduce((x, p) => x + p.amount, 0); const left = Math.round((total - used) * 100) / 100;
+      n.textContent = left === 0 && total > 0 ? 'Adds up' : left > 0 ? `${formatPHP(left)} not yet shared` : `${formatPHP(-left)} too much`;
+      n.className = 'text-[11px] font-bold ' + (left === 0 && total > 0 ? 'text-emerald-800' : 'text-amber-700');
+    }
+    function coSplitToggle(pfx) {
+      pfx = pfx || 'co';
+      const on = document.getElementById(pfx + '-split-on').checked; document.getElementById(pfx + '-split-box').classList.toggle('hidden', !on);
+      const sel = document.getElementById(SPLIT_IDS[pfx].sel); sel.required = !on; sel.disabled = on;
+      if (on) { sel.value = ''; if (!document.querySelectorAll('#' + pfx + '-split-rows > div').length) { coSplitAdd('', '', pfx); coSplitAdd('', '', pfx); } } else document.getElementById(pfx + '-split-rows').innerHTML = '';
+      coSplitNote(pfx);
+    }
+    function fillCategorySelects() {
+      const a = document.getElementById('co-category'); if (a) a.innerHTML = '<option value="">— Choose what it was for —</option>' + catOptionsHtml(false);
+    }
     let editingSupplierId = null;
     const isOwnerRole = () => currentRole === 'owner';
 
@@ -4624,13 +4747,14 @@
       if (!lines.length) { showToast('Add at least one product.', 'warning'); return; }
       const err = checkLines(lines); if (err) { showToast(err, 'warning'); return; }
       const sup = (appState.suppliers || []).find(s => s.id === sid); const ref = document.getElementById('rc-ref').value.trim(); const date = document.getElementById('rc-date').value || getTodayDateStr();
-      lines.forEach(l => pushMove({ product: l.name, unit: l.unit, type: 'Received', qty: l.qty, price: l.price, mode: l.mode, supplierId: sid, supplierName: sup ? sup.name : '', ref, date, category: sup && sup.supplies || '' }));
+      lines.forEach(l => pushMove({ product: l.name, unit: l.unit, type: 'Received', qty: l.qty, price: l.price, mode: l.mode, supplierId: sid, supplierName: sup ? sup.name : '', ref, date, category: sup && canonCat(sup.supplies) || '' }));
       saveAppState(); document.getElementById('rc-lines').innerHTML = ''; invTab = 'stock'; renderInventory();
       showToast(`Delivery saved: ${lines.length} product(s), ${formatPHP(lines.reduce((a, l) => a + l.total, 0))}. No cash moved.`);
     }
 
     function openSuppliersModal() {
-      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + PURCHASE_TYPES.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + '';
+      document.getElementById('sup-supplies').innerHTML = '<option value="">—</option>' + catOptionsHtml(false);
       renderSuppliersDirectory();
       openModal('suppliers-modal');
     }
@@ -4646,7 +4770,7 @@
       const list = (appState.suppliers || []).slice().sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
       tb.innerHTML = list.length ? list.map(x => `<tr class="${x.active === false ? 'opacity-50' : ''}">
           <td class="py-2 px-3 font-bold text-slate-900">${escHtml(x.name)}<div class="font-mono text-[10px] text-slate-400">${escHtml(x.id)}${x.active === false ? ' · hidden' : ''}</div></td>
-          <td class="py-2 px-3">${escHtml(x.supplies || '—')}</td>
+          <td class="py-2 px-3">${escHtml(canonCat(x.supplies) || '—')}</td>
           <td class="py-2 px-3">${escHtml(billingText(x))}${x.notes ? `<div class="text-[10px] text-slate-500">${escHtml(x.notes)}</div>` : ''}</td>
           <td class="py-2 px-3">${escHtml(x.contactPerson || '')}<div class="font-mono text-[10px] text-slate-500">${escHtml(x.phone || '')}</div></td>
           <td class="py-2 px-3 text-center whitespace-nowrap">${owner ? `<button type="button" onclick="startSupplierEdit('${escHtml(x.id)}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">Edit</button> <button type="button" onclick="toggleSupplierHidden('${escHtml(x.id)}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">${x.active === false ? 'Show' : 'Hide'}</button>` : ''}</td>
@@ -4692,7 +4816,7 @@
       if (!x) return;
       editingSupplierId = id;
       document.getElementById('sup-name').value = x.name;
-      document.getElementById('sup-supplies').value = x.supplies || '';
+      document.getElementById('sup-supplies').value = canonCat(x.supplies);
       document.getElementById('sup-billing').value = x.billingType || 'Monthly statement';
       document.getElementById('sup-stmt-day').value = x.statementDay || '';
       document.getElementById('sup-due-days').value = x.dueDays === undefined ? '' : x.dueDays;
@@ -4747,28 +4871,20 @@
       if (!x) return;
       document.getElementById('co-payee').value = x.name; renderChips('co-lines');
       const cat = document.getElementById('co-category');
-      if (x.supplies && [...cat.options].some(o => o.value === x.supplies)) cat.value = x.supplies;
+      if (x.supplies && [...cat.options].some(o => o.value === canonCat(x.supplies))) cat.value = canonCat(x.supplies);
     }
 
     // =========================================================================
     // PAYABLES: what we owe suppliers. A delivery is a BILL (counted as a purchase on its date). Paying it is a cash-out
     // linked to the bill, so the cash box is right but the purchase is not counted twice.
     // =========================================================================
-    const PAYABLE_TYPES = PURCHASE_TYPES.concat(['Online Orders (COD)']);
     const ymdUtc = d => { const [y, m, dd] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, dd); };
     const utcYmd = t => new Date(t).toISOString().slice(0, 10);
     const addDays = (d, n) => utcYmd(ymdUtc(d) + n * 86400000);
     const daysBetween = (a, b) => Math.round((ymdUtc(b) - ymdUtc(a)) / 86400000);
     function purchaseGroup(cat) {
-      cat = String(cat || '');
-      if (/^Utilities/.test(cat)) return 'Utilities';
-      if (/^Supplier/.test(cat)) return 'Supplier payments';
-      if (/^Daily Purchases/.test(cat)) return 'Daily restaurant purchases';
-      if (/^Online Orders/.test(cat)) return 'Online orders (COD)';
-      if (/^Maintenance/.test(cat)) return 'Maintenance and repair';
-      if (/Assets/.test(cat)) return 'Assets';
-      if (/^Catering/.test(cat)) return 'Catering';
-      return cat || 'Uncategorised';
+      const c = canonCat(cat); if (!c) return 'Uncategorised';
+      const g = CAT_TREE.find(g => g.types.includes(c)); return g ? g.group : c;
     }
     function supplierNameOf(id, fallback) { const x = (appState.suppliers || []).find(y => y.id === id); return x ? x.name : (fallback || ''); }
 
@@ -4820,7 +4936,7 @@
       const opts = act.length ? '<option value="">— Choose a supplier —</option>' + act.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('') : '<option value="">No suppliers yet. Ask the owner to add them under Suppliers.</option>';
       document.getElementById('bill-sup').innerHTML = opts;
       document.getElementById('chk-sup').innerHTML = '<option value="">— Choose a supplier —</option>' + (appState.suppliers || []).map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('');
-      document.getElementById('bill-type').innerHTML = '<option value="">— Choose —</option>' + PAYABLE_TYPES.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+      document.getElementById('bill-type').innerHTML = '<option value="">— Choose —</option>' + '' + catOptionsHtml(true);
       document.getElementById('bill-date').value = getTodayDateStr();
       document.getElementById('chk-month').value = getTodayDateStr().slice(0, 7);
       renderPayables();
@@ -4832,7 +4948,7 @@
       const date = document.getElementById('bill-date').value || getTodayDateStr();
       if (sup) {
         const t = document.getElementById('bill-type');
-        if (sup.supplies && !t.value && [...t.options].some(o => o.value === sup.supplies)) t.value = sup.supplies;
+        if (sup.supplies && !t.value && [...t.options].some(o => o.value === canonCat(sup.supplies))) t.value = canonCat(sup.supplies);
         document.getElementById('bill-due').value = computeDueDate(sup, date);
       }
     }
@@ -4877,14 +4993,19 @@
       const amount = Math.round((parseFloat(document.getElementById('bill-amount').value) || 0) * 100) / 100;
       const dueDate = document.getElementById('bill-due').value || computeDueDate(sup, invoiceDate);
       const notes = document.getElementById('bill-notes').value.trim();
-      if (!category) { showToast('Choose the type of purchase.', 'warning'); return; }
+      const splitOn = document.getElementById('bill-split-on').checked; let splitParts = [];
+      if (splitOn) {
+        splitParts = coSplitParts('bill');
+        if (splitParts.length < 2 || splitParts.some(x => !x.category || x.amount <= 0)) { showToast('Give each part a type and an amount, at least two parts.', 'warning'); return; }
+        if (Math.abs(splitParts.reduce((x, y) => x + y.amount, 0) - amount) > 0.009) { showToast('The parts must add up to the bill amount.', 'warning'); return; }
+      } else if (!category) { showToast('Choose the type of purchase.', 'warning'); return; }
       if (amount <= 0) { showToast('Enter the bill amount.', 'warning'); return; }
       if (invoiceNo && (appState.supplierBills || []).some(b => !b.voided && b.supplierId === supplierId && String(b.invoiceNo).toLowerCase() === invoiceNo.toLowerCase())) { showToast(`Invoice ${invoiceNo} from ${sup.name} is already recorded.`, 'warning'); return; }
-      const entry = { id: localId('BILL'), supplierId, supplierName: sup.name, invoiceNo, invoiceDate, dueDate, category, amount, notes, cashier: appState.cashier };
+      const entry = { id: localId('BILL'), supplierId, supplierName: sup.name, invoiceNo, invoiceDate, dueDate, category: splitOn ? 'Split receipt' : category, split: splitParts, amount, notes, cashier: appState.cashier };
       appState.supplierBills.push({ ...entry, date: invoiceDate, voided: false });
       saveAppState();
       pushToGoogleSheets('Supplier_Bills', entry);
-      document.getElementById('bill-form').reset();
+      document.getElementById('bill-form').reset(); coSplitToggle('bill');
       document.getElementById('bill-date').value = getTodayDateStr();
       renderPayables();
       showToast(`Bill from ${sup.name} recorded (${formatPHP(amount)}), due ${dueDate}.`);
@@ -6739,8 +6860,13 @@
       let notes = document.getElementById('co-notes').value.trim();
       const supSel = document.getElementById('co-supplier');
       let supplierId = supSel ? supSel.value : '';
-      const needsSupplier = /^Supplier|^Utilities/.test(category);
-      if (!category) { showToast('Choose the type of payment first.', 'warning'); return; }
+      const needsSupplier = catNeedsSupplier(category);
+      const splitOn = document.getElementById('co-split-on').checked; let splitParts = null;
+      if (splitOn) {
+        splitParts = coSplitParts();
+        if (splitParts.length < 2 || splitParts.some(x => !x.category || x.amount <= 0)) { showToast('Give each part a type and an amount, at least two parts.', 'warning'); return; }
+        if (Math.abs(splitParts.reduce((x, y) => x + y.amount, 0) - amount) > 0.009) { showToast('The parts must add up to the Amount Paid.', 'warning'); return; }
+      } else if (!category) { showToast('Choose what it was for first.', 'warning'); return; }
       if (category === 'Online Orders (COD)' && notes.replace(/\[.*?\]/g, '').trim().length < 5) { showToast('For an online order, write what was bought in the Particulars box.', 'warning'); return; }
 
       if (amount <= 0) {
@@ -6761,7 +6887,8 @@
         supplierId,
         date: getTodayDateStr(),
         time: getCurrentTimeStr(),
-        category,
+        category: splitOn ? 'Split receipt' : category,
+        split: splitParts || [],
         payee,
         ref,
         amount,
@@ -6775,10 +6902,11 @@
       pushToGoogleSheets('Cash_Out_Log', entry);
 
       document.getElementById('form-drawer-purchase').reset();
+      coSplitToggle();
       resetLineEditors();
       renderSupplierPickers();
       renderCashOutTable();
-      showToast(`Purchase ${formatPHP(amount)} recorded under ${category}`);
+      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}`);
     }
 
     function submitCashBoxInflow(event) {
@@ -7259,7 +7387,7 @@
       const catMap = {};
       let totalAllPurchases = 0;
       dayPurchases.forEach(c => {
-        catMap[c.category] = (catMap[c.category] || 0) + c.amount;
+        purParts(c).forEach(q => { catMap[q.cat || 'Uncategorised'] = (catMap[q.cat || 'Uncategorised'] || 0) + q.amt; });
         totalAllPurchases += c.amount;
       });
 
@@ -8010,7 +8138,7 @@
       const pur = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided);
       const isBank = c => /gcash|bank/i.test(String(c.source || ''));
       const groups = {};
-      pur.forEach(c => { const k = c.category || 'Uncategorised'; (groups[k] = groups[k] || []).push(c); });
+      pur.forEach(c => purParts(c).forEach(q => { const k = q.cat || 'Uncategorised'; (groups[k] = groups[k] || []).push(purParts(c).length > 1 ? Object.assign({}, c, { amount: q.amt, notes: (c.notes || '') + ' [split receipt]' }) : c); }));
       const purRows = [];
       Object.keys(groups).forEach(k => {
         const g = groups[k];
@@ -8032,8 +8160,9 @@
       const isBank = c => /gcash|bank/i.test(String(c.source || ''));
       const direct = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided && !c.billId);
       const bills = liveBills().filter(b => b.date === targetDate);
-      const items = direct.map(c => ({ id: c.id, cat: c.category || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || 'No payee') + (c.supplierId ? '' : (/^Supplier|^Utilities/.test(c.category || '') ? ' (not on supplier list)' : '')), sid: c.supplierId, notes: c.notes || '', ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', cash: isBank(c) ? 0 : Number(c.amount) || 0, bank: isBank(c) ? Number(c.amount) || 0 : 0, credit: 0 }))
-        .concat(bills.map(b => ({ id: b.id, cat: b.category || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), sid: b.supplierId, notes: b.notes || '', ref: b.invoiceNo || '', from: 'On credit (bill)', cash: 0, bank: 0, credit: Number(b.amount) || 0 })));
+      const billParts = bills.flatMap(b => purParts(b).map(q => Object.assign({}, b, { category: q.cat, amount: q.amt })));
+      const items = direct.flatMap(c => purParts(c).map(q => Object.assign({}, c, { category: q.cat, amount: q.amt }))).map(c => ({ id: c.id, cat: canonCat(c.category) || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || 'No payee') + (c.supplierId ? '' : (catNeedsSupplier(c.category) ? ' (not on supplier list)' : '')), sid: c.supplierId, notes: c.notes || '', ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', cash: isBank(c) ? 0 : Number(c.amount) || 0, bank: isBank(c) ? Number(c.amount) || 0 : 0, credit: 0 }))
+        .concat(billParts.map(b => ({ id: b.id, cat: canonCat(b.category) || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), sid: b.supplierId, notes: b.notes || '', ref: b.invoiceNo || '', from: 'On credit (bill)', cash: 0, bank: 0, credit: Number(b.amount) || 0 })));
       if (!items.length) return `<p class="text-[11px] text-slate-500">No purchases or bills for ${escHtml(targetDate)}.</p>`;
       const F = formatPHP;
       const tot = a => ({ n: a.length, cash: a.reduce((x, i) => x + i.cash, 0), bank: a.reduce((x, i) => x + i.bank, 0), credit: a.reduce((x, i) => x + i.credit, 0) });
@@ -8046,7 +8175,7 @@
       const byType = {}; items.forEach(i => (byType[i.cat] = byType[i.cat] || []).push(i));
       const typeRows = Object.entries(byType).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
       // by supplier (supplier and utility payments)
-      const bySup = {}; items.filter(i => /^Supplier|^Utilities/.test(i.cat)).forEach(i => (bySup[i.who] = bySup[i.who] || []).push(i));
+      const bySup = {}; items.filter(i => catNeedsSupplier(i.cat)).forEach(i => (bySup[i.who] = bySup[i.who] || []).push(i));
       const supRows = Object.entries(bySup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
       const detail = items.slice().sort((a, b) => a.cat.localeCompare(b.cat)).map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.cat)}</td><td class="${td}">${escHtml(i.who)}${i.sid ? ' <span class="font-mono">' + escHtml(i.sid) + '</span>' : ''}</td><td class="${td}">${escHtml(i.notes)}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.cash + i.bank + i.credit)}</td></tr>`).join('');
       return `<p class="font-bold text-[10px] mb-1">By group (purchases incurred today; payments on earlier bills are in section 12)</p><table class="w-full text-[10px] border-collapse">${colHeads('Group')}<tbody>${groupRows}</tbody></table>
@@ -8340,6 +8469,7 @@
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { persistGranted = ok; updateOutboxPill(); }); } catch (e) {}
       keepAwake();
       renderPayablesBanner();
+      fillCategorySelects();
       requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => { sendHeartbeat(); prefetchNumbers(); }); });
     };
   </script>
