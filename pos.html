@@ -493,6 +493,8 @@
         </div>
       </div>
 
+      <div id="reservation-board" class="hidden"></div>
+
       <div id="room-rack-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"></div>
 
       <!-- COLLECTIONS SECTION: Downpayments & Reservations -->
@@ -1153,14 +1155,33 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Adults / Pax *</label>
-            <input type="number" id="ci-pax" min="1" max="10" value="2" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
+            <label class="block font-bold text-slate-700 mb-1">Check-in date *</label>
+            <input type="date" id="ci-checkin-date" required oninput="ciDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
+            <input type="date" id="ci-checkout-date" required oninput="ciDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Nights *</label>
-            <input type="number" id="ci-nights" min="1" max="30" value="1" oninput="updateCheckInEstimate()" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
+            <input type="number" id="ci-nights" min="1" max="60" value="1" oninput="ciDatesChanged('nights')" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
+          </div>
+        </div>
+        <div id="ci-res-status-box" class="hidden">
+          <label class="block font-bold text-slate-700 mb-1">Reservation status</label>
+          <select id="ci-res-status" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:border-emerald-700 focus:outline-none">
+            <option value="Confirmed">Confirmed (deposit paid or guest confirmed)</option>
+            <option value="Tentative">Tentative (not yet confirmed)</option>
+          </select>
+        </div>
+        <p id="ci-future-note" class="hidden bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5 font-semibold"></p>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Adults / Pax *</label>
+            <input type="number" id="ci-pax" min="1" max="10" value="2" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Extra Bed (₱400/nt)</label>
@@ -1189,7 +1210,7 @@
 
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('checkin-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Cancel</button>
-          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-sm">Confirm Check-In</button>
+          <button type="submit" id="ci-checkin-submit" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-sm">Confirm Check-In</button>
         </div>
       </form>
     </div>
@@ -5032,6 +5053,73 @@
     // =========================================================================
     // 7. MODULE 2: HOTEL ROOM RACK & COLLECTIONS LOGIC
     // =========================================================================
+    // ---- Reservation board: every future / waiting booking, with deposit held, status and days to arrival ----
+    function renderReservationBoard() {
+      const el = document.getElementById('reservation-board'); if (!el) return;
+      const today = getTodayDateStr();
+      const list = (appState.rooms || []).filter(r => r.status === 'Reserved' && r.guest).map(r => ({ r, g: r.guest }))
+        .sort((a, b) => String(a.g.checkInDate || '9999').localeCompare(String(b.g.checkInDate || '9999')));
+      if (!list.length) { el.className = 'hidden'; el.innerHTML = ''; return; }
+      const days = d => Math.round((new Date(d + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+      const held = list.reduce((s, x) => s + (x.g.deposit || 0), 0);
+      const rows = list.map(({ r, g }) => {
+        const d = g.checkInDate ? days(g.checkInDate) : 0;
+        const when = d < 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">Did not arrive (${-d} day${d === -1 ? '' : 's'} late)</span>`
+          : d === 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Arrives today</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">In ${d} day${d === 1 ? '' : 's'}</span>`;
+        const conf = (g.resStatus || 'Confirmed') === 'Confirmed'
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">Confirmed</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 font-bold">Tentative</span>`;
+        const n = escHtml(r.number);
+        return `<tr class="border-t border-stone-100 align-top">
+          <td class="py-2 pr-3 font-mono font-bold whitespace-nowrap">${prettyDay(g.checkInDate)} → ${prettyDay(addDaysStr(g.checkInDate, g.nights || 1))}<div class="font-sans font-normal text-slate-500">${g.nights || 1} night(s)</div></td>
+          <td class="py-2 pr-3 font-bold">Room ${n}<div class="font-normal text-slate-500">${escHtml(r.type)}</div></td>
+          <td class="py-2 pr-3">${escHtml(g.name)}<div class="text-slate-500">${escHtml(g.contact || 'no contact')} · ${g.pax || 1} pax</div></td>
+          <td class="py-2 pr-3 font-mono">${g.deposit ? formatPHP(g.deposit) : '<span class="text-slate-400">none</span>'}</td>
+          <td class="py-2 pr-3 space-y-1"><div class="flex flex-wrap gap-1">${conf}${when}</div></td>
+          <td class="py-2 text-right whitespace-nowrap">
+            ${(g.resStatus || 'Confirmed') === 'Tentative' ? `<button onclick="confirmReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
+            <button onclick="handleRoomCardClick('${n}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
+            <button onclick="cancelReservation('${n}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 font-bold">Cancel</button>
+          </td></tr>`;
+      }).join('');
+      const late = list.filter(x => x.g.checkInDate && days(x.g.checkInDate) < 0).length;
+      el.className = 'bg-white p-4 rounded-2xl border border-sky-200 shadow-xs';
+      el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h3 class="text-sm font-bold text-slate-900">Room Reservations <span class="text-slate-400 font-normal">(${list.length})</span></h3>
+          <p class="text-xs text-slate-600">Deposits held: <strong class="font-mono">${formatPHP(held)}</strong>${late ? ` · <span class="text-rose-700 font-bold">${late} past arrival date</span>` : ''}</p>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-500"><tr><th class="pb-1 pr-3">Stay</th><th class="pb-1 pr-3">Room</th><th class="pb-1 pr-3">Guest</th><th class="pb-1 pr-3">Deposit held</th><th class="pb-1 pr-3">Status</th><th class="pb-1"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+
+    function confirmReservation(roomNum) {
+      if (!requireTill()) return;
+      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest) return;
+      room.guest.resStatus = 'Confirmed';
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); renderRoomRack();
+      showToast(`Reservation for ${room.guest.name} (Room ${room.number}) confirmed.`);
+    }
+
+    // Cancel a reservation. With a deposit, only the owner can cancel, and the deposit is refunded as a cash out.
+    function cancelReservation(roomNum) {
+      if (!requireTill()) return;
+      const room = appState.rooms.find(r => r.number === roomNum); if (!room || !room.guest || room.status !== 'Reserved') return;
+      const g = room.guest; const dep = g.deposit || 0;
+      if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner can cancel it and refund the deposit.', 'warning'); return; }
+      const msg = dep > 0 ? `Cancel the reservation of ${g.name} for Room ${room.number} and refund the ${formatPHP(dep)} deposit? The refund is recorded as a cash out.` : `Cancel the reservation of ${g.name} for Room ${room.number}?`;
+      showConfirmDialog('Cancel reservation?', msg, () => {
+        if (dep > 0) {
+          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: g.name, amount: dep, notes: `Refund, cancelled reservation Room ${room.number}`, cashier: appState.cashier };
+          appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); renderCashOutTable();
+          (appState.collections || []).forEach(c => { if (c.clientName === `${g.name} (Room ${room.number})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation cancelled)'; });
+        }
+        room.status = 'Available'; room.guest = null;
+        saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+        renderRoomRack(); renderCollectionsTable();
+        showToast('Reservation cancelled.');
+      });
+    }
+
     // Expected check-out = check-in date + nights booked. Returns days until check-out (negative = overdue).
     function roomCheckoutInfo(room) {
       const g = room && room.guest; if (!g || !g.checkInDate) return null;
@@ -5055,6 +5143,7 @@
     function renderRoomRack() {
       try { renderHistories(); } catch (e) {}
       renderCheckoutBanner();
+      try { renderReservationBoard(); } catch (e) { console.error(e); }
       const rooms = appState.rooms;
       const availCount = rooms.filter(r => r.status === 'Available').length;
       const occCount = rooms.filter(r => r.status === 'Occupied').length;
@@ -5130,7 +5219,9 @@
           bodyHtml = `
             <div class="space-y-1">
               <p class="font-bold text-sky-900 text-xs truncate">${room.guest.name}</p>
-              <p class="text-[11px] text-slate-500">${room.type}</p>
+              <p class="text-[11px] text-slate-500">${room.type} • ${room.guest.nights || 1} Night(s)</p>
+              ${room.guest.checkInDate ? `<p class="text-[11px] font-bold text-sky-700">Arrives ${prettyDay(room.guest.checkInDate)}</p>` : ''}
+              ${room.guest.deposit ? `<p class="text-[11px] text-slate-500">Deposit held ${formatPHP(room.guest.deposit)}</p>` : ''}
             </div>
           `;
         } else {
@@ -5195,12 +5286,44 @@
       document.getElementById('ci-guest-name').value = room.guest?.name || '';
       document.getElementById('ci-contact').value = room.guest?.contact || '';
       document.getElementById('ci-pax').value = 2;
-      document.getElementById('ci-nights').value = 1;
-      document.getElementById('ci-extra-beds').value = 0;
+      const reserved = room.status === 'Reserved' && room.guest;
+      const todayStr = getTodayDateStr();
+      const inDate = document.getElementById('ci-checkin-date');
+      inDate.min = todayStr;
+      // A reserved guest arrives on the reserved date (or today if already past); a walk-in starts today.
+      inDate.value = reserved && room.guest.checkInDate ? (room.guest.checkInDate < todayStr ? todayStr : room.guest.checkInDate) : todayStr;
+      document.getElementById('ci-nights').value = reserved ? (room.guest.nights || 1) : 1;
+      document.getElementById('ci-pax').value = reserved ? (room.guest.pax || 2) : 2;
+      document.getElementById('ci-extra-beds').value = reserved ? (room.guest.extraBeds || 0) : 0;
       document.getElementById('ci-deposit').value = 0;
+      ciDatesChanged('nights');
+      document.getElementById('ci-res-status').value = reserved ? (room.guest.resStatus || 'Confirmed') : 'Confirmed';
 
       updateCheckInEstimate();
       openModal('checkin-modal');
+    }
+
+    // Keep check-in, check-out and nights consistent. Whichever the staff edits, the other two follow.
+    function ciDatesChanged(which) {
+      const inEl = document.getElementById('ci-checkin-date'), outEl = document.getElementById('ci-checkout-date'), nEl = document.getElementById('ci-nights');
+      const todayStr = getTodayDateStr();
+      if (!inEl.value || inEl.value < todayStr) inEl.value = todayStr;
+      if (which === 'out' && outEl.value) {
+        const n = Math.round((new Date(outEl.value + 'T00:00:00') - new Date(inEl.value + 'T00:00:00')) / 86400000);
+        nEl.value = Math.min(60, Math.max(1, n));
+      }
+      const n = Math.max(1, parseInt(nEl.value) || 1);
+      outEl.min = addDaysStr(inEl.value, 1);
+      outEl.value = addDaysStr(inEl.value, n);
+      nEl.value = n;
+      const note = document.getElementById('ci-future-note');
+      document.getElementById('ci-res-status-box').classList.toggle('hidden', !(inEl.value > todayStr));
+      if (inEl.value > todayStr) {
+        note.classList.remove('hidden');
+        note.textContent = `Future booking. The room is marked Reserved for ${prettyDay(inEl.value)}. The deposit is held as a collection. The room sale is recorded on the day the guest checks in.`;
+      } else note.classList.add('hidden');
+      document.getElementById('ci-checkin-submit').textContent = inEl.value > todayStr ? 'Save Reservation' : 'Confirm Check-In';
+      updateCheckInEstimate();
     }
 
     function updateCheckInEstimate() {
@@ -5230,6 +5353,27 @@
       const deposit = Math.max(0, parseFloat(document.getElementById('ci-deposit').value) || 0);
       const depositMethod = document.getElementById('ci-deposit-method').value;
       const today = getTodayDateStr();
+      const arrival = document.getElementById('ci-checkin-date').value || today;
+      if (arrival < today) { showToast('Check-in date cannot be before today.', 'warning'); return; }
+      const priorHeld = (room.status === 'Reserved' && room.guest) ? room.guest : null;
+
+      // FUTURE BOOKING: reserve the room and hold any deposit. No sale yet; the sale is made on the day of check-in.
+      if (arrival > today) {
+        room.status = 'Reserved';
+        room.guest = {
+          name: guestName, contact, pax, nights, extraBeds, checkInDate: arrival,
+          deposit: priorHeld ? (priorHeld.deposit || 0) : 0, depositMethod: priorHeld ? (priorHeld.depositMethod || '') : '', depositUsed: 0,
+          resStatus: (deposit > 0 || (priorHeld && priorHeld.deposit > 0)) ? 'Confirmed' : document.getElementById('ci-res-status').value, reservedOn: priorHeld ? (priorHeld.reservedOn || today) : today, reservedBy: appState.cashier || '',
+          billedRoom: 0, paidRoom: 0, roomSales: [], roomCharges: []
+        };
+        if (deposit > 0) holdRoomPayment(room, deposit, depositMethod, `Reservation deposit, Room ${room.number}, arriving ${arrival}`);
+        saveAppState();
+        pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+        closeModal('checkin-modal');
+        renderRoomRack(); renderCollectionsTable();
+        showToast(`Room ${room.number} reserved for ${guestName}, arriving ${prettyDay(arrival)}.`);
+        return;
+      }
 
       // The room is a SALE the day the guest checks in. Paid in full -> paid sale. Otherwise -> charged to the room, settled at check-out.
       // Get the Service Invoice number first, so nothing changes if it cannot be issued.
@@ -5243,8 +5387,8 @@
         nights,
         extraBeds,
         checkInDate: today,
-        deposit: 0,
-        depositMethod: '',
+        deposit: priorHeld ? (priorHeld.deposit || 0) : 0,
+        depositMethod: priorHeld ? (priorHeld.depositMethod || '') : '',
         depositUsed: 0,
         billedRoom: 0,
         paidRoom: 0,
