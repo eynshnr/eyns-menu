@@ -35,7 +35,7 @@
     }
     @media (min-width: 1024px) {
       #order-close { display: none; }
-      #order-pane { max-height: calc(100vh - 6rem); overflow-y: auto; }
+      #order-pane { max-height: calc(100vh - 1.5rem); overflow-y: auto; }
     }
     @media (prefers-reduced-motion: reduce) { #order-pane, #order-bar.pulse { transition: none; animation: none; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -108,7 +108,7 @@
   </div>
 
   <!-- Persistent Top Navigation Bar -->
-  <header class="bg-emerald-950 text-white shadow-lg sticky top-0 z-40 border-b border-emerald-800/80 no-print">
+  <header class="bg-emerald-950 text-white shadow-lg sticky lg:static top-0 z-40 border-b border-emerald-800/80 no-print">
     <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 flex items-center justify-center font-extrabold text-xl shadow-inner shrink-0">
@@ -252,7 +252,7 @@
       </div>
 
       <!-- Right Pane: Active Order Slip & Checkout -->
-      <div id="order-pane" class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl shadow-md border border-stone-200 flex flex-col sticky top-20 overflow-hidden">
+      <div id="order-pane" class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl shadow-md border border-stone-200 flex flex-col sticky lg:top-3 top-20 overflow-hidden">
         <div class="bg-emerald-950 text-white px-4 py-3 flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2">
@@ -320,7 +320,7 @@
         </div>
 
         <!-- Itemized Cart List -->
-        <div id="cart-items-container" class="p-3.5 flex-1 max-h-[260px] overflow-y-auto divide-y divide-stone-100"></div>
+        <div id="cart-items-container" class="p-3.5 shrink-0 min-h-[170px] max-h-[300px] overflow-y-auto divide-y divide-stone-100"></div>
 
         <!-- Totals, Discounts & Settlement -->
         <div class="p-3.5 bg-stone-50 border-t border-stone-200 flex flex-col gap-2.5">
@@ -3043,33 +3043,47 @@
     // =========================================================================
     // 6. MODULE 1: RESTAURANT POS (PARK TABS, 2-TIER SALES, BILL OUT)
     // =========================================================================
+    // Two steps: category tiles first, then the dishes of the tapped category. Searching looks through all dishes.
+    const CATEGORY_ICONS = [[/liquor|bar|beer|wine|cocktail/i, 'fa-martini-glass-citrus'], [/beverage|drink|coffee|juice|shake/i, 'fa-mug-hot'], [/noodle|rice|pasta|silog/i, 'fa-bowl-rice'], [/sizzl/i, 'fa-fire-burner'], [/soup|sabaw/i, 'fa-bowl-food'], [/dessert|sweet|cake/i, 'fa-ice-cream'], [/seafood|fish/i, 'fa-fish'], [/pizza|burger|snack|appet/i, 'fa-burger'], [/main|dish|meat|pork|chicken|beef/i, 'fa-drumstick-bite']];
+    const categoryIcon = c => { const hit = CATEGORY_ICONS.find(([re]) => re.test(c)); return hit ? hit[1] : 'fa-utensils'; };
     function renderCategoryPills() {
       const container = document.getElementById('category-pills');
-      container.innerHTML = CATEGORIES.map(cat => {
-        const isActive = activeCategory === cat;
-        const safeCat = cat.replace(/'/g, "\\'");
-        return `
-          <button onclick="selectCategory('${safeCat}')" class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-            isActive
-              ? 'bg-emerald-900 text-white shadow-xs'
-              : 'bg-stone-100 text-slate-600 hover:bg-stone-200'
-          }">
-            ${cat}
-          </button>
-        `;
-      }).join('');
+      if (!container) return;
+      if (activeCategory === 'All') { container.innerHTML = ''; container.classList.add('hidden'); container.classList.remove('flex'); return; }
+      container.classList.remove('hidden'); container.classList.add('flex');
+      const n = MENU_ITEMS.filter(i => i.category === activeCategory).length;
+      container.innerHTML = `
+        <button onclick="selectCategory('All')" class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-stone-100 hover:bg-stone-200 text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-arrow-left"></i> All categories</button>
+        <span class="text-sm font-extrabold text-emerald-950 flex items-center gap-2"><i class="fa-solid ${categoryIcon(activeCategory)} text-amber-600"></i>${escHtml(activeCategory)} <span class="text-[11px] font-semibold text-slate-400">${n} dish${n === 1 ? '' : 'es'}</span></span>`;
     }
 
     function selectCategory(cat) {
       activeCategory = cat;
+      const s = document.getElementById('menu-search'); if (s) s.value = '';
       renderCategoryPills();
       renderMenuGrid();
     }
 
     function renderMenuGrid() {
       const query = (document.getElementById('menu-search').value || '').toLowerCase().trim();
+      const grid = document.getElementById('menu-grid');
+      const dishCols = 'grid grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2';
+      // Step 1: category tiles
+      if (activeCategory === 'All' && !query) {
+        const cats = CATEGORIES.filter(c => c !== 'All');
+        grid.className = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5';
+        grid.innerHTML = cats.map(cat => {
+          const n = MENU_ITEMS.filter(i => i.category === cat).length;
+          return `<button onclick="selectCategory(this.dataset.c)" data-c="${escHtml(cat)}" class="text-left bg-white hover:bg-emerald-50 active:bg-emerald-100 px-3.5 py-4 rounded-2xl border border-stone-200 hover:border-emerald-700 shadow-xs transition flex items-center gap-3">
+            <span class="w-11 h-11 shrink-0 rounded-xl bg-emerald-900 text-amber-300 flex items-center justify-center text-lg"><i class="fa-solid ${categoryIcon(cat)}"></i></span>
+            <span class="min-w-0"><span class="block font-extrabold text-slate-900 text-sm leading-tight">${escHtml(cat)}</span><span class="block text-[11px] text-slate-500 mt-0.5">${n} dish${n === 1 ? '' : 'es'}</span></span>
+          </button>`;
+        }).join('');
+        return;
+      }
+      // Step 2: dishes (of the chosen category, or everything that matches the search)
       const filtered = MENU_ITEMS.filter(item => {
-        const matchCat = activeCategory === 'All' || item.category === activeCategory;
+        const matchCat = !query ? item.category === activeCategory : (activeCategory === 'All' || item.category === activeCategory);
         const matchSearch =
           !query ||
           item.name.toLowerCase().includes(query) ||
@@ -3078,18 +3092,18 @@
         return matchCat && matchSearch;
       });
 
-      const grid = document.getElementById('menu-grid');
+      grid.className = dishCols;
       if (filtered.length === 0) {
         grid.innerHTML = `
           <div class="col-span-full bg-white rounded-2xl p-8 text-center border border-stone-200">
             <i class="fa-solid fa-utensils text-3xl text-slate-300 mb-2"></i>
-            <p class="text-sm font-semibold text-slate-600">No menu items match "${query}"</p>
+            <p class="text-sm font-semibold text-slate-600">No menu items match "${escHtml(query)}"</p>
           </div>
         `;
         return;
       }
 
-      grid.innerHTML = filtered.map(item => `
+      grid.innerHTML = (query && activeCategory === 'All' ? `<p class="col-span-full text-[11px] text-slate-500 -mb-1">Search results from all categories</p>` : '') + filtered.map(item => `
         <button onclick="addItemToCart('${item.id}')" title="${(item.desc || '').replace(/"/g, '&quot;')}" class="menu-tile group text-left bg-white hover:bg-emerald-50/40 px-2.5 py-2 rounded-xl border border-stone-200 hover:border-emerald-700 shadow-xs transition flex flex-col justify-between gap-1 min-h-[3.75rem] active:scale-[0.97]">
           <h3 class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 group-hover:text-emerald-950">${item.name}</h3>
           <span class="font-mono font-extrabold text-xs text-emerald-900">${formatPHP(item.price)}</span>
