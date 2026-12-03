@@ -77,6 +77,46 @@
       </div>
     </form>
   </div>
+  <div id="denom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div><span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Cash drawer</span><h3 id="denom-title" class="text-lg font-extrabold">Count the drawer</h3></div>
+        <button onclick="closeModal('denom-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 overflow-y-auto text-xs space-y-2">
+        <p class="text-slate-600">Count after the cash-out to management. What stays in the drawer becomes tomorrow's opening float.</p>
+        <table class="w-full"><thead><tr class="text-[10px] uppercase text-slate-500"><th class="text-left py-1">Bill / coin</th><th class="py-1">How many</th><th class="text-right py-1">Amount</th></tr></thead><tbody id="denom-rows"></tbody></table>
+        <div class="flex justify-between items-center border-t border-stone-300 pt-2 text-sm font-extrabold"><span>Counted total</span><span id="denom-total" class="font-mono text-emerald-900">₱0.00</span></div>
+        <div id="denom-flow" class="border border-stone-200 rounded-xl p-2 space-y-0.5 bg-stone-50"></div>
+        <div class="flex justify-between"><span class="text-slate-600">Should be in the drawer</span><span id="denom-expected" class="font-mono font-bold"></span></div>
+        <div class="flex justify-between"><span class="text-slate-600">Over / (short)</span><span id="denom-var" class="font-mono font-extrabold"></span></div>
+      </div>
+      <div class="p-4 border-t border-stone-200 flex justify-end gap-2 shrink-0">
+        <button onclick="closeModal('denom-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs">Cancel</button>
+        <button onclick="saveDenominations()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs">Save count</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="staff-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div><span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Owner</span><h3 class="text-lg font-extrabold">Staff &amp; access</h3></div>
+        <button onclick="closeModal('staff-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+          <div class="sm:col-span-1"><label class="block font-bold mb-1">Full name</label><input id="st-name" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300" autocomplete="off" /></div>
+          <div><label class="block font-bold mb-1">Role</label><select id="st-role" class="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"><option value="cashier">Cashier</option><option value="sales">Sales</option><option value="owner">Owner</option></select></div>
+          <div><label class="block font-bold mb-1">Starting PIN (6 to 8 digits)</label><input id="st-pin" type="password" inputmode="numeric" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono" autocomplete="new-password" /></div>
+          <button onclick="staffAdd()" class="px-4 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">+ Add person</button>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-stone-200"><table class="w-full text-left"><thead class="bg-stone-50 text-[10px] uppercase text-slate-500"><tr><th class="py-2 px-3">Name</th><th class="py-2 px-3">Role</th><th class="py-2 px-3">Last sign-in</th><th class="py-2 px-3">Status</th><th class="py-2 px-3"></th></tr></thead><tbody id="staff-rows"></tbody></table></div>
+        <p class="text-[10px] text-slate-500">Cashier: POS sales, payments, deposits. Sales: quotations and events (Quotation Builder). Owner: everything. A person who leaves: switch them off, their name stays on past records. Five wrong PINs lock a name for 10 minutes.</p>
+      </div>
+    </div>
+  </div>
+
   <div id="approval-code-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-3">
       <h3 class="text-lg font-extrabold text-emerald-950">Approval code</h3>
@@ -1104,8 +1144,20 @@
                 <span id="box-mgmt-inflows" class="font-mono font-semibold">+₱0.00</span>
               </div>
               <div class="flex justify-between py-0.5 text-emerald-800">
-                <span>(+) Cash Sales + A/R Payments + Cash Collections</span>
-                <span id="box-cash-sales" class="font-mono font-semibold">+₱0.00</span>
+                <span>(+) Cash daily sales, order slip only (no invoice)</span>
+                <span id="box-sales-os" class="font-mono font-semibold">+₱0.00</span>
+              </div>
+              <div class="flex justify-between py-0.5 text-emerald-800">
+                <span>(+) Cash daily sales, order slip with invoice</span>
+                <span id="box-sales-si" class="font-mono font-semibold">+₱0.00</span>
+              </div>
+              <div class="flex justify-between py-0.5 text-emerald-800">
+                <span>(+) A/R payments</span>
+                <span id="box-ar-pay" class="font-mono font-semibold">+₱0.00</span>
+              </div>
+              <div class="flex justify-between py-0.5 text-emerald-800">
+                <span>(+) Collection payments (deposits, reservation fees)</span>
+                <span id="box-collections" class="font-mono font-semibold">+₱0.00</span>
               </div>
               <div class="flex justify-between py-0.5 text-rose-700">
                 <span>(-) Purchases Paid via Cash Box</span>
@@ -1128,6 +1180,7 @@
             <div class="pt-1.5 border-t border-stone-200 space-y-1">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-slate-700">Actual Physical Count (₱)<br/><span class="font-normal text-[10px] text-slate-500">Count after the cash-out to management. What stays in the box carries over.</span></span>
+                <button type="button" onclick="openDenominations()" class="mr-2 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white text-[11px] font-bold whitespace-nowrap"><i class="fa-solid fa-coins mr-1"></i>Count bills &amp; coins</button>
                 <input type="number" id="actual-cash-input" oninput="calculateDrawerVariance()" onchange="saveActualCount()" placeholder="Enter count..." class="w-28 text-right font-mono font-bold text-slate-900 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1 focus:bg-white focus:outline-none" />
               </div>
               <div class="flex justify-between items-center">
@@ -1732,6 +1785,14 @@
           <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Staff &amp; access</h4>
+          <p class="text-slate-600">Add cashiers, set roles, reset PINs, switch people off. Everyone signs in with their own name and PIN.</p>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="openStaffModal()" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs"><i class="fa-solid fa-users-gear mr-1"></i>Open Staff &amp; access</button>
+            <button onclick="openApprovalCode()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-xs"><i class="fa-solid fa-key mr-1"></i>Approval code</button>
+          </div>
+        </div>
+        <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
           <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Business day</h4>
           <p class="text-slate-600">The day stays open past midnight until someone presses <b>Close the Day</b> in the Daily Reconciliation. If nobody does, it rolls over by itself at 6:00 AM. Use this only to set the open day by hand (for example the first time).</p>
           <div class="flex flex-wrap items-center gap-2"><input id="ctl-bizdate" type="date" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5"><button type="button" onclick="setBusinessDateFromApp()" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Set open day</button><span class="text-slate-500">Open now: <b id="bizday-label-ctl" class="font-mono"></b></span></div>
@@ -1993,6 +2054,7 @@
       const closing = getTodayDateStr(); let next = nextDateStr(closing); const cal = calendarDateStr(); if (cal > next) next = cal;
       const open = (appState.parkedTabs || []).length;
       const dcz = (appState.dayCash || {})[closing] || {}; const expectedLeft = openingFor(closing) + cashMovementFor(closing);
+      if (dcz.actual === undefined) { showConfirmDialog('Count the drawer first', `Count the bills and coins in the drawer for ${closing} before closing the day. What you count stays as ${next}'s opening float.`, () => openDenominations(closing)); return; }
       const left = dcz.actual !== undefined ? dcz.actual : expectedLeft;
       const remitted = (appState.mgmtCashOuts || []).filter(m => m.date === closing).reduce((s, m) => s + m.amount, 0);
       const boxNote = `Cash staying in the box: ${formatPHP(left)} (${dcz.actual !== undefined ? 'counted' : 'expected, nothing counted yet'}). This becomes ${next}'s opening float.${remitted <= 0 && left > 0 ? ' No cash-out to management is recorded for this day.' : ''}`;
@@ -2103,6 +2165,16 @@
     }
 
     let activeCategory = 'All';
+    // Payment is chosen only at Bill Out. While ordering or parking, the payment choices stay hidden.
+    var billingStep = false;
+    function setBillingStep(on) {
+      billingStep = !!on;
+      const sec = document.getElementById('payment-section');
+      if (sec) sec.style.display = billingStep ? '' : 'none';
+      const t = document.getElementById('finalize-btn-text');
+      if (!billingStep) { if (t && currentOrder.orderType !== 'Room Charge') t.textContent = currentOrder.activeTabId ? 'Bill Out Tab' : 'Bill Out & Settle'; }
+      else { try { setPaymentMethod(currentOrder.paymentMethod); } catch (e) {} if (sec) try { sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }
+    }
     let currentOrder = {
       activeTabId: null,
       orderType: 'Dine-In',
@@ -2296,7 +2368,7 @@
         }
         if (Array.isArray(payload.dayCash)) {
           const m = {};
-          payload.dayCash.forEach(r => { const d = formatAnyDate(r.business_date); if (!d) return; m[d] = {}; if (r.opening_override !== '' && r.opening_override != null) m[d].opening = Number(r.opening_override); if (r.actual_count !== '' && r.actual_count != null) m[d].actual = Number(r.actual_count); });
+          payload.dayCash.forEach(r => { const d = formatAnyDate(r.business_date); if (!d) return; m[d] = {}; if (r.opening_override !== '' && r.opening_override != null) m[d].opening = Number(r.opening_override); if (r.actual_count !== '' && r.actual_count != null) m[d].actual = Number(r.actual_count); try { const dn = JSON.parse(r.denoms_json || 'null'); if (dn && typeof dn === 'object') m[d].denoms = dn; } catch (e) {} });
           appState.dayCash = m;
         }
         if (Array.isArray(payload.stockMoves)) {
@@ -2496,6 +2568,47 @@
       const sel = document.getElementById('cashier-select'); if (sel) sel.innerHTML = '';
       await requireSignIn();
     }
+    // ---- Staff & access (owner) ----
+    let _staff = [];
+    async function openStaffModal() { openModal('staff-modal'); await loadStaffList(); }
+    async function loadStaffList() {
+      const body = document.getElementById('staff-rows');
+      body.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-500">Loading...</td></tr>';
+      try {
+        const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=staff${authTokenParam()}&_t=${Date.now()}`);
+        const out = await r.json();
+        if (!out.ok) { body.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-700">${escHtml(out.error || 'Could not load the staff list. Sign in as the owner.')}</td></tr>`; return; }
+        _staff = out.staff || []; renderStaffList();
+      } catch (e) { body.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-rose-700">No connection. The staff list needs the internet.</td></tr>'; }
+    }
+    function renderStaffList() {
+      document.getElementById('staff-rows').innerHTML = _staff.map((u, i) => `<tr class="border-t border-stone-100 ${u.active ? '' : 'opacity-50'}">
+        <td class="py-2 px-3 font-bold">${escHtml(u.name)}</td>
+        <td class="py-2 px-3"><select onchange="staffRole(${i}, this.value)" class="px-2 py-1 rounded-lg border border-stone-300 bg-white">${['cashier', 'sales', 'owner'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+        <td class="py-2 px-3 whitespace-nowrap text-slate-500">${u.lastLogin ? escHtml(String(u.lastLogin).slice(0, 16).replace('T', ' ')) : 'never'}</td>
+        <td class="py-2 px-3">${u.active ? 'Active' : 'Off'}</td>
+        <td class="py-2 px-3 whitespace-nowrap"><button onclick="staffResetPin(${i})" class="font-bold underline mr-3">Reset PIN</button><button onclick="staffActive(${i})" class="font-bold underline">${u.active ? 'Switch off' : 'Switch on'}</button></td></tr>`).join('') || '<tr><td colspan="5" class="py-4 text-center text-slate-500">No staff yet.</td></tr>';
+    }
+    async function staffCall(sheet, data, okMsg) {
+      try { const out = await directPost(sheet, data); if (!out || out.ok === false) { showToast((out && out.error) || 'Not saved.', 'error'); return false; } showToast(okMsg); await loadStaffList(); return true; }
+      catch (e) { showToast('No connection. Not saved.', 'error'); return false; }
+    }
+    async function staffAdd() {
+      const name = document.getElementById('st-name').value.trim(), role = document.getElementById('st-role').value, pin = document.getElementById('st-pin').value;
+      if (!name) { showToast('Enter the person\'s name.', 'warning'); return; }
+      if (!/^\d{6,8}$/.test(pin)) { showToast('PIN must be 6 to 8 digits.', 'warning'); return; }
+      if (await staffCall('Staff_Save', { name, role, pin }, `${name} added. Give them their PIN privately.`)) { document.getElementById('st-name').value = ''; document.getElementById('st-pin').value = ''; }
+    }
+    function staffRole(i, role) { const u = _staff[i]; staffCall('Staff_Save', { user_id: u.id, name: u.name, role }, `${u.name} is now ${role}.`); }
+    async function staffResetPin(i) {
+      const u = _staff[i];
+      const v = await askCredentials({ title: `New PIN for ${u.name}`, note: 'Enter a new 6 to 8 digit PIN. Tell it only to that person.', needName: false, pinLabel: 'New PIN (6 to 8 digits)', cancelable: true });
+      if (!v) return;
+      if (!/^\d{6,8}$/.test(v.pin)) { showToast('PIN must be 6 to 8 digits.', 'warning'); return; }
+      staffCall('Staff_Reset_Pin', { user_id: u.id, pin: v.pin }, `PIN reset for ${u.name}.`);
+    }
+    function staffActive(i) { const u = _staff[i]; staffCall('Staff_Active', { user_id: u.id, active: !u.active }, u.active ? `${u.name} switched off.` : `${u.name} is active again.`); }
+
     // Owner side: one-time code that approves a single action on a till without typing the owner's PIN there.
     let _apprTimer = null;
     async function openApprovalCode() {
@@ -2724,7 +2837,7 @@
         } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
         else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
         else if (it.sheet === 'Reservation_Save' && d.id) { appState.reservations = appState.reservations || []; const ri = appState.reservations.findIndex(x => x.id === d.id); if (ri >= 0) appState.reservations[ri] = d; else appState.reservations.push(d); }
-        else if (it.sheet === 'Day_Cash' && d.date) { const e = appState.dayCash[d.date] = appState.dayCash[d.date] || {}; if (d.opening !== undefined) { if (d.opening === null) delete e.opening; else e.opening = d.opening; } if (d.actual !== undefined) { if (d.actual === null) delete e.actual; else e.actual = d.actual; } }
+        else if (it.sheet === 'Day_Cash' && d.date) { const e = appState.dayCash[d.date] = appState.dayCash[d.date] || {}; if (d.opening !== undefined) { if (d.opening === null) delete e.opening; else e.opening = d.opening; } if (d.actual !== undefined) { if (d.actual === null) delete e.actual; else e.actual = d.actual; } if (d.denoms !== undefined) { if (!d.denoms) delete e.denoms; else e.denoms = d.denoms; } }
         else if (it.sheet === 'Purchase_Void') { const c = (appState.cashOuts || []).find(x => x.id === d.cashout_id); if (c) { c.voided = true; c.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Bill_Void') { const b = (appState.supplierBills || []).find(x => x.id === d.bill_id); if (b) { b.voided = true; b.voidReason = d.reason || ''; } }
         else if (it.sheet === 'Supplier_Save' && d.name && !d.supplier_id) {
@@ -3390,6 +3503,7 @@
               : 'Bill Out & Issue SI';
         }
       }
+      setBillingStep(billingStep);
     }
 
     function renderOrderTypeDetail() {
@@ -3495,6 +3609,7 @@
     }
 
     function clearCurrentOrder() {
+      setBillingStep(false);
       currentOrder.activeTabId = null;
       currentOrder.items = [];
       currentOrder.isScPwd = false;
@@ -3510,6 +3625,7 @@
     }
 
     function detachLoadedTab() {
+      setBillingStep(false);
       currentOrder.activeTabId = null;
       currentOrder.items = [];
       updateLoadedTabBanner();
@@ -3725,6 +3841,7 @@
       updateLoadedTabBanner();
       renderCart();
 
+      setBillingStep(!!focusBillOut);
       if (focusBillOut) {
         const cashInput = document.getElementById('cash-tendered');
         if (cashInput && currentOrder.paymentMethod === 'Cash') cashInput.focus();
@@ -3976,6 +4093,7 @@
     }
 
     async function finalizeOrderSlip() {
+      if (!billingStep && currentOrder.orderType !== 'Room Charge' && currentOrder.items.length > 0) { setBillingStep(true); showToast('Choose how the guest pays, then press the button again to bill out.'); return; }
       if (!tapLock('finalize', 2000)) return;
       if (!requireTill()) return;
       if (currentOrder.items.length === 0) {
@@ -6932,17 +7050,27 @@
     // ---- Cash box carry-over ----
     // The opening float of a day is the cash left in the box when the day before closed (after the remittance to management).
     // If the cash was counted at close, the counted amount is used. Otherwise the expected cash is. The owner can override a day by hand.
-    function cashMovementFor(date) {
+    // Every peso in or out of the drawer for one day, by line.
+    function cashBreakdownFor(date) {
       const tx = (appState.transactions || []).filter(t => t.date === date && !t.voided);
-      let cash = 0, arPay = 0;
-      tx.forEach(t => { if (t.source === 'A/R Collection') arPay += t.netAmount; else if (t.paymentMethod === 'Cash') cash += receivedNow(t); });
-      const colCash = (appState.collections || []).filter(c => c.date === date && c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
-      const mgmtIn = (appState.cashBoxInflows || []).filter(c => c.date === date).reduce((s, c) => s + c.amount, 0);
-      const purch = (appState.cashOuts || []).filter(c => c.date === date && !c.voided && c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
-      const adv = (appState.staffDeductions || []).filter(d => d.date === date && d.type.includes('Cash Advance')).reduce((s, d) => s + d.amount, 0);
-      const mgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === date).reduce((s, c) => s + c.amount, 0);
-      return mgmtIn + cash + arPay + colCash - purch - adv - mgmtOut;
+      let osOnly = 0, withSI = 0, arPay = 0;
+      tx.forEach(t => {
+        if (t.source === 'A/R Collection') arPay += t.netAmount;
+        else if (t.paymentMethod === 'Cash') { if (t.siNumber) withSI += receivedNow(t); else osOnly += receivedNow(t); }
+      });
+      const sum = (arr, f) => (arr || []).filter(f).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const b = {
+        osOnly, withSI, arPay,
+        collections: sum(appState.collections, c => c.date === date && c.method === 'Cash'),
+        mgmtIn: sum(appState.cashBoxInflows, c => c.date === date),
+        purchases: sum(appState.cashOuts, c => c.date === date && !c.voided && c.source === 'Cash Drawer'),
+        advances: (appState.staffDeductions || []).filter(d => d.date === date && d.type.includes('Cash Advance')).reduce((s, d) => s + d.amount, 0),
+        mgmtOut: sum(appState.mgmtCashOuts, c => c.date === date)
+      };
+      b.net = b.mgmtIn + b.osOnly + b.withSI + b.arPay + b.collections - b.purchases - b.advances - b.mgmtOut;
+      return b;
     }
+    function cashMovementFor(date) { return cashBreakdownFor(date).net; }
     function openingFor(date) {
       const dc = appState.dayCash || {};
       if (dc[date] && dc[date].opening !== undefined) return dc[date].opening;
@@ -6964,6 +7092,51 @@
       if (v === null) delete e.opening; else e.opening = v;
       saveAppState(); pushToGoogleSheets('Day_Cash', { date, opening: v });
       renderSalesSummary();
+    }
+    // ---- Drawer count by denomination ----
+    const DENOMS = [1000, 500, 200, 100, 50, 20, 10, 5, 1, 0.25];
+    let _denomDate = '';
+    function openDenominations(date) {
+      _denomDate = date || (document.getElementById('summary-date-filter') || {}).value || getTodayDateStr();
+      const saved = ((appState.dayCash || {})[_denomDate] || {}).denoms || {};
+      document.getElementById('denom-title').textContent = `Count the drawer · ${_denomDate}`;
+      document.getElementById('denom-rows').innerHTML = DENOMS.map(d => {
+        const label = d >= 20 && [1000, 500, 200, 100, 50, 20].includes(d) && d !== 20 ? `₱${d} bill` : d === 20 ? '₱20 (bill or coin)' : d === 0.25 ? '25¢ coin' : `₱${d} coin`;
+        return `<tr class="border-t border-stone-100"><td class="py-1.5 font-semibold">${label}</td>
+          <td class="py-1.5 px-2"><input type="number" min="0" step="1" inputmode="numeric" data-d="${d}" value="${saved[d] || ''}" oninput="denomRecalc()" class="w-full text-center font-mono font-bold border border-stone-300 rounded-lg px-2 py-1.5" /></td>
+          <td class="py-1.5 text-right font-mono" id="denom-sub-${String(d).replace('.', '_')}">₱0.00</td></tr>`;
+      }).join('');
+      denomRecalc(); openModal('denom-modal');
+    }
+    function denomRecalc() {
+      let total = 0;
+      document.querySelectorAll('#denom-rows input').forEach(i => { const d = parseFloat(i.dataset.d), n = Math.max(0, parseInt(i.value) || 0); const sub = d * n; total += sub; document.getElementById('denom-sub-' + String(d).replace('.', '_')).textContent = formatPHP(sub); });
+      total = Math.round(total * 100) / 100;
+      document.getElementById('denom-total').textContent = formatPHP(total);
+      const expected = openingFor(_denomDate) + cashMovementFor(_denomDate);
+      const bd = cashBreakdownFor(_denomDate); const L = (l, v, neg) => `<div class="flex justify-between ${neg ? 'text-rose-700' : ''}"><span>${l}</span><span class="font-mono">${neg ? '-' : ''}${formatPHP(v)}</span></div>`;
+      document.getElementById('denom-flow').innerHTML = L('Cash box (opening)', openingFor(_denomDate)) + L('Cash from management', bd.mgmtIn) + L('Cash daily sales, order slip only', bd.osOnly) + L('Cash daily sales, with invoice', bd.withSI) + L('A/R payments', bd.arPay) + L('Collection payments', bd.collections) + L('Less purchases', bd.purchases, 1) + L('Cash advances by employees', bd.advances, 1) + L('Cash out by management', bd.mgmtOut, 1);
+      document.getElementById('denom-expected').textContent = formatPHP(expected);
+      const diff = Math.round((total - expected) * 100) / 100; const v = document.getElementById('denom-var');
+      v.textContent = Math.abs(diff) < 0.01 ? '₱0.00 (balanced)' : diff > 0 ? `+${formatPHP(diff)} over` : `(${formatPHP(-diff)}) short`;
+      v.className = `font-mono font-extrabold ${Math.abs(diff) < 0.01 ? 'text-emerald-700' : 'text-rose-700'}`;
+      return total;
+    }
+    function saveDenominations() {
+      const total = denomRecalc(); const den = {};
+      document.querySelectorAll('#denom-rows input').forEach(i => { const n = Math.max(0, parseInt(i.value) || 0); if (n) den[i.dataset.d] = n; });
+      const e = appState.dayCash[_denomDate] = appState.dayCash[_denomDate] || {};
+      e.actual = total; e.denoms = den;
+      saveAppState(); pushToGoogleSheets('Day_Cash', { date: _denomDate, actual: total, denoms: den });
+      closeModal('denom-modal');
+      const f = document.getElementById('summary-date-filter'); if (f && !f.value) f.value = _denomDate;
+      try { renderSalesSummary(); calculateDrawerVariance(); } catch (err) {}
+      showToast(`Drawer counted: ${formatPHP(total)}. This stays in the drawer as the next opening float.`);
+    }
+    function denomPrintHtml(date) {
+      const dn = ((appState.dayCash || {})[date] || {}).denoms; if (!dn || !Object.keys(dn).length) return '';
+      const rows = DENOMS.filter(d => dn[d]).map(d => `<div class="flex justify-between"><span>${d === 0.25 ? '25¢' : '₱' + d} × ${dn[d]}</span><span class="font-mono">${formatPHP(d * dn[d])}</span></div>`).join('');
+      return `<div class="mt-1.5 pt-1 border-t border-slate-300 text-[10px]"><div class="font-bold">Drawer count by denomination</div>${rows}</div>`;
     }
     function saveActualCount() {
       const date = document.getElementById('summary-date-filter').value || getTodayDateStr();
@@ -7070,7 +7243,11 @@
         mgmtCashOutTotal;
 
       document.getElementById('box-mgmt-inflows').textContent = `+${formatPHP(mgmtInflowsTotal)}`;
-      document.getElementById('box-cash-sales').textContent = `+${formatPHP(cashInFromOps)}`;
+      const bd = cashBreakdownFor(targetDate);
+      document.getElementById('box-sales-os').textContent = `+${formatPHP(bd.osOnly)}`;
+      document.getElementById('box-sales-si').textContent = `+${formatPHP(bd.withSI)}`;
+      document.getElementById('box-ar-pay').textContent = `+${formatPHP(bd.arPay)}`;
+      document.getElementById('box-collections').textContent = `+${formatPHP(bd.collections)}`;
       document.getElementById('box-purchases-out').textContent = `-${formatPHP(drawerPurchasesOut)}`;
       document.getElementById('box-advances-out').textContent = `-${formatPHP(staffAdvancesOut)}`;
       document.getElementById('box-mgmt-out').textContent = `-${formatPHP(mgmtCashOutTotal)}`;
@@ -7997,7 +8174,7 @@
 
       const openFloat = formatPHP(openingFor(targetDate));
       const boxMgmtIn = document.getElementById('box-mgmt-inflows').textContent;
-      const boxCashSales = document.getElementById('box-cash-sales').textContent;
+      const gT = id => document.getElementById(id).textContent;
       const boxPurchasesOut = document.getElementById('box-purchases-out').textContent;
       const boxAdvancesOut = document.getElementById('box-advances-out').textContent;
       const boxMgmtOut = document.getElementById('box-mgmt-out').textContent;
@@ -8040,12 +8217,16 @@
               <div class="space-y-1 text-[11px]">
                 <div class="flex justify-between"><span>Base Float:</span><span class="font-mono">${openFloat}</span></div>
                 <div class="flex justify-between"><span>Mgmt Cash Box Inflows:</span><span class="font-mono">${boxMgmtIn}</span></div>
-                <div class="flex justify-between"><span>Cash Sales/A/R/Col:</span><span class="font-mono">${boxCashSales}</span></div>
+                <div class="flex justify-between"><span>Cash sales, OS only:</span><span class="font-mono">${gT('box-sales-os')}</span></div>
+                <div class="flex justify-between"><span>Cash sales, with invoice:</span><span class="font-mono">${gT('box-sales-si')}</span></div>
+                <div class="flex justify-between"><span>A/R payments:</span><span class="font-mono">${gT('box-ar-pay')}</span></div>
+                <div class="flex justify-between"><span>Collection payments:</span><span class="font-mono">${gT('box-collections')}</span></div>
                 <div class="flex justify-between"><span>Purchases (Cash Box):</span><span class="font-mono">${boxPurchasesOut}</span></div>
                 <div class="flex justify-between"><span>Employee Advances:</span><span class="font-mono">${boxAdvancesOut}</span></div>
                 <div class="flex justify-between"><span>Cash Out to Mgmt:</span><span class="font-mono">${boxMgmtOut}</span></div>
                 <div class="flex justify-between font-extrabold text-xs border-t border-slate-800 pt-1"><span>EXPECTED BOX CASH:</span><span class="font-mono">${boxExpected}</span></div>
                 <div class="flex justify-between text-[10px] pt-0.5"><span>Count Variance:</span><span class="font-mono font-bold">${variance}</span></div>
+                ${denomPrintHtml(targetDate)}
               </div>
             </div>
           </div>
