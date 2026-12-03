@@ -3171,9 +3171,15 @@
 
       const requestApproval = () => askForm({
         title: 'Owner approval needed', cancelable: true, submit: 'Approve',
-        note: 'The owner enters their name and PIN to approve this one action.',
-        fields: [{ key: 'name', label: 'Owner name', type: 'text' }, { key: 'pin', label: 'Owner PIN', type: 'password' }]
+        note: 'Ask the owner for an approval code (Access menu, Approval code on the owner\'s own device). It works once.',
+        fields: [{ key: 'code', label: 'Approval code (6 digits)', type: 'text' }]
       });
+      const showApprovalCode = async () => {
+        try {
+          const out = await postPosAction(posUrl, posKey, 'Approval_Code', {});
+          await askForm({ title: 'Approval code', cancelable: false, submit: 'Done', note: `Read this code to the staff member: ${out.code}. It works once and expires in ${Math.round((out.seconds || 120) / 60)} minutes. Your PIN stays private.`, fields: [] });
+        } catch (err) { showToast(err.message || 'Could not get a code.'); }
+      };
 
       const loadStaff = async () => {
         setStaffLoading(true);
@@ -4663,7 +4669,7 @@
                   ...(authUser ? [{ label: 'Change my PIN', onClick: handleChangePin }, { label: 'Sign out', onClick: handleSignOut }] : []),
                   ...(!authUser && authInfo.authRequired ? [{ label: 'Sign in', onClick: () => ensureSignedIn(true).then(ok => { if (ok) refreshPosData(true); }) }] : []),
                   ...(authInfo.setupNeeded ? [{ label: 'Create owner account', hint: 'first step', onClick: handleSetupOwner }] : []),
-                  ...(isOwner && authInfo.authRequired ? [{ label: 'Staff & access', hint: 'owner', onClick: openStaff }] : []),
+                  ...(isOwner && authInfo.authRequired ? [{ label: 'Staff & access', hint: 'owner', onClick: openStaff }, { label: 'Approval code', hint: 'for staff', onClick: showApprovalCode }] : []),
                   ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
                 ]} />
                 {showRight && <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
