@@ -348,6 +348,7 @@
             <span class="block text-[10px] text-amber-800" id="loaded-tab-slips">Consolidated slips: OS-1001</span>
           </div>
           <div class="flex items-center gap-1.5">
+            <button type="button" id="loaded-tab-move" onclick="openMoveTable(currentOrder.activeTabId)" class="hidden px-2 py-1 rounded-lg bg-white hover:bg-stone-100 border border-amber-400 text-amber-950 font-bold text-[10px]"><i class="fa-solid fa-arrows-left-right mr-1"></i>Change table</button>
             <button type="button" onclick="previewActiveTabRunningBill()" class="px-2 py-1 rounded-lg bg-white hover:bg-stone-100 border border-amber-400 text-amber-950 font-bold text-[10px]">
               <i class="fa-solid fa-receipt mr-1"></i>Pre-Bill
             </button>
@@ -378,6 +379,10 @@
               <span id="si-label" class="font-semibold">Service Invoice #:</span>
               <span id="active-si-preview" class="font-mono font-extrabold">SI-0501</span>
             </div>
+            <label id="si-toggle-wrap" class="mt-1.5 flex items-center gap-2 text-[11px] font-bold text-slate-700 bg-stone-50 border border-stone-200 px-2.5 py-1.5 rounded-lg cursor-pointer">
+              <input type="checkbox" id="si-toggle" checked onchange="setIssueSI(this.checked)" class="w-4 h-4 accent-emerald-800" />
+              <span>Issue a Service Invoice with this sale <span class="font-normal text-slate-500">(leave off to keep it as an Order Slip)</span></span>
+            </label>
           </div>
 
           <div id="order-type-detail-container"></div>
@@ -1484,6 +1489,22 @@
             <i class="fa-solid fa-check-double"></i> Issue SI & Check-Out
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="move-table-modal" class="fixed inset-0 bg-slate-900/60 z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-3">
+      <h3 class="text-base font-extrabold text-emerald-950">Move this tab to another table</h3>
+      <p class="text-xs text-slate-600" id="mt-from">Now at: </p>
+      <div>
+        <label class="block text-[11px] font-bold mb-1">New table</label>
+        <select id="mt-select" onchange="moveTableHint()" class="w-full px-3 py-3 rounded-xl border border-stone-300 text-sm font-semibold bg-white"></select>
+        <p id="mt-hint" class="text-[11px] mt-1.5 text-slate-500"></p>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeModal('move-table-modal')" class="px-3 py-2 rounded-xl bg-stone-100 text-xs font-bold">Cancel</button>
+        <button type="button" id="mt-go" onclick="confirmMoveTable()" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Move tab</button>
       </div>
     </div>
   </div>
@@ -3661,7 +3682,10 @@
 
     // Order Slip is always made at the time of the sale. A Service Invoice goes with it only when it is paid right now.
     // Charged orders (Client A/R, Staff charge, Room charge) get the SI later, when the account is settled.
-    function autoClass() { return /^(Charge \/ A\/R|Employee Charge|Room Charge)$/.test(currentOrder.paymentMethod || '') ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)'; }
+    let issueSI = true; try { issueSI = localStorage.getItem('eyns_issue_si') !== '0'; } catch (e) {}
+    function isChargedMethod() { return /^(Charge \/ A\/R|Employee Charge|Room Charge)$/.test(currentOrder.paymentMethod || ''); }
+    function autoClass() { return (isChargedMethod() || !issueSI) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)'; }
+    function setIssueSI(on) { issueSI = !!on; try { localStorage.setItem('eyns_issue_si', on ? '1' : '0'); } catch (e) {} autoClassify(); }
     function autoClassify() { setSalesClassification(autoClass()); }
     function setSalesClassification(classification) {
       currentOrder.salesClassification = classification;
@@ -3685,15 +3709,18 @@
         if (siPreview) siPreview.textContent = appState.siHeld ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : 'SI (on save)';
       } else {
         if (siRow) siRow.classList.remove('hidden');
-        const sl = document.getElementById('si-label'); if (sl) sl.textContent = 'Charged: Order Slip only';
-        if (siPreview) siPreview.textContent = 'SI when paid';
+        const sl = document.getElementById('si-label');
+        if (isChargedMethod()) { if (sl) sl.textContent = 'Charged: Order Slip only'; if (siPreview) siPreview.textContent = 'SI when paid'; }
+        else { if (sl) sl.textContent = 'Paid now: Order Slip only'; if (siPreview) siPreview.textContent = 'No invoice'; }
       }
+      { const tw = document.getElementById('si-toggle-wrap'), tg = document.getElementById('si-toggle');
+        if (tw) tw.classList.toggle('hidden', isChargedMethod()); if (tg) tg.checked = issueSI; }
 
       if (finalizeBtnText && currentOrder.orderType !== 'Room Charge' && currentOrder.paymentMethod !== 'Room Charge') {
         finalizeBtnText.textContent = currentOrder.activeTabId
           ? 'Bill Out Consolidated Tab'
           : classification === 'Takeouts (OS Only)'
-            ? 'Bill Out Takeout (OS Only)'
+            ? 'Bill Out (Order Slip only)'
             : 'Bill Out & Issue SI';
       }
     }
@@ -3741,7 +3768,7 @@
           finalizeBtnText.textContent = currentOrder.activeTabId
             ? 'Bill Out Consolidated Tab'
             : currentOrder.salesClassification === 'Takeouts (OS Only)'
-              ? 'Bill Out Takeout (OS Only)'
+              ? 'Bill Out (Order Slip only)'
               : 'Bill Out & Issue SI';
         }
       }
@@ -3890,6 +3917,7 @@
 
       if (tab) {
         banner.classList.remove('hidden');
+        { const mv = document.getElementById('loaded-tab-move'); if (mv) mv.classList.toggle('hidden', tab.orderType !== 'Dine-In'); }
         document.getElementById('loaded-tab-title').textContent = `${tab.id} • ${tab.targetLabel}`;
         document.getElementById('loaded-tab-slips').textContent = `Slips: ${(tab.osNumbers || []).join(', ')} • Opened ${tab.openedAt}`;
         badge.classList.remove('hidden');
@@ -3987,6 +4015,51 @@
       showToast(`Parked ${osId} under ${newTab.id} (${targetLabel})! Decide payment/charge at final Bill Out.`);
     }
 
+
+    // ---- Move a parked tab to another table (customers change seats) ----
+    let _mtTab = null;
+    function openMoveTable(tabId) {
+      const tab = (appState.parkedTabs || []).find(t => t.id === tabId); if (!tab || tab.orderType !== 'Dine-In') return;
+      _mtTab = tabId;
+      document.getElementById('mt-from').textContent = `Now at: ${tab.targetLabel}. The guests' order and bill move with the tab.`;
+      const used = {}; (appState.parkedTabs || []).forEach(t => { if (t.id !== tabId && t.orderType === 'Dine-In') used[String(t.targetLabel).toLowerCase()] = t.id; });
+      let o = '';
+      for (let i = 1; i <= 15; i++) { const v = `Table #${i}`; if (v === tab.targetLabel) continue; o += `<option value="${v}">${v}${used[v.toLowerCase()] ? ' (has an open tab)' : ''}</option>`; }
+      document.getElementById('mt-select').innerHTML = o; moveTableHint(); openModal('move-table-modal');
+    }
+    function moveTableHint() {
+      const v = document.getElementById('mt-select').value;
+      const other = (appState.parkedTabs || []).find(t => t.id !== _mtTab && t.orderType === 'Dine-In' && String(t.targetLabel).toLowerCase() === v.toLowerCase());
+      document.getElementById('mt-hint').textContent = other ? `${v} already has an open tab. Moving will combine the two tabs into one bill.` : 'The table is free.';
+      document.getElementById('mt-go').textContent = other ? 'Combine tabs' : 'Move tab';
+    }
+    function confirmMoveTable() {
+      if (!tapLock('movetable', 1500)) return;
+      const tabs = appState.parkedTabs || []; const tab = tabs.find(t => t.id === _mtTab); if (!tab) return;
+      const to = document.getElementById('mt-select').value; const from = tab.targetLabel;
+      const other = tabs.find(t => t.id !== tab.id && t.orderType === 'Dine-In' && String(t.targetLabel).toLowerCase() === to.toLowerCase());
+      const wasLoaded = currentOrder.activeTabId === tab.id;
+      // The tab on screen may have items not yet saved to the tab. Keep them.
+      if (wasLoaded) tab.items = currentOrder.items.map(i => ({ ...i }));
+      let keep = tab;
+      if (other) {
+        tab.items.forEach(ni => {
+          const m = other.items.find(ei => ei.id === ni.id && (ei.note || '') === (ni.note || ''));
+          if (m) { m.qty += ni.qty; m.log = (m.log || []).concat(ni.log || []); } else other.items.push({ ...ni });
+        });
+        other.osNumbers = Array.from(new Set((other.osNumbers || []).concat(tab.osNumbers || [])));
+        appState.parkedTabs = tabs.filter(t => t.id !== tab.id); keep = other;
+      } else tab.targetLabel = to;
+      keep.moves = (keep.moves || []).concat([{ at: new Date().toISOString(), by: appState.cashier || '', from, to, combined: !!other }]);
+      if (wasLoaded) {
+        currentOrder.activeTabId = keep.id; currentOrder.tableNumber = keep.targetLabel; currentOrder.items = keep.items.map(i => ({ ...i }));
+        setOrderType(currentOrder.orderType); updateLoadedTabBanner(); renderCart();
+      }
+      saveAppState(); pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
+      closeModal('move-table-modal'); try { renderParkedTabsGrid(); } catch (e) {}
+      showToast(other ? `${from} combined into ${to}.` : `Moved from ${from} to ${to}.`);
+    }
+
     function openParkedTabsModal() {
       renderParkedTabsGrid();
       openModal('parked-tabs-modal');
@@ -4046,6 +4119,7 @@
                 <span>CONSOLIDATED SUBTOTAL:</span>
                 <span class="font-mono text-base text-emerald-900">${formatPHP(subTotal)}</span>
               </div>
+              ${tab.orderType === 'Dine-In' ? `<button type="button" onclick="openMoveTable('${tab.id}')" class="w-full py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-700 font-bold text-[11px]"><i class="fa-solid fa-arrows-left-right mr-1"></i>Change table</button>` : ''}
               <div class="grid grid-cols-3 gap-1.5">
                 <button type="button" onclick="printParkedTabRunningBill('${tab.id}')" class="py-2 px-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-[11px] flex items-center justify-center gap-1">
                   <i class="fa-solid fa-print"></i> Pre-Bill
@@ -4321,7 +4395,7 @@
           finalizeBtnText.textContent = currentOrder.activeTabId
             ? 'Bill Out Consolidated Tab'
             : currentOrder.salesClassification === 'Takeouts (OS Only)'
-              ? 'Bill Out Takeout (OS Only)'
+              ? 'Bill Out (Order Slip only)'
               : 'Bill Out & Issue SI';
         }
       }
@@ -8041,6 +8115,12 @@
       });
 
       const cashCol = dayCollections.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
+      const colSum = f => dayCollections.filter(f).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+      const roomDep = colSum(c => /Hotel Room Deposit/i.test(c.type || ''));
+      const allDep = colSum(() => true);
+      const depApplied = dayTx.reduce((a, t) => a + depositCredit(t), 0);
+      const osOnlySales = dayTx.filter(t => t.source !== 'A/R Collection' && t.source !== 'Hotel' && t.source !== 'Collection Settlement' && t.salesClassification === 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
+      const siSales = dayTx.filter(t => t.source !== 'A/R Collection' && t.source !== 'Hotel' && t.source !== 'Collection Settlement' && t.salesClassification !== 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
       const mgmtIn = dayCashBoxIn.reduce((s, c) => s + c.amount, 0);
       const mgmtOut = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
       const drawerPurchases = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
@@ -8054,7 +8134,7 @@
         dine_in_sales: restoSI,
         takeout_sales: takeouts,
         hotel_sales: hotelSI,
-        ar_collections: arCol + cashCol,
+        ar_collections: arCol,
         total_cash_in: cashSales + arCol + cashCol + mgmtIn,
         spot_purchases: drawerPurchases,
         supplier_payouts: 0,
@@ -8065,7 +8145,15 @@
         variance: actual - expected,
         gcash_total: gcash,
         card_bank_total: card,
-        new_ar_charges: newAr
+        new_ar_charges: newAr,
+        os_only_sales: osOnlySales,
+        si_sales: siSales,
+        deposits_collected: allDep,
+        deposits_cash: cashCol,
+        deposits_non_cash: allDep - cashCol,
+        reservation_deposits: roomDep,
+        event_deposits: allDep - roomDep,
+        deposits_applied_to_bills: depApplied
       });
 
       showToast(`Z-Reading for ${targetDate} posted to Daily_Sales_Summary!`);
