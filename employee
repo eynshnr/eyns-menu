@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EYNS Employee Management</title>
+<style>
+  :root { --ink:#0f172a; --mute:#64748b; --line:#d6ddd8; --pine:#064e3b; --pine2:#065f46; --mint:#ecf5ef; --gold:#f59e0b; --rose:#be123c; --bg:#f6f7f5; --card:#fff; --pink:#fbe9ea; --yel:#fff8c5; --grn:#e3f1e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); font-size:13px; }
+  button { font:inherit; cursor:pointer; }
+  input, select, textarea { font:inherit; color:inherit; }
+  .hidden { display:none !important; }
+  .top { background:var(--pine); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:30; }
+  .top h1 { font-size:16px; margin:0; font-weight:800; }
+  .top .sub { color:#a7f3d0; font-size:11px; }
+  .tabs { display:flex; gap:4px; margin-left:12px; }
+  .tab { background:transparent; border:0; color:#d1fae5; padding:7px 12px; border-radius:8px; font-weight:700; }
+  .tab.on { background:#fff; color:var(--pine); }
+  .sp { flex:1; }
+  .btn { border:1px solid var(--line); background:#fff; color:var(--ink); padding:7px 12px; border-radius:9px; font-weight:700; }
+  .btn:hover { background:#f1f5f2; }
+  .btn.pri { background:var(--pine2); border-color:var(--pine2); color:#fff; }
+  .btn.pri:hover { background:var(--pine); }
+  .btn.gold { background:var(--gold); border-color:var(--gold); color:#2b1b00; }
+  .btn.danger { color:var(--rose); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .wrap { padding:14px 16px; max-width:100%; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .note { color:var(--mute); font-size:11px; }
+  .warn { background:#fff7e0; border:1px solid #f0d78a; color:#6b4e00; padding:8px 10px; border-radius:9px; margin-bottom:10px; font-size:12px; }
+  .ok { background:#e8f6ec; border:1px solid #b7dfc2; color:#14532d; padding:8px 10px; border-radius:9px; margin-bottom:10px; font-size:12px; }
+  .gridwrap { overflow:auto; border:1px solid var(--line); border-radius:10px; background:#fff; max-height:calc(100vh - 220px); }
+  table.g { border-collapse:separate; border-spacing:0; font-size:12px; }
+  table.g th, table.g td { border-right:1px solid #e3e8e5; border-bottom:1px solid #e3e8e5; padding:2px 3px; white-space:nowrap; text-align:center; }
+  table.g thead th { position:sticky; z-index:5; background:#d9ecdf; font-weight:800; }
+  table.g thead tr.r1 th { top:0; }
+  table.g thead tr.r2 th { top:25px; font-weight:700; font-size:11px; }
+  table.g td.nm, table.g th.nm { position:sticky; left:0; z-index:6; background:#fff; text-align:left; min-width:150px; font-weight:700; padding-left:6px; }
+  table.g thead th.nm { z-index:8; background:#d9ecdf; }
+  table.g tr.tot td { position:sticky; bottom:0; background:#f1f5f2; font-weight:800; z-index:4; border-top:2px solid #94a3a0; }
+  table.g tr.tot td.nm { z-index:7; }
+  .g input[type=number] { width:48px; border:1px solid transparent; background:transparent; text-align:center; padding:3px 1px; border-radius:5px; }
+  .g input.m { width:66px; }
+  .g input:focus { outline:2px solid #34d399; background:#fff; border-color:#34d399; }
+  .g input:hover { border-color:#cbd5d0; }
+  .g input:disabled { color:#475569; background:transparent; border-color:transparent; }
+  .c-pink { background:var(--pink); } .c-yel { background:var(--yel); } .c-grn { background:var(--grn); }
+  .num { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .neg { color:var(--rose); font-weight:800; }
+  .pos { color:#14532d; }
+  table.t { border-collapse:collapse; width:100%; }
+  table.t th, table.t td { border-bottom:1px solid #e3e8e5; padding:6px 8px; text-align:left; vertical-align:middle; }
+  table.t th { background:#f1f5f2; font-size:11px; color:var(--mute); }
+  table.t input, table.t select { width:100%; padding:5px 6px; border:1px solid var(--line); border-radius:7px; background:#fff; }
+  table.t input.s { width:70px; }
+  .login { max-width:360px; margin:12vh auto; background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; }
+  .login h2 { margin:0 0 4px; }
+  .login label { display:block; font-weight:700; margin:10px 0 3px; }
+  .login input { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:9px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px; border-radius:10px; z-index:100; max-width:90vw; }
+  .toast.err { background:var(--rose); }
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi div { background:#f1f5f2; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .kpi b { display:block; font-size:16px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .kpi span { font-size:10px; color:var(--mute); }
+  #print-area { display:none; }
+  @media print {
+    body * { visibility:hidden; }
+    #print-area, #print-area * { visibility:visible; }
+    #print-area { display:block; position:absolute; left:0; top:0; width:100%; }
+    .slip { page-break-after:always; border:1px solid #333; padding:14px; margin:0 0 10px; font-size:12px; }
+    .slip:last-child { page-break-after:auto; }
+    table.pt { border-collapse:collapse; width:100%; font-size:10px; }
+    table.pt th, table.pt td { border:1px solid #555; padding:3px 4px; text-align:right; }
+    table.pt th:first-child, table.pt td:first-child { text-align:left; }
+    @page { size: landscape; margin: 10mm; }
+  }
+</style>
+</head>
+<body>
+
+<div id="screen-setup" class="login hidden">
+  <h2>Connect the Employee app</h2>
+  <p class="note">Paste the web app address of the Employee Management script (Deploy &gt; Manage deployments &gt; Web app URL). You only do this once on this device.</p>
+  <label>Web app address</label>
+  <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+  <p style="margin-top:14px"><button class="btn pri" onclick="saveUrl()">Connect</button></p>
+</div>
+
+<div id="screen-login" class="login hidden">
+  <h2>EYNS Employee Management</h2>
+  <p class="note">Owner only. Use your owner name and PIN from the POS.</p>
+  <form onsubmit="doLogin(event)">
+    <label>Name</label><input id="lg-name" autocomplete="username" />
+    <label>PIN</label><input id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" />
+    <p style="margin-top:14px;display:flex;gap:8px"><button class="btn pri" type="submit">Sign in</button><button class="btn" type="button" onclick="changeUrl()">Change address</button></p>
+  </form>
+</div>
+
+<div id="screen-app" class="hidden">
+  <div class="top">
+    <div><h1>EYNS Employee Management</h1><div class="sub">Weekly payroll</div></div>
+    <div class="tabs">
+      <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
+      <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
+      <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
+    </div>
+    <div class="sp"></div>
+    <span class="sub" id="who"></span>
+    <button class="btn" onclick="signOut()">Sign out</button>
+  </div>
+
+  <div class="wrap" id="v-pay">
+    <div class="bar">
+      <label><b>Week</b> <select id="run-sel" onchange="openRun(this.value)" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
+      <button class="btn pri" onclick="newWeek()">+ New week</button>
+      <span class="sp"></span>
+      <button class="btn" id="b-pull" onclick="pullPos()">Pull advances and charges from POS</button>
+      <button class="btn pri" id="b-save" onclick="saveRun()">Save draft</button>
+      <button class="btn gold" id="b-fin" onclick="finalizeRun()">Finalize week</button>
+      <button class="btn" id="b-reopen" onclick="reopenRun()">Reopen</button>
+      <button class="btn" onclick="printSheet()">Print payroll sheet</button>
+      <button class="btn" onclick="printSlips()">Print payslips</button>
+      <button class="btn danger" id="b-del" onclick="deleteRun()">Delete draft</button>
+    </div>
+    <div id="pay-msg"></div>
+    <div id="pay-empty" class="card hidden"><b>No week open.</b> <span class="note">Press "+ New week" and choose the first day of the week. Employees are added on the Employees tab.</span></div>
+    <div id="pay-body" class="hidden">
+      <div class="kpi" id="pay-kpi"></div>
+      <div class="gridwrap"><table class="g" id="grid"></table></div>
+      <p class="note" style="margin-top:6px">Days: 1 = a full day, 1.5 = a day and a half, 0.5 = half day. Net salary = subtotal less deductions less the previous balance. Deferral = the part you choose not to take from this week's pay; it becomes next week's previous balance. Adjusted salary = net salary + deferral.</p>
+      <div class="card" style="margin-top:10px"><b>Notes for this week</b><textarea id="run-notes" rows="2" style="width:100%;margin-top:6px;padding:7px;border:1px solid var(--line);border-radius:9px" oninput="dirty=true"></textarea></div>
+    </div>
+  </div>
+
+  <div class="wrap hidden" id="v-emp">
+    <div class="card">
+      <b>Employees</b> <span class="note">Rates are per day. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</span>
+      <div style="overflow:auto;margin-top:8px"><table class="t" id="emp-table"></table></div>
+      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button></p>
+    </div>
+  </div>
+
+  <div class="wrap hidden" id="v-mon">
+    <div class="card">
+      <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted. "Send to Financials" fills the Salaries and Employer share boxes in the POS Financials for that month.</span>
+      <div style="overflow:auto;margin-top:8px"><table class="t" id="mon-table"></table></div>
+    </div>
+  </div>
+</div>
+
+<div id="print-area"></div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+// ============================================================ basics
+const URL_KEY = 'eyns_emp_api_v1';
+const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
+let API = ''; let TOKEN = ''; let employees = []; let runs = []; let cur = null; let dirty = false; let months = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const P = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const sum = a => (a || []).reduce((x, y) => x + (Number(y) || 0), 0);
+const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), err ? 6000 : 3000); }
+function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function ssGet(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} }
+
+async function api(action, data) {
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) });
+  const out = await r.json(); if (out && out.code === 'LOGIN_REQUIRED') { signOut(true); }
+  return out;
+}
+async function apiGet(action, params) {
+  const q = new URLSearchParams(Object.assign({ action, token: TOKEN, _t: Date.now() }, params || {}));
+  const r = await fetch(API + (API.includes('?') ? '&' : '?') + q.toString()); const out = await r.json();
+  if (out && out.code === 'LOGIN_REQUIRED') signOut(true); return out;
+}
+
+// ============================================================ start, sign-in
+function start() {
+  API = lsGet(URL_KEY) || DEFAULT_API; TOKEN = ssGet('eyns_emp_tok');
+  ['screen-setup', 'screen-login', 'screen-app'].forEach(i => $(i).classList.add('hidden'));
+  if (!API) { $('screen-setup').classList.remove('hidden'); return; }
+  if (!TOKEN) { $('screen-login').classList.remove('hidden'); return; }
+  enterApp();
+}
+function saveUrl() { const v = $('api-url').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(v)) { toast('That is not a web app address ending in /exec.', true); return; } lsSet(URL_KEY, v); start(); }
+function changeUrl() { lsSet(URL_KEY, ''); const v = prompt('Web app address of the Employee script:', DEFAULT_API); if (v && /^https:\/\/script\.google\.com\/.+\/exec/.test(v.trim())) lsSet(URL_KEY, v.trim()); start(); }
+async function doLogin(ev) {
+  ev.preventDefault();
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', data: { name: $('lg-name').value.trim(), pin: $('lg-pin').value } }) });
+    const out = await r.json();
+    if (!out.ok) { toast(out.error || 'Could not sign in.', true); return; }
+    TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name); $('lg-pin').value = ''; start();
+  } catch (e) { toast('No connection, or the address is wrong.', true); }
+}
+function signOut(expired) { TOKEN = ''; ssSet('eyns_emp_tok', ''); if (expired) toast('Please sign in again.', true); start(); }
+async function enterApp() {
+  $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
+  await loadEmployees(); await loadRuns(); renderEmployees();
+  if (runs.length) openRun(runs[0].id); else renderRun();
+  showTab('pay');
+}
+function showTab(t) {
+  ['pay', 'emp', 'mon'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  if (t === 'mon') loadMonths();
+}
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ============================================================ employees
+async function loadEmployees() { const o = await apiGet('employees'); if (o.ok) employees = o.employees; else toast(o.error || 'Could not load employees.', true); }
+function renderEmployees() {
+  const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
+  $('emp-table').innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
+}
+function empRow(e, i) {
+  const n = (k, cls) => `<td><input class="${cls || 's'}" type="number" step="0.01" min="0" value="${e[k] || ''}" onchange="empSet(${i},'${k}',this.value)"></td>`;
+  return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
+    <td><input value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td><input value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
+    <td><input value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent')}${n('sss')}${n('pagibig')}${n('philhealth')}
+    <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
+    <td><button class="btn pri" onclick="saveEmp(${i})">Save</button></td></tr>`;
+}
+function empSet(i, k, v) {
+  const num = ['rateRest', 'ratePrep', 'rateEvent', 'sss', 'pagibig', 'philhealth', 'sort'];
+  employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : (k === 'active' ? !!v : v); employees[i]._dirty = true;
+}
+function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
+async function saveEmp(i) {
+  const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
+  const o = await api('employee_save', e); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
+  e.id = o.id; e._dirty = false; toast(e.name + ' saved.'); await loadEmployees(); renderEmployees();
+}
+
+// ============================================================ weeks
+async function loadRuns() { const o = await apiGet('runs'); if (o.ok) { runs = o.runs; fillRunSel(); } else toast(o.error || 'Could not load weeks.', true); }
+function fillRunSel() { $('run-sel').innerHTML = runs.map(r => `<option value="${esc(r.id)}" ${cur && cur.id === r.id ? 'selected' : ''}>${fmtRange(r.start, r.end)} · ${esc(r.status)}</option>`).join('') || '<option value="">No weeks yet</option>'; }
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtD(s) { const [y, m, d] = s.split('-').map(Number); return MON[m - 1] + ' ' + d; }
+function fmtRange(a, b) { return fmtD(a) + ' to ' + fmtD(b) + ', ' + b.slice(0, 4); }
+function addDays(s, n) { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s + 'T00:00:00Z').getUTCDay()]; }
+
+function blankLine(e, carry) {
+  const last = (carry.last || {})[e.id] || {};
+  return { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
+    ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: last.sss != null ? last.sss : e.sss, pagibig: last.pagibig != null ? last.pagibig : e.pagibig, philhealth: last.philhealth != null ? last.philhealth : e.philhealth, loan: 0,
+    prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
+}
+async function newWeek() {
+  if (dirty && !confirm('You have unsaved changes in this week. Start a new week anyway?')) return;
+  const finals = runs.filter(r => true).map(r => r.end).sort(); const def = finals.length ? addDays(finals[finals.length - 1], 1) : new Date().toISOString().slice(0, 10);
+  const s = prompt('First day of the week (YYYY-MM-DD). The week runs for 7 days.', def); if (!s) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) { toast('Use the format YYYY-MM-DD.', true); return; }
+  const end = addDays(s, 6); const clash = runs.find(r => r.start <= end && r.end >= s); if (clash) { toast('That overlaps the week ' + fmtRange(clash.start, clash.end) + '.', true); return; }
+  const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
+  const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
+  cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {})) };
+  dirty = true; renderRun();
+  $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + $('pay-msg').innerHTML;
+}
+async function openRun(id) {
+  if (!id) return;
+  if (dirty && !confirm('You have unsaved changes. Leave without saving?')) { fillRunSel(); return; }
+  const o = await apiGet('run', { run_id: id }); if (!o.ok) { toast(o.error || 'Could not open the week.', true); return; }
+  cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
+  // employees added after the week was created
+  dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
+}
+function normInputs(i) { const a = x => { const r = Array.isArray(x) ? x.slice(0, 7) : []; while (r.length < 7) r.push(0); return r; };
+  return Object.assign({ rateRest: 0, ratePrep: 0, rateEv: 0, bonus: 0, charge: 0, late: 0, sss: 0, pagibig: 0, philhealth: 0, loan: 0, prevBalance: 0, deferral: 0, deductionIds: [] }, i, { rest: a(i.rest), prep: a(i.prep), ev: a(i.ev), ca: a(i.ca) }); }
+
+// same arithmetic as the script (the script is the one that counts when saving)
+function calc(i) {
+  const restSal = r2(sum(i.rest) * (+i.rateRest || 0)), prepSal = r2(sum(i.prep) * (+i.ratePrep || 0)), evSal = r2(sum(i.ev) * (+i.rateEv || 0));
+  const gross = r2(restSal + prepSal + evSal + (+i.bonus || 0));
+  const dedSub = r2(sum(i.ca) + (+i.charge || 0) + (+i.late || 0) + (+i.sss || 0) + (+i.pagibig || 0) + (+i.philhealth || 0) + (+i.loan || 0));
+  const prev = r2(i.prevBalance), net = r2(gross - dedSub - prev);
+  const deferral = Math.min(Math.max(0, r2(i.deferral)), r2(dedSub + prev)); const adjusted = r2(net + deferral);
+  return { restSal, prepSal, evSal, gross, dedSub, prev, net, deferral, adjusted, toPay: Math.max(0, adjusted), balanceOut: r2(deferral + Math.max(0, -adjusted)) };
+}
+
+function renderRun() {
+  const has = !!cur; $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
+  const fin = has && cur.status === 'Finalized';
+  $('b-pull').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-del').disabled = !has || fin || !cur.id;
+  $('b-fin').classList.toggle('hidden', fin);
+  if (!has) return;
+  $('run-notes').value = cur.notes || ''; $('run-notes').disabled = fin;
+  const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
+  const dh = cls => days.map(d => `<th class="${cls}">${d.slice(8)}<br><span style="font-weight:400">${dow(d)}</span></th>`).join('');
+  const d1 = d => d.slice(8).replace(/^0/, '');
+  const head = `<thead><tr class="r1"><th class="nm" rowspan="2">${esc(fmtRange(cur.start, cur.end))}</th>
+    <th colspan="9" style="background:#cfe6d6">RESTAURANT</th><th colspan="9" style="background:#cfe6d6">EVENT PREPARATION</th><th colspan="9" style="background:#cfe6d6">EVENT</th>
+    <th rowspan="2" style="background:#cfe6d6">Performance<br>bonus</th><th rowspan="2" style="background:#bfdcc8">SUBTOTAL<br>(gross)</th>
+    <th colspan="7" class="c-pink" style="background:#f6d3d6">CASH ADVANCE</th><th colspan="6" style="background:#f6d3d6">DEDUCTIONS</th><th rowspan="2" style="background:#f6d3d6">SUBTOTAL</th><th rowspan="2" style="background:#f6d3d6">PREVIOUS<br>BALANCE</th>
+    <th rowspan="2" style="background:#fff08a">NET<br>SALARY</th><th rowspan="2" style="background:#fff08a">DEFERRAL</th><th rowspan="2" style="background:#fff08a">ADJUSTED<br>SALARY</th><th rowspan="2" style="background:#fff08a">Paid</th></tr>
+    <tr class="r2">${days.map(d => `<th>${d1(d)}</th>`).join('')}<th>Rate</th><th>Salary</th>${days.map(d => `<th>${d1(d)}</th>`).join('')}<th>Rate</th><th>Salary</th>${days.map(d => `<th>${d1(d)}</th>`).join('')}<th>Rate</th><th>Salary</th>
+    ${days.map(d => `<th style="background:#f6d3d6">${d1(d)}</th>`).join('')}<th style="background:#f6d3d6">Charge</th><th style="background:#f6d3d6">Late</th><th style="background:#f6d3d6">SSS</th><th style="background:#f6d3d6">Pag-IBIG</th><th style="background:#f6d3d6">PhilHealth</th><th style="background:#f6d3d6">Loan</th></tr></thead>`;
+  const body = cur.lines.map((l, i) => lineRow(l, i, fin)).join('');
+  $('grid').innerHTML = head + '<tbody>' + body + '<tr class="tot" id="tot-row"></tr></tbody>';
+  recalcAll();
+}
+function numIn(i, grp, j, v, cls, fin, step) { return `<input type="number" ${cls ? 'class="' + cls + '"' : ''} step="${step || 'any'}" min="0" value="${v ? v : ''}" ${fin ? 'disabled' : ''} data-i="${i}" data-g="${grp}" ${j == null ? '' : 'data-j="' + j + '"'} oninput="onEdit(this)">`; }
+function lineRow(l, i, fin) {
+  const x = l.inputs; const cell = (arr, g) => arr.map((v, j) => `<td>${numIn(i, g, j, v, '', fin)}</td>`).join('');
+  return `<tr data-i="${i}"><td class="nm">${esc(l.empName)}</td>
+    ${cell(x.rest, 'rest')}<td>${numIn(i, 'rateRest', null, x.rateRest, '', fin)}</td><td class="num" id="c${i}-restSal"></td>
+    ${cell(x.prep, 'prep')}<td>${numIn(i, 'ratePrep', null, x.ratePrep, '', fin)}</td><td class="num" id="c${i}-prepSal"></td>
+    ${cell(x.ev, 'ev')}<td>${numIn(i, 'rateEv', null, x.rateEv, '', fin)}</td><td class="num" id="c${i}-evSal"></td>
+    <td>${numIn(i, 'bonus', null, x.bonus, 'm', fin)}</td><td class="num c-grn" id="c${i}-gross" style="font-weight:800"></td>
+    ${x.ca.map((v, j) => `<td class="c-pink">${numIn(i, 'ca', j, v, '', fin)}</td>`).join('')}
+    <td class="c-pink">${numIn(i, 'charge', null, x.charge, 'm', fin)}</td><td class="c-pink">${numIn(i, 'late', null, x.late, 'm', fin)}</td><td class="c-pink">${numIn(i, 'sss', null, x.sss, 'm', fin)}</td><td class="c-pink">${numIn(i, 'pagibig', null, x.pagibig, 'm', fin)}</td><td class="c-pink">${numIn(i, 'philhealth', null, x.philhealth, 'm', fin)}</td><td class="c-pink">${numIn(i, 'loan', null, x.loan, 'm', fin)}</td>
+    <td class="num c-pink" id="c${i}-dedSub" style="font-weight:800"></td><td class="c-pink">${numIn(i, 'prevBalance', null, x.prevBalance, 'm', fin)}</td>
+    <td class="num c-yel" id="c${i}-net" style="font-weight:800"></td><td class="c-yel">${numIn(i, 'deferral', null, x.deferral, 'm', fin)}</td><td class="num c-yel" id="c${i}-adjusted" style="font-weight:800"></td>
+    <td><input type="checkbox" ${l.paid ? 'checked' : ''} ${fin ? 'disabled' : ''} data-i="${i}" data-g="paid" onchange="onEdit(this)"></td></tr>`;
+}
+function onEdit(el) {
+  const i = +el.dataset.i, g = el.dataset.g, l = cur.lines[i]; dirty = true;
+  if (g === 'paid') l.paid = el.checked;
+  else if (el.dataset.j != null) l.inputs[g][+el.dataset.j] = parseFloat(el.value) || 0;
+  else l.inputs[g] = parseFloat(el.value) || 0;
+  recalcRow(i); recalcTotals();
+}
+function recalcRow(i) {
+  const c = calc(cur.lines[i].inputs); const set = (k, v, neg) => { const e = $('c' + i + '-' + k); if (e) { e.textContent = (v || v === 0) && v !== 0 ? v.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) : (k === 'net' || k === 'adjusted' ? '0' : ''); e.classList.toggle('neg', !!neg && v < 0); } };
+  set('restSal', c.restSal); set('prepSal', c.prepSal); set('evSal', c.evSal); set('gross', c.gross); set('dedSub', c.dedSub); set('net', c.net, 1); set('adjusted', c.adjusted, 1);
+  const d = cur.lines[i].inputs; if (d.deferral > c.dedSub + c.prev + 0.004) { /* clamped by calc */ }
+}
+function recalcAll() { cur.lines.forEach((_, i) => recalcRow(i)); recalcTotals(); }
+function recalcTotals() {
+  let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0 };
+  cur.lines.forEach(l => { const c = calc(l.inputs); t.gross += c.gross; t.ded += c.dedSub; t.net += c.net; t.def += c.deferral; t.adj += c.adjusted; t.pay += c.toPay; t.bal += c.balanceOut; t.rest += c.restSal; t.prep += c.prepSal; t.ev += c.evSal; });
+  const f = n => r2(n).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const row = $('tot-row'); if (row) row.innerHTML = `<td class="nm">TOTAL</td><td colspan="7"></td><td></td><td class="num">${f(t.rest)}</td><td colspan="7"></td><td></td><td class="num">${f(t.prep)}</td><td colspan="7"></td><td></td><td class="num">${f(t.ev)}</td><td></td><td class="num">${f(t.gross)}</td><td colspan="13"></td><td class="num">${f(t.ded)}</td><td></td><td class="num">${f(t.net)}</td><td class="num">${f(t.def)}</td><td class="num">${f(t.adj)}</td><td></td>`;
+  const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).length;
+  $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
+}
+
+async function saveRun(quiet) {
+  if (!cur) return false;
+  cur.notes = $('run-notes').value;
+  const o = await api('run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines });
+  if (!o.ok) { toast(o.error || 'Not saved.', true); return false; }
+  cur.id = o.id; dirty = false; await loadRuns(); if (!quiet) toast('Week saved as draft.'); renderRun(); return true;
+}
+async function finalizeRun() {
+  if (!cur) return; if (!(await saveRun(true))) return;
+  const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).map(l => l.empName);
+  if (!confirm('Finalize ' + fmtRange(cur.start, cur.end) + '?\n\nThe week is locked, balances carry to the next week, and the cash advances and staff charges used here are marked as deducted in the POS book.' + (neg.length ? '\n\nNegative pay (carried over): ' + neg.join(', ') : ''))) return;
+  const o = await api('run_finalize', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not finalize.', true); return; }
+  toast('Finalized. ' + (o.marked || 0) + ' POS deduction(s) marked.'); await loadRuns(); await openRun(cur.id);
+}
+async function reopenRun() { if (!cur || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
+async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
+
+async function pullPos() {
+  if (!cur) return; const o = await apiGet('deductions', { to: cur.end }); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
+  const idx = {}; cur.lines.forEach((l, i) => { idx[norm(l.empName)] = i; const e = employees.find(x => x.id === l.empId); if (e) String(e.aliases || '').split(',').map(norm).filter(Boolean).forEach(a => { idx[a] = i; }); });
+  cur.lines.forEach(l => { l.inputs.ca = [0, 0, 0, 0, 0, 0, 0]; l.inputs.charge = 0; l.inputs.deductionIds = []; });
+  const unmatched = [], early = []; let n = 0;
+  o.items.forEach(it => {
+    const i = idx[norm(it.name)]; if (i == null) { unmatched.push(it); return; }
+    const x = cur.lines[i].inputs;
+    if (/cash advance/i.test(it.type)) { let j = Math.round((new Date(it.date + 'T00:00:00Z') - new Date(cur.start + 'T00:00:00Z')) / 86400000); if (j < 0) { j = 0; early.push(it); } x.ca[Math.min(6, j)] = r2(x.ca[Math.min(6, j)] + it.amount); x.deductionIds.push(it.id); n++; }
+    else if (/charge/i.test(it.type)) { x.charge = r2(x.charge + it.amount); x.deductionIds.push(it.id); n++; }
+    else unmatched.push(it);
+  });
+  dirty = true; renderRun();
+  let msg = `<div class="ok">Pulled ${n} item(s) from the POS: cash advances by day, and staff charges in the Charge column.${early.length ? ' ' + early.length + ' earlier advance(s) not yet deducted were put on the first day.' : ''}</div>`;
+  if (unmatched.length) msg += `<div class="warn"><b>Not matched to an employee (${unmatched.length}):</b> ${unmatched.map(u => esc(u.name || '(no name)') + ' ' + P(u.amount) + ' ' + esc(u.type)).join('; ')}. Add the POS spelling under "Name in POS" on the Employees tab, then pull again.</div>`;
+  $('pay-msg').innerHTML = msg;
+}
+
+// ============================================================ printing
+function printSheet() {
+  if (!cur) return; const rows = cur.lines.map(l => { const x = l.inputs, c = calc(x); return `<tr><td>${esc(l.empName)}</td><td>${sum(x.rest)}</td><td>${sum(x.prep)}</td><td>${sum(x.ev)}</td><td>${P(c.gross)}</td><td>${P(sum(x.ca))}</td><td>${P(x.charge)}</td><td>${P(x.late)}</td><td>${P(x.sss)}</td><td>${P(x.pagibig)}</td><td>${P(x.philhealth)}</td><td>${P(x.loan)}</td><td>${P(c.prev)}</td><td>${P(c.net)}</td><td>${P(c.deferral)}</td><td><b>${P(c.toPay)}</b></td><td style="width:90px"></td></tr>`; }).join('');
+  const T = cur.lines.map(l => calc(l.inputs)); const tot = k => T.reduce((a, c) => a + c[k], 0);
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: Payroll</h3><p style="margin:2px 0 8px">${esc(fmtRange(cur.start, cur.end))} · ${esc(cur.status)}</p>
+    <table class="pt"><thead><tr><th>Employee</th><th>Rest. days</th><th>Prep days</th><th>Event days</th><th>Gross</th><th>Cash adv.</th><th>Charge</th><th>Late</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Loan</th><th>Prev. bal.</th><th>Net</th><th>Deferral</th><th>To pay</th><th>Signature</th></tr></thead><tbody>${rows}
+    <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table></div>`;
+  window.print();
+}
+function printSlips() {
+  if (!cur) return; const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
+  const line = (a, b, bold) => `<tr><td style="text-align:left;${bold ? 'font-weight:700' : ''}">${a}</td><td style="${bold ? 'font-weight:700' : ''}">${b}</td></tr>`;
+  $('print-area').innerHTML = cur.lines.map(l => { const x = l.inputs, c = calc(x); const L = [];
+    if (sum(x.rest)) L.push(line(`Restaurant: ${sum(x.rest)} day(s) × ${P(x.rateRest)}`, P(c.restSal))); if (sum(x.prep)) L.push(line(`Event preparation: ${sum(x.prep)} day(s) × ${P(x.ratePrep)}`, P(c.prepSal))); if (sum(x.ev)) L.push(line(`Event: ${sum(x.ev)} day(s) × ${P(x.rateEv)}`, P(c.evSal)));
+    if (x.bonus) L.push(line('Performance bonus', P(x.bonus))); L.push(line('Gross salary', P(c.gross), 1));
+    const D = []; x.ca.forEach((v, j) => { if (v) D.push(line(`Cash advance (${fmtD(days[j])})`, '- ' + P(v))); });
+    [['Charge', x.charge], ['Late', x.late], ['SSS', x.sss], ['Pag-IBIG', x.pagibig], ['PhilHealth', x.philhealth], ['Loan', x.loan], ['Previous balance', c.prev]].forEach(([n, v]) => { if (v) D.push(line(n, '- ' + P(v))); });
+    if (c.deferral) D.push(line('Deferred to next week', '+ ' + P(c.deferral)));
+    return `<div class="slip"><b style="font-size:14px">EYNS Hotel &amp; Restaurant</b><br><span>Payslip: ${esc(fmtRange(cur.start, cur.end))}</span><hr><b>${esc(l.empName)}</b>
+      <table style="width:100%;margin-top:6px;border-collapse:collapse;font-size:12px">${L.join('')}${D.length ? line('<i>Deductions</i>', '') + D.join('') : ''}${line('TO RECEIVE', P(c.toPay), 1)}${c.balanceOut ? line('Balance carried to next week', P(c.balanceOut)) : ''}</table>
+      <p style="margin-top:26px">Received by: ______________________ &nbsp; Date: __________</p></div>`; }).join('');
+  window.print();
+}
+
+// ============================================================ monthly
+async function loadMonths() {
+  const o = await apiGet('months'); if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months;
+  if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; return; }
+  $('mon-table').innerHTML = '<tr><th>Month</th><th>Weeks</th><th>Gross salaries</th><th>of which bonus</th><th>Cash advances taken</th><th>Staff charges</th><th>Late</th><th>SSS (employee)</th><th>Pag-IBIG (employee)</th><th>PhilHealth (employee)</th><th>Loans</th><th>Employer share of SSS, PhilHealth, Pag-IBIG</th><th>Financials</th></tr>' +
+    months.map((m, i) => `<tr><td><b>${esc(m.month)}</b></td><td>${m.runs}</td><td class="num"><b>${P(m.gross)}</b></td><td class="num">${P(m.bonus)}</td><td class="num">${P(m.ca)}</td><td class="num">${P(m.charge)}</td><td class="num">${P(m.late)}</td><td class="num">${P(m.sss)}</td><td class="num">${P(m.pagibig)}</td><td class="num">${P(m.philhealth)}</td><td class="num">${P(m.loan)}</td>
+      <td><input id="emp-${i}" type="number" step="0.01" min="0" value="${m.sentEmployer == null ? '' : m.sentEmployer}" placeholder="from your forms"></td>
+      <td><button class="btn pri" onclick="sendMonth(${i})">Send to Financials</button><div class="note">${m.sentSalaries != null ? 'Sent: ' + P(m.sentSalaries) : 'Not sent yet'}</div></td></tr>`).join('');
+}
+async function sendMonth(i) {
+  const m = months[i]; const v = $('emp-' + i).value;
+  if (!confirm(`Send to the POS Financials for ${m.month}?\n\nSalaries and wages: ${P(m.gross)}\nEmployer share: ${v === '' ? 'left blank' : P(v)}\n\nRent, depreciation and stock figures are not touched.`)) return;
+  const o = await api('push_month', { month: m.month, empContrib: v }); if (!o.ok) { toast(o.error || 'Not sent.', true); return; } toast('Sent to Financials for ' + m.month + '.'); loadMonths();
+}
+
+start();
+</script>
+</body>
+</html>
