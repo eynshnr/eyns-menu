@@ -2442,7 +2442,7 @@
         }
         if (Array.isArray(payload.monthlyInputs)) {
           const mm = {}; payload.monthlyInputs.forEach(r => { const k = String(r.month || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(k)) return; const v = x => (x === '' || x == null) ? '' : Number(x);
-            mm[k] = { salaries: v(r.salaries), empContrib: v(r.emp_contrib), rent: v(r.rent), otherExp: v(r.other_exp), depreciation: v(r.depreciation), invOpen: v(r.inv_open), invClose: v(r.inv_close), remitted: v(r.remitted) }; });
+            mm[k] = { salaries: v(r.salaries), empContrib: v(r.emp_contrib), rent: v(r.rent), otherExp: v(r.other_exp), depreciation: v(r.depreciation), invOpen: v(r.inv_open), invClose: v(r.inv_close), remitted: v(r.remitted), salRest: v(r.sal_rest), salEvent: v(r.sal_event), empRest: v(r.emp_rest), empEvent: v(r.emp_event), salStyling: v(r.sal_styling), empStyling: v(r.emp_styling) }; });
           appState.monthly = mm;
         }
         if (Array.isArray(payload.dayCash)) {
@@ -3363,6 +3363,7 @@
       const m = document.getElementById('fin-month').value; const g = id => { const v = document.getElementById(id).value; return v === '' ? '' : Math.round((parseFloat(v) || 0) * 100) / 100; };
       const rec = { salaries: g('fin-salaries'), empContrib: g('fin-emp'), rent: g('fin-rent'), otherExp: g('fin-other'), depreciation: g('fin-dep'), invOpen: g('fin-inv0'), invClose: g('fin-inv1') };
       rec.remitted = (finInputs(m).remitted === undefined ? '' : finInputs(m).remitted);
+      ['salRest', 'salEvent', 'empRest', 'empEvent', 'salStyling', 'empStyling'].forEach(k => { rec[k] = finInputs(m)[k] === undefined ? '' : finInputs(m)[k]; });   // the restaurant / event split comes from the Employee app; it is only used while it still adds up to the totals
       appState.monthly = appState.monthly || {}; appState.monthly[m] = rec; saveAppState();
       pushToGoogleSheets('Monthly_Inputs', Object.assign({ month: m }, rec));
       renderFinancials(true); showToast('Figures saved for ' + m + '.');
@@ -3388,6 +3389,12 @@
       const cogs = foodBought + bevBought + invAdj;
       const totalRev = rev.rooms + rev.fb + rev.events;
       const payroll = num(inp.salaries) + num(inp.empContrib);
+      // Restaurant / event split of payroll (from the Employee app). A part is used only while it still adds up to the total above, so a figure typed in by hand never gets a stale split.
+      const has = v => v !== '' && v !== undefined && v !== null;
+      const okSal = has(inp.salRest) && has(inp.salEvent) && Math.abs(num(inp.salRest) + num(inp.salEvent) + num(inp.salStyling) - num(inp.salaries)) <= 1;
+      const okEmp = has(inp.empRest) && has(inp.empEvent) && Math.abs(num(inp.empRest) + num(inp.empEvent) + num(inp.empStyling) - num(inp.empContrib)) <= 1;
+      const payRest = okSal ? num(inp.salRest) + (okEmp ? num(inp.empRest) : 0) : 0, payEvent = okSal ? num(inp.salEvent) + (okEmp ? num(inp.empEvent) : 0) : 0, payStyling = okSal ? num(inp.salStyling) + (okEmp ? num(inp.empStyling) : 0) : 0;   // no valid salary split, no split at all
+      const payUnsplit = Math.max(0, payroll - payRest - payEvent - payStyling);
       const opexLines = OPEX.map(([l, ks]) => [l, sumOf(ks)]).concat([['Transport and other', otherOpex], ['Rent', num(inp.rent)], ['Other expenses not in the POS', num(inp.otherExp)]]);
       const opex = opexLines.reduce((x, o) => x + o[1], 0);
       const gross = totalRev - cogs; const ebitda = gross - payroll - opex; const net = ebitda - num(inp.depreciation);
@@ -3395,7 +3402,7 @@
       const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
       const owed = liveBills().reduce((x, b) => x + billBalance(b), 0);
       const held = (appState.collections || []).filter(c => !/Hotel Room Deposit/i.test(c.type || '') && /^(Held|Reserved)/.test(String(c.status || ''))).reduce((x, c) => x + num(c.amount), 0);
-      return { m, inp, rev, totalRev, foodBought, bevBought, invAdj, cogs, gross, payroll, opexLines, opex, ebitda, net, remitted, nonBiz, capex, arOut, owed, held, dep: num(inp.depreciation), fbBase: rev.fb + rev.events };
+      return { m, inp, rev, totalRev, foodBought, bevBought, invAdj, cogs, gross, payroll, payRest, payEvent, payStyling, payUnsplit, opexLines, opex, ebitda, net, remitted, nonBiz, capex, arOut, owed, held, dep: num(inp.depreciation), fbBase: rev.fb + rev.events };
     }
     function finHtml(r) {
       const P = n => formatPHP(n); const pct = v => r.totalRev > 0 ? (v / r.totalRev * 100).toFixed(1) + '%' : '';
@@ -3413,6 +3420,7 @@
         ${head('Cost of sales')}${row('Food purchases', r.foodBought, { indent: 1 })}${row('Beverage purchases', r.bevBought, { indent: 1 })}${row('Change in stock (start less end)', r.invAdj, { indent: 1 })}${row('Total cost of sales', r.cogs, { bold: 1, top: 1, neg: 1 })}
         ${row('Gross profit', r.gross, { bold: 1, bg: 1, top: 1 })}
         ${head('Payroll and related')}${row('Salaries and wages', Number(r.inp.salaries) || 0, { indent: 1 })}${row('Employer SSS, PhilHealth, Pag-IBIG', Number(r.inp.empContrib) || 0, { indent: 1 })}${row('Total payroll and related', r.payroll, { bold: 1, top: 1, neg: 1 })}
+        ${(r.payRest > 0 || r.payEvent > 0 || r.payStyling > 0) ? row('of which restaurant (regular days)', r.payRest, { indent: 1, nopct: 1 }) + row('of which event staffing (prep and event days)', r.payEvent, { indent: 1, nopct: 1 }) + (r.payStyling > 0 ? row('of which styling (paid from the styling costing)', r.payStyling, { indent: 1, nopct: 1 }) : '') + (r.payUnsplit > 1 ? row('not split yet (send again from the Employee app)', r.payUnsplit, { indent: 1, nopct: 1 }) : '') : ''}
         ${head('Other operating expenses')}${r.opexLines.map(o => row(escHtml(o[0]), o[1], { indent: 1 })).join('')}${row('Total other operating expenses', r.opex, { bold: 1, top: 1, neg: 1 })}
         ${row('Operating profit before depreciation', r.ebitda, { bold: 1, bg: 1, top: 1 })}
         ${row('Depreciation', r.dep, { indent: 1, neg: 1 })}
@@ -3420,6 +3428,8 @@
         ${head('Key ratios')}
         <tr><td style="padding:2px 6px 2px 18px">Cost of sales to food, beverage and event revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${foodPct}</td></tr>
         <tr><td style="padding:2px 6px 2px 18px">Payroll to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${labor}</td></tr>
+        ${(r.payRest > 0 || r.payEvent > 0 || r.payStyling > 0) ? `<tr><td style="padding:2px 6px 2px 18px">Restaurant payroll to rooms and food and beverage revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${(r.rev.rooms + r.rev.fb) > 0 ? (r.payRest / (r.rev.rooms + r.rev.fb) * 100).toFixed(1) + '%' : 'n/a'}</td></tr>
+        <tr><td style="padding:2px 6px 2px 18px">Event staffing payroll to events and catering revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${r.rev.events > 0 ? (r.payEvent / r.rev.events * 100).toFixed(1) + '%' : 'n/a'}</td></tr>` : ''}
         <tr><td style="padding:2px 6px 2px 18px">Prime cost (cost of sales + payroll) to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${prime}</td></tr>
         ${head('Not in profit: money and balances to watch')}
         ${row('Assets bought (equipment, building, event assets). Spread over their life as depreciation.', r.capex, { indent: 1, nopct: 1 })}
