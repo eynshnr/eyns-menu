@@ -4,6 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>EYNS Employee Management</title>
+<link rel="manifest" href="employee.webmanifest" />
+<meta name="theme-color" content="#064e3b" />
+<link rel="icon" type="image/png" href="icon-hr-192.png" />
+<link rel="apple-touch-icon" href="icon-hr-192.png" />
 <style>
   :root { --ink:#0f172a; --mute:#64748b; --line:#d6ddd8; --pine:#064e3b; --pine2:#065f46; --mint:#ecf5ef; --gold:#f59e0b; --rose:#be123c; --bg:#f6f7f5; --card:#fff; --pink:#fbe9ea; --yel:#fff8c5; --grn:#e3f1e6; }
   * { box-sizing: border-box; }
@@ -173,6 +177,7 @@
 
 <div id="print-area"></div>
 <div id="toast" class="toast hidden"></div>
+<div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
 
 <script>
 // ============================================================ basics
@@ -195,15 +200,17 @@ function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionSt
 let TAB_AT = {}, BUSY = 0;
 function tabFresh(k) { return TAB_AT[k] && Date.now() - TAB_AT[k] < 90000; }
 function busy(on) { BUSY += on ? 1 : -1; const b = $('busy'); if (b) b.classList.toggle('hidden', BUSY <= 0); }
+const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data) {
-  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) });
-  const out = await r.json(); if (out && out.code === 'LOGIN_REQUIRED') { signOut(true); }
+  let r, out;
+  try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) }); out = await r.json(); }
+  catch (e) { return NO_NET; } if (out && out.code === 'LOGIN_REQUIRED') { signOut(true); }
   if (out && out.ok && action !== 'login') TAB_AT = {};   // something was saved, so the summaries must reload
   return out;
 }
 async function apiGet(action, params) {
   const q = new URLSearchParams(Object.assign({ action, token: TOKEN, _t: Date.now() }, params || {}));
-  const r = await fetch(API + (API.includes('?') ? '&' : '?') + q.toString()); const out = await r.json();
+  let out; try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + q.toString()); out = await r.json(); } catch (e) { return NO_NET; }
   if (out && out.code === 'LOGIN_REQUIRED') signOut(true); return out;
 }
 
@@ -597,6 +604,13 @@ function printRecords() {
   window.print();
 }
 
+function netBar() { $('offline-bar').classList.toggle('hidden', navigator.onLine !== false); }
+window.addEventListener('online', () => { netBar(); toast('Back online.'); }); window.addEventListener('offline', netBar); netBar();
+// Offline copy of this page. Needs the page to be opened from its web address (not from a file).
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'offline-ready') { try { if (!localStorage.getItem('eyns_emp_offline_ready')) { localStorage.setItem('eyns_emp_offline_ready', '1'); toast('This page can now open without internet.'); } } catch (x) {} } });
+}
 start();
 </script>
 </body>
