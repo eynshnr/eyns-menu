@@ -328,15 +328,17 @@ function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s +
 
 function blankLine(e, carry) {
   const last = (carry.last || {})[e.id] || {};
-  return { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
+  return { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
 }
 async function newWeek() {
   if (dirty && !confirm('You have unsaved changes in this week. Start a new week anyway?')) return;
-  const finals = runs.filter(r => true).map(r => r.end).sort(); const def = finals.length ? addDays(finals[finals.length - 1], 1) : new Date().toISOString().slice(0, 10);
-  const s = prompt('First day of the week (YYYY-MM-DD). The week runs for 7 days.', def); if (!s) return;
+  const finals = runs.map(r => r.end).sort(); let def = finals.length ? addDays(finals[finals.length - 1], 1) : new Date().toISOString().slice(0, 10);
+  while (dow(def) !== 'Fr') def = finals.length ? addDays(def, 1) : addDays(def, -1);   // pay weeks run Friday to Thursday
+  const s = prompt('First day of the week (YYYY-MM-DD). A pay week starts on a Friday and ends on Thursday.', def); if (!s) return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) { toast('Use the format YYYY-MM-DD.', true); return; }
+  if (dow(s) !== 'Fr') { toast('A pay week starts on a Friday and ends on Thursday. ' + fmtD(s) + ' is a ' + ({ Su: 'Sunday', Mo: 'Monday', Tu: 'Tuesday', We: 'Wednesday', Th: 'Thursday', Sa: 'Saturday' })[dow(s)] + '.', true); return; }
   const end = addDays(s, 6); const clash = runs.find(r => r.start <= end && r.end >= s); if (clash) { toast('That overlaps the week ' + fmtRange(clash.start, clash.end) + '.', true); return; }
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
@@ -356,30 +358,42 @@ const OT_MIN = 3, OT_DIV = 8, OT_MULT = 1.3;   // overtime: from 3 hours after t
 
 // ============================================================ time sheet: duty, shift, time in and out -> days, overtime, late deduction
 const SHIFTS = { '6-3': { n: '6am to 3pm', s: 360, e: 900 }, '7-4': { n: '7am to 4pm', s: 420, e: 960 }, '3-12': { n: '3pm to 12am', s: 900, e: 1440 }, '10-7': { n: '10am to 7pm', s: 600, e: 1140 } };   // a shift is 9 hours with the break
-const LATE_GRACE_MIN = 0;
+const LATE_GRACE_MIN = 0, WEEK_GRACE_MIN = 15;   // once a week, a late of up to 15 minutes is forgiven
 const DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event' };
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
+function segs(x) {
+  const a = []; if (!x) return a;
+  if (x.c && SHIFTS[x.s]) a.push({ c: x.c, sh: SHIFTS[x.s] });
+  if (x.c2 && SHIFTS[x.s2]) a.push({ c: x.c2, sh: SHIFTS[x.s2] });
+  return a;
+}
+// late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
-  const out = { lateMin: 0, late: 0, otHrs: 0, earlyMin: 0, afterMin: 0 };
-  const sh = x && SHIFTS[x.s]; if (!x || !x.c || !sh) return out;
-  const rate = x.c === 'e' ? (+inp.rateEv || 0) : x.c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
+  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, afterMin: 0, otDuty: '' };
+  const sg = segs(x); if (!sg.length) return out;
+  const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
+  const rate = c => c === 'e' ? (+inp.rateEv || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
-  if (a != null && a - sh.s > LATE_GRACE_MIN) { out.lateMin = a - sh.s; out.late = r2(out.lateMin / 60 * rate / 8); }
+  if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / 8); }   // late is deducted per hour; any part of an hour counts as a full hour
   if (b0 != null) {
-    const b = b0 < sh.s ? b0 + 1440 : b0;   // finished after midnight
-    if (b < sh.e) out.earlyMin = sh.e - b;
-    else { out.afterMin = b - sh.e; if (out.afterMin >= OT_MIN * 60) out.otHrs = Math.floor(out.afterMin / 30) / 2; }
+    const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
+    if (b < last.sh.e) out.earlyMin = last.sh.e - b;
+    else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) out.otHrs = Math.floor(out.afterMin / 30) / 2; }
   }
   return out;
+}
+function weekInfo(inp) {   // the seven days with the weekly grace applied: the first late of up to 15 minutes costs nothing
+  let used = false;
+  return (inp.days || []).slice(0, 7).map(x => { const i = dayInfo(inp, x); if (!used && i.lateMin > 0 && i.lateMin <= WEEK_GRACE_MIN) { used = true; i.graced = true; i.lateHrs = 0; i.late = 0; } return i; });
 }
 function isTimed(i) { return Array.isArray(i.days) && i.days.some(x => x && x.c); }
 function applyDays(i) {
   if (!isTimed(i)) return i;
-  const rest = [0, 0, 0, 0, 0, 0, 0], prep = [0, 0, 0, 0, 0, 0, 0], ev = [0, 0, 0, 0, 0, 0, 0], ot = [0, 0, 0, 0, 0, 0, 0]; let late = 0;
-  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; (x.c === 'e' ? ev : x.c === 'p' ? prep : rest)[j] = 1; const d = dayInfo(i, x); ot[j] = d.otHrs; late += d.late; }
-  return Object.assign({}, i, { rest, prep, ev, ot, late: r2(late) });
+  const rest = [0, 0, 0, 0, 0, 0, 0], prep = [0, 0, 0, 0, 0, 0, 0], ev = [0, 0, 0, 0, 0, 0, 0], ot = [0, 0, 0, 0, 0, 0, 0], otDuty = ['', '', '', '', '', '', '']; let late = 0; const wk = weekInfo(i);
+  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; [x.c, x.c2].forEach(c => { if (c) (c === 'e' ? ev : c === 'p' ? prep : rest)[j] += 1; }); const d = wk[j]; ot[j] = d.otHrs; otDuty[j] = d.otDuty || x.c2 || x.c; late += d.late; }
+  return Object.assign({}, i, { rest, prep, ev, ot, otDuty, late: r2(late) });
 }
-function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'ev', 'ot'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
+function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'ev', 'ot', 'otDuty'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
 function openTimes(i) { if (!cur) return; TM = i; $('tm-modal').classList.remove('hidden'); renderTimes(); }
@@ -387,49 +401,55 @@ function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRu
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
 function tmSet(j, k, v) {
   const l = cur.lines[TM], x = l.inputs.days[j]; x[k] = v;
-  if (k === 'c') { if (v && !x.s) { const e = employees.find(z => z.id === l.empId); if (e && e.shift) x.s = e.shift; } if (!v) { x.i = ''; x.o = ''; } }
+  if (k === 'c') { if (v && !x.s) { const e = employees.find(z => z.id === l.empId); if (e && e.shift) x.s = e.shift; } if (!v) { x.i = ''; x.o = ''; x.c2 = ''; x.s2 = ''; } }
+  if (k === 'c2' && !v) x.s2 = '';
   syncDays(l); dirty = true; stashDraft(); renderTimes();
 }
-function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { x.c = s.c; x.s = s.s; } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
-function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
+function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
+function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { x.c = s.c; x.s = s.s; x.c2 = s.c2 || ''; x.s2 = s.s2 || ''; } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
+function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
 function renderTimes() {
   const l = cur.lines[TM]; if (!l) return; const x = l.inputs, fin = cur.status === 'Finalized'; const dis = fin ? 'disabled' : '';
   const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
+  const wk = weekInfo(x);
   const rows = x.days.map((d, j) => {
-    const f = dayInfo(x, d); let res = '';
+    const f = wk[j]; let res = '';
     if (!d.c) res = '<span class="note">Off</span>';
-    else if (!SHIFTS[d.s]) res = '<b style="color:#be123c">Pick the shift</b>';
+    else if (!SHIFTS[d.s] || (d.c2 && !SHIFTS[d.s2])) res = '<b style="color:#be123c">Pick the shift</b>';
     else {
       const bits = [];
-      if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)}: deduct ${P(f.late)}</b>`);
+      if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
+      else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
       if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>`);
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
       if (f.earlyMin) bits.push(`<span style="color:#b45309">Left ${hm(f.earlyMin)} early (nothing deducted)</span>`);
-      res = bits.length ? bits.join('<br>') : (d.i || d.o ? 'On time' : 'On schedule');
+      res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : (d.i || d.o ? 'On time' : 'On schedule'));
     }
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
-    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}</td><td>${sel('c', [['', 'Off'], ['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], d.c)}</td>
-      <td>${sel('s', [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n])), d.s)}</td>
+    const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
+    const two = !!d.c2;
+    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}</td><td>${sel('c', [['', 'Off']].concat(duties), d.c)}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (d.c && !fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}</td>
+      <td>${sel('s', shifts, d.s)}${two ? '<br>' + sel('s2', shifts, d.s2) : ''}</td>
       <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'o',this.value)"></td>
       <td style="min-width:200px">${res}</td><td>${d.c && !fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Use this duty and shift on the empty days after this one" onclick="tmDown(${j})">Copy down</button>` : ''}</td></tr>`;
   }).join('');
-  const c = calc(x); const lateMin = x.days.reduce((a, d) => a + dayInfo(x, d).lateMin, 0);
+  const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced);
   $('tm-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p class="note" style="margin:8px 0">Pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime counts from 3 hours after the shift ends, and needs the manager's name in the week sheet. Late time is deducted at the hourly rate (day rate ÷ 8).</p>
+    <p class="note" style="margin:8px 0">Pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime counts from 3 hours after the shift ends, and needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 8). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = deduct ${P(x.late)}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
 }
 function otCalc(i) {
   let ot = 0, otRest = 0, otEvent = 0, below = 0;
   (i.ot || []).forEach((h, j) => {
     h = +h || 0; if (!h) return; if (h < OT_MIN) { below += h; return; }
-    const ev = +(i.ev || [])[j] > 0, pr = +(i.prep || [])[j] > 0, rate = ev ? (+i.rateEv || 0) : pr ? (+i.ratePrep || 0) : (+i.rateRest || 0);
+    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, rate = ev ? (+i.rateEv || 0) : pr ? (+i.ratePrep || 0) : (+i.rateRest || 0);
     const pay = r2(h * rate / OT_DIV * OT_MULT); ot += pay; if (ev || pr) otEvent += pay; else otRest += pay;
   });
   return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), below };
 }
 function normInputs(i) { const a = x => { const r = Array.isArray(x) ? x.slice(0, 7) : []; while (r.length < 7) r.push(0); return r; };
-  return Object.assign({ rateRest: 0, ratePrep: 0, rateEv: 0, bonus: 0, otBy: '', charge: 0, late: 0, sss: 0, pagibig: 0, philhealth: 0, loan: 0, prevBalance: 0, deferral: 0, deductionIds: [] }, i, { rest: a(i.rest), prep: a(i.prep), ev: a(i.ev), ot: a(i.ot), ca: a(i.ca), days: Array.from({ length: 7 }, (_, k) => Object.assign({ c: '', s: '', i: '', o: '' }, (i.days || [])[k])) }); }
+  return Object.assign({ rateRest: 0, ratePrep: 0, rateEv: 0, bonus: 0, otBy: '', charge: 0, late: 0, sss: 0, pagibig: 0, philhealth: 0, loan: 0, prevBalance: 0, deferral: 0, deductionIds: [] }, i, { rest: a(i.rest), prep: a(i.prep), ev: a(i.ev), ot: a(i.ot), ca: a(i.ca), days: Array.from({ length: 7 }, (_, k) => Object.assign({ c: '', s: '', c2: '', s2: '', i: '', o: '' }, (i.days || [])[k])) }); }
 
 // same arithmetic as the script (the script is the one that counts when saving)
 function calc(i) {
