@@ -180,6 +180,7 @@
     <div id="pay-empty" class="card hidden"><b>No week open.</b> <span class="note">Press "+ New week" and choose the first day of the week. Employees are added on the Employees tab.</span></div>
     <div id="pay-body" class="hidden">
       <div class="kpi" id="pay-kpi"></div>
+      <div id="pay-sum"></div>
       <div class="gridwrap"><table class="g" id="grid"></table></div>
       <p class="note" id="grid-hidden" style="margin-top:6px"></p>
       <details class="help"><summary>How to read this sheet</summary><div>Days: 1 = a full day, 1.5 = a day and a half, 0.5 = half day. Net salary = subtotal less deductions less the previous balance. Deferral = the part you choose not to take from this week's pay; it becomes next week's previous balance. Adjusted salary = net salary + deferral. A red mark beside a name means overtime without an approver, or negative pay.</div></details>
@@ -222,6 +223,10 @@
       <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted.</span>
       <div class="bar" style="margin:6px 0 0"><span class="note">"Send salaries to Financials" fills the Salaries box in the POS Financials for that month.</span><span class="sp"></span><button class="btn ded-btn" onclick="toggleDed()">Show deduction details</button></div>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="mon-table"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <b>Each finalized week</b> <span class="note">How much of every week's payroll went to the restaurant, to events (prep and event) and to styling.</span>
+      <div style="overflow:auto;margin-top:8px"><table class="t" id="wk-table"></table></div>
     </div>
     <div class="card" style="margin-top:12px">
       <b>SSS, PhilHealth and Pag-IBIG</b> <span class="note">What you owe each month (the share taken from staff plus your own share) against what you paid from the bank. Saving also updates the POS Financials for that month.</span>
@@ -592,16 +597,25 @@ function renderRoster() {
     }).join('') + '</tr>').join('') + '</table>';
   } else {
     const map = {}, absent = days.map(() => []), order = [];
-    Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, cells: days.map(() => []) }; });
+    Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, cells: days.map(() => []) }; });
     act.forEach(e => days.forEach((d, j) => {
       const x = effDay(e, d); if (x.absent) { absent[j].push({ e, x }); return; } if (!x.c) return;
-      const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, cells: days.map(() => []) };
+      const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, e: (shiftOf(x, '') || { e: 0 }).e, cells: days.map(() => []) };
       map[lab].cells[j].push({ e, x, d });
     }));
-    const rows = Object.values(map).sort((a, b) => a.s - b.s);
+    // Tidy order: shifts by start time (empty ones left out), grouped as morning and afternoon/evening; in each box restaurant first, then prep, event, styling, each in alphabetical order
+    const DORD = { r: 0, p: 1, e: 2, s: 3 };
+    Object.values(map).forEach(r => r.cells.forEach(c => c.sort((a, b) => (DORD[a.x.c] - DORD[b.x.c]) || String(a.e.name).localeCompare(String(b.e.name)))));
+    const rows = Object.values(map).filter(r => r.cells.some(c => c.length)).sort((a, b) => a.s - b.s || (a.e || 0) - (b.e || 0));
     const count = j => rows.reduce((a, r) => a + r.cells[j].length, 0);
-    html = `<table class="t"><tr><th>Shift</th>${head}</tr>` + rows.map(r => `<tr><td style="white-space:nowrap"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => cell(c.map(z => chip(z.e, days[j], z.x)).join('') || '<span class="note">—</span>')).join('') + '</tr>').join('') +
+    const bands = [{ t: 'Morning shifts (start before 12pm)', rs: rows.filter(r => r.s < 720) }, { t: 'Afternoon and evening shifts', rs: rows.filter(r => r.s >= 720) }].filter(b => b.rs.length);
+    const bandRows = b => `<tr style="background:#e3eee6"><td><b>${b.t}</b></td>${days.map((d, j) => `<td><b>${b.rs.reduce((a, r) => a + r.cells[j].length, 0)}</b> <span class="note">on duty</span></td>`).join('')}</tr>` +
+      b.rs.map(r => `<tr><td style="white-space:nowrap"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => cell(c.map(z => chip(z.e, days[j], z.x)).join('') || '<span class="note">—</span>')).join('') + '</tr>').join('');
+    const byDuty = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
+    const dutyRows = ['r', 'p', 'e', 's'].map(k => ({ k, n: byDuty(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${DUTY_BG[z.k]};border:1px solid #cbd5e1;margin-right:6px"></span>${DUTY[z.k]}</td>${z.n.map(v => `<td>${v || '<span class="note">—</span>'}</td>`).join('')}</tr>`).join('');
+    html = `<table class="t"><tr><th>Shift</th>${head}</tr>` + bands.map(bandRows).join('') +
       `<tr style="background:#fde8ea"><td><b>Absent (approved)</b></td>${absent.map((c, j) => cell(c.map(z => `<div onclick="openChange('${z.e.id}','${days[j]}')" title="${esc(changeNote(z.x.ch))}" style="cursor:pointer"><b>${esc(z.e.name)}</b><div class="note">${esc(z.x.ch.reason)}</div></div>`).join('') || '<span class="note">—</span>')).join('')}</tr>` +
+      `<tr><th colspan="8" style="text-align:left">Headcount by duty</th></tr>${dutyRows}` +
       `<tr style="font-weight:700;background:#ecf5ef"><td>On duty that day</td>${days.map((d, j) => `<td>${count(j)}</td>`).join('')}</tr></table>`;
   }
   $('ros-body').innerHTML = html + `<p class="note" style="margin-top:8px">R = restaurant, P = event prep, E = event, S = styling. An orange border marks an approved change. Click a name or a day to record an absence or a change of shift. Usual schedules are set in the Employees tab.</p>`;
@@ -645,7 +659,7 @@ function saveChange() {
   const ch = Object.assign({}, d, { name: e.name, status: 'Active' });
   schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) { z.status = 'Replaced'; ch.replaces = z.id; } });   // shows at once; the sheet is updated in the background
   schedChanges.push(ch); outQueue('chg:' + id, 'sched_save', d, null);
-  toast('Change saved.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(d.date);
+  toast('Change saved.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(d.date, d.empId);
 }
 function cancelChange(id) {
   if (!confirm('Cancel this approved change? The usual schedule applies again.')) return;
@@ -654,7 +668,7 @@ function cancelChange(id) {
     delete ob['chg:' + id]; outPut(ob); ch.status = 'Cancelled';
     if (ch.replaces) { const old = schedChanges.find(z => z.id === ch.replaces); if (old && old.status === 'Replaced') old.status = 'Active'; }
   } else { ch.status = 'Cancelled'; outQueue('chgx:' + id, 'sched_cancel', { id }, null); }
-  toast('Change cancelled.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt);
+  toast('Change cancelled.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt, ch.empId);
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
@@ -711,11 +725,13 @@ function tmSet(j, k, v) {
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
 /** After a Schedule change: bring that day's duty and shift on the open week's time sheets back in line with the Schedule. Time in and out stay. */
-function tmResync(date) {
+/** After a schedule change, update only that one employee's day. Everyone else's recorded times stay exactly as they are. */
+function tmResync(date, empId) {
   if (!cur || cur.status === 'Finalized') return; const k = (cur.days || Array.from({ length: 7 }, (_, n) => addDays(cur.start, n))).indexOf(date); if (k < 0) return;
   cur.lines.forEach(l => {
+    if (empId && l.empId !== empId) return;
     const e = employees.find(z => z.id === l.empId); if (!e || !Array.isArray(l.inputs.days)) return; if (!isTimed(l.inputs) && (sum(l.inputs.rest) + sum(l.inputs.prep) + sum(l.inputs.sty) + sum(l.inputs.ev)) > 0) return; const x = l.inputs.days[k], t = effDay(e, date);
-    if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } else { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', c2: '', s2: '', st2: '', en2: '', i: '', o: '' }); }
+    if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; x.c2 = x.c2 || ''; } else { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', c2: '', s2: '', st2: '', en2: '', i: '', o: '' }); }
     x.n = t.ch ? changeNote(t.ch) : ''; syncDays(l);
   });
   dirty = true; stashDraft(); if (TM >= 0) renderTimes(); else renderRun();
@@ -762,13 +778,13 @@ function renderTimes() {
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div>${sum(x.sty) ? `<div><b>${sum(x.sty)}</b> styling day(s)</div>` : ''}<div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill the empty days from this person\'s usual weekly schedule">Fill empty days from usual schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
 }
 function otCalc(i) {
-  let ot = 0, otRest = 0, otEvent = 0, below = 0;
+  let ot = 0, otRest = 0, otEvent = 0, otSty = 0, below = 0;
   (i.ot || []).forEach((h, j) => {
     h = +h || 0; if (!h) return; if (h < OT_MIN) { below += h; return; }
-    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? (dt === 'p' || dt === 's') : (+(i.prep || [])[j] > 0 || +(i.sty || [])[j] > 0), rate = +i.rateRest || 0;   // OT is always the person's regular day rate / 9 x 1.3
-    const pay = r2(h * rate / OT_DIV * OT_MULT); ot += pay; if (ev || pr) otEvent += pay; else otRest += pay;
+    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, st = dt ? dt === 's' : (+(i.sty || [])[j] > 0 && !(+(i.ev || [])[j] > 0)), rate = +i.rateRest || 0;   // OT is always the person's regular day rate / 9 x 1.3
+    const pay = r2(h * rate / OT_DIV * OT_MULT); ot += pay; if (st) otSty += pay; else if (ev || pr) otEvent += pay; else otRest += pay;
   });
-  return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), below };
+  return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), otSty: r2(otSty), below };
 }
 // Event day pay is 1.5 x the regular day rate. A typed event rate counts only when it is higher than that.
 const evRate = i => { const std = Math.round((+i.rateRest || 0) * EVENT_MULT * 100) / 100, v = +i.rateEv || 0; return v > std ? v : std; };
@@ -853,12 +869,43 @@ function recalcRow(i) {
   const d = cur.lines[i].inputs; if (d.deferral > c.dedSub + c.prev + 0.004) { /* clamped by calc */ }
 }
 function recalcAll() { cur.lines.forEach((_, i) => recalcRow(i)); recalcTotals(); }
+/** One employee-week split into the restaurant's cost, event staffing (prep and event) and styling. The performance bonus is shared in proportion. Matches the sheet's own split. */
+function costSplit(i) {
+  i = applyDays(i); const c = calc(i), o = otCalc(i);
+  const rs = c.restSal + o.otRest, es = c.prepSal + c.evSal + o.otEvent, ss = c.stySal + o.otSty, base = rs + es + ss, bonus = c.gross - base;
+  if (!(base > 0)) return { rest: c.gross, event: 0, styling: 0, c, o };
+  return { rest: rs + bonus * rs / base, event: es + bonus * es / base, styling: ss + bonus * ss / base, c, o };
+}
+let SUM_OPEN = true;
+function renderWeekSummary() {
+  const el = $('pay-sum'); if (!el || !cur) return;
+  const t = { rd: 0, pd: 0, ed: 0, sd: 0, rest: 0, prep: 0, ev: 0, sty: 0, otR: 0, otE: 0, otS: 0, bonus: 0, gross: 0, ded: 0, prev: 0, pay: 0, cR: 0, cE: 0, cS: 0 };
+  cur.lines.forEach(l => {
+    const x = applyDays(l.inputs), z = costSplit(l.inputs), c = z.c;
+    t.rd += sum(x.rest); t.pd += sum(x.prep); t.ed += sum(x.ev); t.sd += sum(x.sty);
+    t.rest += c.restSal; t.prep += c.prepSal; t.ev += c.evSal; t.sty += c.stySal; t.otR += z.o.otRest; t.otE += z.o.otEvent; t.otS += z.o.otSty;
+    t.bonus += +x.bonus || 0; t.gross += c.gross; t.ded += c.dedSub; t.prev += c.prev; t.pay += c.toPay; t.cR += z.rest; t.cE += z.event; t.cS += z.styling;
+  });
+  if (!(t.gross > 0)) { el.innerHTML = ''; return; }
+  const pc = n => Math.round(100 * n / t.gross) + '%', fin = cur.status === 'Finalized';
+  const card = (title, amt, sub, bg) => `<div style="flex:1;min-width:170px;background:${bg};border-radius:12px;padding:10px 14px"><div class="note" style="font-weight:700">${title}</div><div style="font-size:22px;font-weight:800">${P(amt)}</div><div class="note">${pc(amt)} of gross. ${sub}</div></div>`;
+  const row = (a, b, bold) => `<tr${bold ? ' style="font-weight:800;background:#ecf5ef"' : ''}><td>${a}</td><td class="num">${b}</td></tr>`;
+  const otAll = t.otR + t.otE + t.otS;
+  el.innerHTML = `<details class="help" ${SUM_OPEN ? 'open' : ''} ontoggle="SUM_OPEN=this.open" style="margin:10px 0"><summary><b>Where this week's pay went</b> <span class="note">${fin ? 'Final' : 'So far, this week is still a draft'}</span></summary>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;color:#0f172a">${card('Restaurant', t.cR, t.rd + ' day(s) plus restaurant overtime', '#e7f6ec')}${card('Events (prep and event)', t.cE, (t.pd + t.ed) + ' day(s) plus event overtime', '#efe9fb')}${card('Styling (paid from the styling costing)', t.cS, t.sd + ' day(s)', '#fce7f3')}</div>
+    <div style="overflow:auto;color:#0f172a"><table class="t" style="max-width:520px">
+      ${row('Restaurant days (' + t.rd + ')', P(t.rest))}${row('Event prep days (' + t.pd + ')', P(t.prep))}${row('Event days (' + t.ed + ', at 1.5 times)', P(t.ev))}${row('Styling days (' + t.sd + ')', P(t.sty))}
+      ${row('Overtime' + (otAll ? ' (restaurant ' + P(t.otR) + ', events ' + P(t.otE) + ', styling ' + P(t.otS) + ')' : ''), P(otAll))}${row('Performance bonus', P(t.bonus))}
+      ${row('Gross salaries', P(t.gross), true)}${row('Less deductions this week', '-' + P(t.ded))}${row('Less balance from last week', '-' + P(t.prev))}${row('Cash to hand out', P(t.pay), true)}
+    </table></div></details>`;
+}
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
   cur.lines.forEach(l => { const c = calc(l.inputs); t.gross += c.gross; t.ded += c.dedSub; t.net += c.net; t.def += c.deferral; t.adj += c.adjusted; t.pay += c.toPay; t.bal += c.balanceOut; t.rest += c.restSal; t.prep += c.prepSal; t.ev += c.evSal; t.sty += c.stySal; t.ot += c.ot; });
   const f = n => r2(n).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const dg = GRID_CMP ? '<td></td>' : '<td colspan="7"></td><td></td>';
   const row = $('tot-row'); if (row) row.innerHTML = `<td class="nm">TOTAL</td>${GROUPS.filter(grpOn).map(g => dg + `<td class="num">${f(t[g.k])}</td>`).join('')}${GRID_CMP ? '<td></td><td></td>' : '<td colspan="8"></td>'}<td class="num">${f(t.ot)}</td><td></td><td class="num">${f(t.gross)}</td><td colspan="13"></td><td class="num">${f(t.ded)}</td><td></td><td class="num">${f(t.net)}</td><td class="num">${f(t.def)}</td><td class="num">${f(t.adj)}</td><td></td>`;
+  renderWeekSummary();
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).length;
   $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
 }
@@ -1007,6 +1054,16 @@ const DED_KEYS = ['ca', 'charge', 'late', 'sss', 'pagibig', 'philhealth', 'loan'
 const DED_LBL = { ca: 'Cash advances', charge: 'Staff charges', late: 'Late', sss: 'SSS', pagibig: 'Pag-IBIG', philhealth: 'PhilHealth', loan: 'Loans' };
 const addDerived = r => { r.evAll = (+r.prepSal || 0) + (+r.evSal || 0); r.ded = DED_KEYS.reduce((a, k) => a + (+r[k] || 0), 0); return r; };
 function toggleDed() { DED_DETAIL = !DED_DETAIL; lsSet('eyns_emp_dedd', DED_DETAIL ? '1' : '0'); document.querySelectorAll('.ded-btn').forEach(b => { b.textContent = DED_DETAIL ? 'Hide deduction details' : 'Show deduction details'; }); if (months.length) renderMonths(); if (recs.length) renderRecords(true); }
+function renderWeeks(list) {
+  const el = $('wk-table'); if (!el) return;
+  if (!list) { el.innerHTML = '<tr><td class="note">This list needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.</td></tr>'; return; }
+  if (!list.length) { el.innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; return; }
+  const pc = (n, g) => g > 0 ? Math.round(100 * n / g) + '%' : '';
+  const tot = { restPay: 0, eventPay: 0, stylingPay: 0, otPay: 0, bonus: 0, gross: 0, deductions: 0, toPay: 0 }; list.forEach(w => Object.keys(tot).forEach(k => { tot[k] += w[k]; }));
+  el.innerHTML = '<tr><th>Week</th><th>Staff</th><th>Restaurant</th><th>Events (prep and event)</th><th>Styling</th><th>of which overtime</th><th>Gross salaries</th><th>Deductions</th><th>Cash handed out</th><th>Approved by</th></tr>' +
+    list.map(w => `<tr><td><b>${esc(fmtRange(w.start, w.end))}</b></td><td>${w.staff}</td><td class="num">${P(w.restPay)}<div class="note">${pc(w.restPay, w.gross)}</div></td><td class="num">${P(w.eventPay)}<div class="note">${pc(w.eventPay, w.gross)}</div></td><td class="num">${P(w.stylingPay)}<div class="note">${pc(w.stylingPay, w.gross)}</div></td><td class="num">${P(w.otPay)}</td><td class="num"><b>${P(w.gross)}</b></td><td class="num">${P(w.deductions)}</td><td class="num">${P(w.toPay)}</td><td>${esc(w.finalizedBy || '')}</td></tr>`).join('') +
+    `<tr style="font-weight:800;background:#ecf5ef"><td>All weeks</td><td></td><td class="num">${P(tot.restPay)}</td><td class="num">${P(tot.eventPay)}</td><td class="num">${P(tot.stylingPay)}</td><td class="num">${P(tot.otPay)}</td><td class="num">${P(tot.gross)}</td><td class="num">${P(tot.deductions)}</td><td class="num">${P(tot.toPay)}</td><td></td></tr>`;
+}
 function renderMonths() {
   document.querySelectorAll('.ded-btn').forEach(b => { b.textContent = DED_DETAIL ? 'Hide deduction details' : 'Show deduction details'; });
   const dk = DED_DETAIL ? DED_KEYS : ['ded'];
@@ -1017,7 +1074,8 @@ function renderMonths() {
 async function loadMonths() {
   if (tabFresh('mon')) return;
   if (!$('mon-table').innerHTML.trim()) $('mon-table').innerHTML = '<tr><td class="note">Loading…</td></tr>';
-  let o, c; [o, c] = await Promise.all([apiGet('months'), apiGet('contrib')]);
+  let o, c, w; [o, c, w] = await Promise.all([apiGet('months'), apiGet('contrib'), apiGet('weeks')]);
+  renderWeeks(w && w.ok ? w.weeks : null);
   if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months; TAB_AT.mon = Date.now();
   if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; $('ct-table').innerHTML = ''; return; }
   renderMonths();
