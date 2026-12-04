@@ -2213,7 +2213,7 @@
           if (!Array.isArray(parsed.cashBoxInflows)) parsed.cashBoxInflows = [];
           if (!Array.isArray(parsed.mgmtCashOuts)) parsed.mgmtCashOuts = [];
           if (!Array.isArray(parsed.parkedTabs)) parsed.parkedTabs = [];
-          if (!Array.isArray(parsed.clientAccounts) || parsed.clientAccounts.length === 0) {
+          if (!Array.isArray(parsed.clientAccounts)) {
             parsed.clientAccounts = buildInitialSeedState().clientAccounts;
           }
           return parsed;
@@ -2543,7 +2543,7 @@
           }
         }
 
-        if (Array.isArray(payload.clientAccounts) && payload.clientAccounts.length > 0) {
+        if (Array.isArray(payload.clientAccounts)) {   // the sheet is the master list: after Start Fresh it is empty, and this device must empty its copy too
           appState.clientAccounts = payload.clientAccounts.map((c, idx) => ({
             id: String(c.id || c.client_id || `CLI-${String(idx + 1).padStart(3, '0')}`),
             name: String(c.name || c.account_name || '').trim(),
