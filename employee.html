@@ -198,6 +198,7 @@
       <label><b>Week</b> <select id="run-sel" onchange="openRun(this.value)" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
       <span class="chip" id="run-chip"></span>
       <button class="btn pri" onclick="newWeek()">+ New week</button>
+      <button class="btn" id="b-close" onclick="closeWeek()" title="Back to the list of weeks">All weeks</button>
       <span class="sp"></span>
       <div class="seg" id="seg-days" title="Show each day, or just the totals"><button id="seg-sum" onclick="setGridMode(true)">Totals</button><button id="seg-day" onclick="setGridMode(false)">Each day</button></div>
       <button class="btn" id="b-pull" onclick="pullPos()">Pull advances and charges from POS</button>
@@ -364,7 +365,7 @@ function signOut(expired) { TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); 
 async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
   await loadEmployees(); await loadRuns(); renderEmployees();
-  if (runs.length) await openRun(runs[0].id); else renderRun();
+  renderRun();   // no week opens by itself: the list of weeks is shown, and you press Open
   offerDraft(); syncKick();
   showTab('pay');
 }
@@ -457,8 +458,21 @@ async function saveAllEmp() {
 }
 
 // ============================================================ weeks
-async function loadRuns() { const o = await apiGet('runs'); if (o.ok) { runs = o.runs; Object.values(outGet()).forEach(z => { if (z.action === 'run_save' && z.snap && !runs.some(r => r.id === z.snap.id)) runs.unshift({ id: z.snap.id, start: z.snap.start, end: z.snap.end, status: 'Draft' }); }); fillRunSel(); } else toast(o.error || 'Could not load weeks.', true); }
-function fillRunSel() { $('run-sel').innerHTML = runs.map(r => `<option value="${esc(r.id)}" ${cur && cur.id === r.id ? 'selected' : ''}>${fmtRange(r.start, r.end)} · ${esc(r.status)}</option>`).join('') || '<option value="">No weeks yet</option>'; }
+async function loadRuns() { const o = await apiGet('runs'); if (o.ok) { runs = o.runs; Object.values(outGet()).forEach(z => { if (z.action === 'run_save' && z.snap && !runs.some(r => r.id === z.snap.id)) runs.unshift({ id: z.snap.id, start: z.snap.start, end: z.snap.end, status: 'Draft' }); }); fillRunSel(); if (!cur) renderRun(); } else toast(o.error || 'Could not load weeks.', true); }
+function fillRunSel() { $('run-sel').innerHTML = (cur ? '' : '<option value="" selected>Choose a week…</option>') + runs.map(r => `<option value="${esc(r.id)}" ${cur && cur.id === r.id ? 'selected' : ''}>${fmtRange(r.start, r.end)} · ${esc(r.status)}</option>`).join('') || (cur ? '' : '<option value="">No weeks yet</option>'); }
+/** The weeks on file, each with an Open button. Nothing opens by itself. */
+function renderWeekList() {
+  const el = $('pay-empty'); if (!el) return;
+  const pend = outGet(), money = n => n ? P(n) : '';
+  const rows = runs.map(r => `<tr><td><b>${esc(fmtRange(r.start, r.end))}</b></td><td><span class="chip${r.status === 'Finalized' ? ' fin' : ''}">${esc(r.status)}</span>${pend['run:' + r.id] ? ' <span class="note">waiting to sync</span>' : ''}</td><td class="num">${money(r.gross)}</td><td class="num">${money(r.toPay)}</td><td><button class="btn${r.status === 'Finalized' ? '' : ' pri'}" onclick="openRun('${esc(r.id)}')">${r.status === 'Finalized' ? 'Open' : 'Open draft'}</button></td></tr>`).join('');
+  el.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Weekly payroll</b><span class="note">${runs.length ? 'Choose a week to open it, or start a new one.' : 'No weeks yet. Press + New week and choose the first day (a Friday).'}</span></div>` +
+    (rows ? `<div style="overflow:auto;margin-top:8px"><table class="t"><tr><th>Week</th><th>Status</th><th>Gross salaries</th><th>Cash handed out</th><th></th></tr>${rows}</table></div>` : '') +
+    `<p class="note" style="margin-top:8px">Employees are added on the Employees tab.</p>`;
+}
+function closeWeek() {
+  if (!cur) return; if (dirty && !confirm('You have unsaved changes in this week. Close it without saving?')) return;
+  cur = null; dirty = false; clearDraft(); fillRunSel(); renderRun();
+}
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function fmtD(s) { const [y, m, d] = s.split('-').map(Number); return MON[m - 1] + ' ' + d; }
 function fmtRange(a, b) { return fmtD(a) + ' to ' + fmtD(b) + ', ' + b.slice(0, 4); }
@@ -907,12 +921,12 @@ let GRID_MODE = lsGet('eyns_emp_gridmode');   // '1' totals, '0' each day, '' au
 function gridCompact() { if (!cur || !cur.lines.length) return false; if (!cur.lines.every(l => isTimed(l.inputs))) return false; return GRID_MODE === '0' ? false : true; }
 function setGridMode(sum) { GRID_MODE = sum ? '1' : '0'; lsSet('eyns_emp_gridmode', GRID_MODE); renderRun(); }
 function renderRun() {
-  const has = !!cur; $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
+  const has = !!cur; $('run-chip').classList.toggle('hidden', !has); $('b-day').disabled = !has; $('b-close').classList.toggle('hidden', !has); $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
   const fin = has && cur.status === 'Finalized';
   $('b-pull').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-del').disabled = !has || fin || !cur.id;
   $('b-fin').classList.toggle('hidden', fin);
   ['b-print1', 'b-print2'].forEach(id => { const b = $(id); b.disabled = !fin; b.title = fin ? '' : 'Finalize the week first. Payroll can be printed only after it is approved and finalized.'; });
-  if (!has) return;
+  if (!has) { renderWeekList(); fillRunSel(); $('run-chip').textContent = ''; $('run-chip').classList.remove('fin'); return; }
   $('run-notes').value = cur.notes || ''; $('run-notes').disabled = fin;
   GRID_CMP = gridCompact();
   { const chip = $('run-chip'); chip.textContent = cur.status === 'Finalized' ? 'Finalized' : 'Draft'; chip.classList.toggle('fin', cur.status === 'Finalized'); }
@@ -1092,7 +1106,7 @@ async function finalizeRun() {
   } finally { busy(false, '', true); }
 }
 async function reopenRun() { if (!cur || !(await syncNow()) || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
-async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; if (!(await syncNow())) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
+async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; if (!(await syncNow())) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); fillRunSel(); renderRun(); toast('Draft deleted.'); }
 
 async function pullPos() {
   if (!cur) return; const o = await apiGet('deductions', { to: cur.end }, true); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
