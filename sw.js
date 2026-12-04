@@ -1,7 +1,7 @@
 /* EYNS offline cache (POS and Employee app).
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v2';
+const CACHE = 'eyns-pos-cache-v3';
 const CORE = [
   './pos.html',
   './manifest.webmanifest',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', e => {
     // The page and its files: try the network first so updates arrive, fall back to the saved copy when offline.
     e.respondWith((async () => {
       try {
-        const res = await fetch(req);
+        const res = await fetch(req, { cache: 'no-cache' });   // always check for a newer copy, so a new upload shows up at once
         if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); }
         return res;
       } catch (err) {
