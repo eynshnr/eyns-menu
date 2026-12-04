@@ -80,6 +80,7 @@
 </style>
 </head>
 <body>
+<div id="busy" class="hidden" style="position:fixed;top:10px;right:12px;z-index:50;background:#065f46;color:#fff;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700">Updating…</div>
 
 <div id="screen-setup" class="login hidden">
   <h2>Connect the Employee app</h2>
@@ -190,9 +191,14 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function ssGet(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} }
 
+// Screens you have already opened stay filled in. Switching back to them is instant; they refresh in the background only when the data is older than 90 seconds or something was saved.
+let TAB_AT = {}, BUSY = 0;
+function tabFresh(k) { return TAB_AT[k] && Date.now() - TAB_AT[k] < 90000; }
+function busy(on) { BUSY += on ? 1 : -1; const b = $('busy'); if (b) b.classList.toggle('hidden', BUSY <= 0); }
 async function api(action, data) {
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) });
   const out = await r.json(); if (out && out.code === 'LOGIN_REQUIRED') { signOut(true); }
+  if (out && out.ok && action !== 'login') TAB_AT = {};   // something was saved, so the summaries must reload
   return out;
 }
 async function apiGet(action, params) {
@@ -220,7 +226,7 @@ async function doLogin(ev) {
     TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name); $('lg-pin').value = ''; start();
   } catch (e) { toast('No connection, or the address is wrong.', true); }
 }
-function signOut(expired) { TOKEN = ''; ssSet('eyns_emp_tok', ''); if (expired) toast('Please sign in again.', true); start(); }
+function signOut(expired) { TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); if (expired) toast('Please sign in again.', true); start(); }
 async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
   await loadEmployees(); await loadRuns(); renderEmployees();
@@ -460,12 +466,16 @@ function printSlips() {
 
 // ============================================================ monthly
 async function loadMonths() {
-  const o = await apiGet('months'); if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months;
+  if (tabFresh('mon')) return;
+  if (!$('mon-table').innerHTML.trim()) $('mon-table').innerHTML = '<tr><td class="note">Loading…</td></tr>';
+  busy(true);
+  let o, c; try { [o, c] = await Promise.all([apiGet('months'), apiGet('contrib')]); } finally { busy(false); }
+  if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months; TAB_AT.mon = Date.now();
   if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; $('ct-table').innerHTML = ''; return; }
   $('mon-table').innerHTML = '<tr><th>Month</th><th>Weeks</th><th>Gross salaries</th><th>of which bonus</th><th>Cash advances taken</th><th>Staff charges</th><th>Late</th><th>SSS (staff share)</th><th>Pag-IBIG (staff share)</th><th>PhilHealth (staff share)</th><th>Loans</th><th>Financials</th></tr>' +
     months.map((m, i) => `<tr><td><b>${esc(m.month)}</b></td><td>${m.runs}</td><td class="num"><b>${P(m.gross)}</b></td><td class="num">${P(m.bonus)}</td><td class="num">${P(m.ca)}</td><td class="num">${P(m.charge)}</td><td class="num">${P(m.late)}</td><td class="num">${P(m.sss)}</td><td class="num">${P(m.pagibig)}</td><td class="num">${P(m.philhealth)}</td><td class="num">${P(m.loan)}</td>
       <td><button class="btn pri" onclick="sendMonth(${i})">Send salaries to Financials</button><div class="note">${m.sentSalaries != null ? 'Sent: ' + P(m.sentSalaries) : 'Not sent yet'}</div></td></tr>`).join('');
-  const c = await apiGet('contrib'); contribs = c.ok ? c.months : [];
+  contribs = c.ok ? c.months : [];
   const cur = $('ct-month').value; $('ct-month').innerHTML = contribs.map(x => `<option value="${esc(x.month)}">${esc(x.month)}</option>`).join('');
   if (cur && contribs.some(x => x.month === cur)) $('ct-month').value = cur; renderContrib();
 }
@@ -507,8 +517,11 @@ async function sendMonth(i) {
 // ============================================================ records and history
 let recs = [], changes = [];
 async function loadRecords() {
-  const o = await apiGet('records'); if (!o.ok) { toast(o.error || 'Could not load.', true); return; }
-  recs = o.records; changes = o.changes; fillRecPick();
+  if (tabFresh('rec')) return;
+  if (!$('rec-body').innerHTML.trim()) $('rec-body').innerHTML = '<p class="note">Loading…</p>';
+  busy(true); let o; try { o = await apiGet('records'); } finally { busy(false); }
+  if (!o.ok) { toast(o.error || 'Could not load.', true); return; }
+  recs = o.records; changes = o.changes; TAB_AT.rec = Date.now(); fillRecPick();
 }
 function fillRecPick() {
   const mode = $('rec-mode').value; $('rec-pick-label').textContent = mode === 'month' ? 'Month' : 'Employee';
