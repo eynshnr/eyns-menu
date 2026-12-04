@@ -180,6 +180,7 @@
 </div>
 
 <div id="print-area"></div>
+<div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(640px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -267,7 +268,7 @@ function updateEmpBar() {
   b.disabled = n === 0; b.textContent = n ? `Save all changes (${n})` : 'All saved';
 }
 function renderEmployees() {
-  const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Usual shift</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate (x1.5)</th><th>Has SSS, PhilHealth, Pag-IBIG</th><th>Staff share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Your share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate (x1.5)</th><th>Has SSS, PhilHealth, Pag-IBIG</th><th>Staff share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Your share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
   $('emp-table').innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   updateEmpBar();
 }
@@ -276,7 +277,7 @@ function empRow(e, i) {
   const c = k => `<td><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td><input value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent')}<td style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    <td><input value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent')}<td style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td><button class="btn pri" onclick="saveEmp(${i})">Save</button></td></tr>`;
 }
@@ -303,7 +304,7 @@ function empSet(i, k, v) {
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
   updateEmpBar();
 }
-function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
+function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
   const o = await api('employee_save', e); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
@@ -326,11 +327,16 @@ function fmtRange(a, b) { return fmtD(a) + ' to ' + fmtD(b) + ', ' + b.slice(0, 
 function addDays(s, n) { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s + 'T00:00:00Z').getUTCDay()]; }
 
-function blankLine(e, carry) {
+function blankLine(e, carry, start) {
   const last = (carry.last || {})[e.id] || {};
-  return { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
+  const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
+  if (start && empSched(e).some(x => x.c)) {   // follow the usual schedule until it is changed
+    line.inputs.days = Array.from({ length: 7 }, (_, k) => { const t = schedFor(e, addDays(start, k)); return { c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', c2: '', s2: '', i: '', o: '' }; });
+    syncDays(line);
+  }
+  return line;
 }
 async function newWeek() {
   if (dirty && !confirm('You have unsaved changes in this week. Start a new week anyway?')) return;
@@ -342,9 +348,9 @@ async function newWeek() {
   const end = addDays(s, 6); const clash = runs.find(r => r.start <= end && r.end >= s); if (clash) { toast('That overlaps the week ' + fmtRange(clash.start, clash.end) + '.', true); return; }
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
-  cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {})) };
+  cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };
   dirty = true; stashDraft(); renderRun();
-  $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + $('pay-msg').innerHTML;
+  $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + (cur.lines.some(l => isTimed(l.inputs)) ? '<div class="warn"><b>Days are filled in from each person\'s usual schedule.</b> Open Time sheet for anyone who was absent, late, did overtime or worked an event, and change that day. Anyone without a schedule is left empty.</div>' : '') + $('pay-msg').innerHTML;
 }
 async function openRun(id) {
   if (!id) return;
@@ -394,6 +400,30 @@ function applyDays(i) {
   return Object.assign({}, i, { rest, prep, ev, ot, otDuty, late: r2(late) });
 }
 function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'ev', 'ot', 'otDuty'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
+
+// ============================================================ usual weekly schedule of each employee (Friday to Thursday)
+const WD = ['Fr', 'Sa', 'Su', 'Mo', 'Tu', 'We', 'Th'], WD_NAME = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+const blankSched = () => WD.map(() => ({ c: '', s: '' }));
+const empSched = e => (Array.isArray(e.schedule) && e.schedule.length === 7 ? e.schedule : blankSched());
+const schedFor = (e, date) => empSched(e)[WD.indexOf(dow(date))] || { c: '', s: '' };
+const schedText = e => { const n = empSched(e).filter(x => x.c).length; return n ? n + ' day' + (n > 1 ? 's' : '') + ' a week' : 'Not set'; };
+let SC = -1;
+function openSched(i) { SC = i; if (!Array.isArray(employees[i].schedule) || employees[i].schedule.length !== 7) employees[i].schedule = blankSched(); $('sc-modal').classList.remove('hidden'); renderSched(); }
+function closeSched() { $('sc-modal').classList.add('hidden'); SC = -1; renderEmployees(); }
+function scSet(k, f, v) {
+  const e = employees[SC], x = e.schedule[k]; x[f] = v;
+  if (f === 'c') { if (v && !x.s && e.shift) x.s = e.shift; if (!v) x.s = ''; }
+  e._dirty = true; updateEmpBar(); renderSched();
+}
+function scAll(from) { const e = employees[SC], s = e.schedule[from]; e.schedule = e.schedule.map((x, k) => (k === from ? x : { c: s.c, s: s.s })); e._dirty = true; updateEmpBar(); renderSched(); }
+function renderSched() {
+  const e = employees[SC]; if (!e) return;
+  const sel = (k, f, opts, v) => `<select onchange="scSet(${k},'${f}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
+  const rows = e.schedule.map((x, k) => `<tr><td><b>${WD_NAME[k]}</b></td><td>${sel(k, 'c', [['', 'Day off'], ['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], x.c)}</td><td>${x.c ? sel(k, 's', [['', 'Pick…']].concat(Object.keys(SHIFTS).map(z => [z, SHIFTS[z].n])), x.s) : ''}</td><td>${x.c ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" onclick="scAll(${k})" title="Use this duty and shift on every day of the week">Same on all days</button>` : ''}</td></tr>`).join('');
+  $('sc-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${esc(e.name || 'New employee')}: usual weekly schedule</b><span class="sp"></span><button class="btn pri" onclick="closeSched()">Done</button></div>
+    <p class="note" style="margin:8px 0">This is followed every week until you change it. A new week starts with these days filled in on the time sheet. Change a day there for absences, events and anything out of the ordinary. Remember to press Save on this employee's row after closing this window.</p>
+    <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th></th></tr>${rows}</table></div>`;
+}
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
 function openTimes(i) { if (!cur) return; TM = i; $('tm-modal').classList.remove('hidden'); renderTimes(); }
@@ -407,6 +437,11 @@ function tmSet(j, k, v) {
 }
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { x.c = s.c; x.s = s.s; x.c2 = s.c2 || ''; x.s2 = s.s2 || ''; } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
+function tmFillSched() {
+  const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || !empSched(e).some(x => x.c)) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
+  l.inputs.days.forEach((x, k) => { if (x.c) return; const t = schedFor(e, addDays(cur.start, k)); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; } });
+  syncDays(l); dirty = true; stashDraft(); renderTimes();
+}
 function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
 function renderTimes() {
   const l = cur.lines[TM]; if (!l) return; const x = l.inputs, fin = cur.status === 'Finalized'; const dis = fin ? 'disabled' : '';
@@ -437,7 +472,7 @@ function renderTimes() {
   $('tm-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
     <p class="note" style="margin:8px 0">Pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime counts from 3 hours after the shift ends, and needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill the empty days from this person\'s usual weekly schedule">Fill empty days from usual schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
 }
 function otCalc(i) {
   let ot = 0, otRest = 0, otEvent = 0, below = 0;
