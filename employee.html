@@ -168,6 +168,7 @@
     </div>
     <div class="bar" style="justify-content:space-between">
       <div class="actions"><span id="save-state" class="note" style="font-weight:700"></span>
+        <button class="btn" id="b-day" onclick="openDay()" title="Record everyone's time in and time out for one day">Record times by day</button>
         <button class="btn pri" id="b-save" onclick="saveRun()">Save draft</button>
         <button class="btn gold" id="b-fin" onclick="finalizeRun()">Finalize week</button>
         <button class="btn" id="b-reopen" onclick="reopenRun()">Reopen</button></div>
@@ -235,6 +236,7 @@
 <div id="print-area"></div>
 <div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
+<div id="dy-modal" class="tm-back hidden"><div class="tm-box" style="width:min(1040px,100%)"><div id="dy-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -259,13 +261,15 @@ function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionSt
 // Screens you have already opened stay filled in. Switching back to them is instant; they refresh in the background only when the data is older than 90 seconds or something was saved.
 let TAB_AT = {}, BUSY = 0;
 function tabFresh(k) { return TAB_AT[k] && Date.now() - TAB_AT[k] < 90000; }
-let BUSY_WRITE = 0, BUSY_T = null, BUSY_LBL = '';
+let BUSY_WRITE = 0, BUSY_T = null, BUSY_LBL = '', BUSY_SHOWN = false, SHOW_T = null;
 /** Shows that something is happening. A write (saving, finalizing, sending) also blocks the buttons so nothing is pressed twice. */
 function busy(on, label, write) {
+  const was = BUSY;
   BUSY += on ? 1 : -1; if (BUSY < 0) BUSY = 0; if (write) BUSY_WRITE += on ? 1 : -1; if (BUSY_WRITE < 0) BUSY_WRITE = 0;
   const b = $('busy'), pr = $('progress'), tx = $('busy-txt');
   if (on && label) BUSY_LBL = label;
-  if (b) { b.classList.toggle('hidden', BUSY <= 0); b.classList.toggle('write', BUSY_WRITE > 0); if (tx) tx.textContent = (BUSY_LBL || 'Working…') + (BUSY_WRITE > 0 ? ' Please wait.' : ''); }
+  // The message box shows only while saving, finalizing or sending. Reading never shows it. The thin green line shows only for the few reads started by a button.
+  if (b) { b.classList.toggle('hidden', BUSY_WRITE <= 0); b.classList.toggle('write', BUSY_WRITE > 0); if (tx) tx.textContent = (BUSY_LBL || 'Working…') + (BUSY_WRITE > 0 ? ' Please wait.' : ''); }
   if (pr) pr.classList.toggle('hidden', BUSY <= 0);
   document.body.classList.toggle('is-busy', BUSY_WRITE > 0);
   clearTimeout(BUSY_T); if (BUSY > 0) BUSY_T = setTimeout(() => { const t = $('busy-txt'); if (t && BUSY > 0) t.textContent = (BUSY_LBL || 'Working…') + ' Still working. Please keep this page open.'; }, 5000); else BUSY_LBL = '';
@@ -283,8 +287,9 @@ async function api0(action, data) {
   if (out && out.ok && action !== 'login') TAB_AT = {};   // something was saved, so the summaries must reload
   return out;
 }
-async function apiGet(action, params) {
-  busy(true, BUSY_TEXT[action] || 'Loading…'); try { return await apiGet0(action, params); } finally { busy(false); }
+/** Reads are silent: the screen keeps showing what it has and updates when the answer arrives. Pass bar = true only for a read the person asked for with a button. */
+async function apiGet(action, params, bar) {
+  if (bar) busy(true, BUSY_TEXT[action] || 'Loading…'); try { return await apiGet0(action, params); } finally { if (bar) busy(false); }
 }
 async function apiGet0(action, params) {
   const q = new URLSearchParams(Object.assign({ action, token: TOKEN, _t: Date.now() }, params || {}));
@@ -437,7 +442,7 @@ async function newWeek() {
   const end = addDays(s, 6); const clash = runs.find(r => r.start <= end && r.end >= s); if (clash) { toast('That overlaps the week ' + fmtRange(clash.start, clash.end) + '.', true); return; }
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   await loadSchedChanges();
-  const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
+  const carry = await apiGet('carry', { before: s }, true); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
   cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };
   dirty = true; stashDraft(); renderRun();
   $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + (cur.lines.some(l => isTimed(l.inputs)) ? '<div class="warn"><b>Days are filled in from each person\'s usual schedule.</b> Open Time sheet for anyone who was absent, late, did overtime or worked an event, and change that day. Anyone without a schedule is left empty.</div>' : '') + $('pay-msg').innerHTML;
@@ -447,7 +452,7 @@ async function openRun(id) {
   if (dirty && !confirm('You have unsaved changes. Leave without saving?')) { fillRunSel(); return; }
   const pend = outGet()['run:' + id];
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
-  const o = await apiGet('run', { run_id: id }); if (!o.ok) { toast(o.error || 'Could not open the week.', true); return; }
+  $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
   cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
@@ -541,7 +546,8 @@ const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIF
 const DUTY_BG = { r: '#dcfce7', p: '#fef3c7', e: '#ede9fe', s: '#fce7f3' }, DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
 function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
 async function loadSchedChanges() {
-  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes;
+  if (tabFresh('sch') && schedChanges.length) return true;
+  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes; TAB_AT.sch = Date.now();
   Object.values(outGet()).forEach(it => {   // changes still waiting on this device count right away
     if (it.action === 'sched_save') { const d = it.data; if (!schedChanges.some(z => z.id === d.id)) { schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) z.status = 'Replaced'; }); schedChanges.push(Object.assign({}, d, { status: 'Active', name: (employees.find(e => e.id === d.empId) || {}).name || '' })); } }
     else if (it.action === 'sched_cancel') { const z = schedChanges.find(x => x.id === it.data.id); if (z) z.status = 'Cancelled'; }
@@ -562,7 +568,7 @@ async function loadRoster() {
   if (!rosStart) rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10));
   if (tabFresh('ros')) { renderRoster(); return; }
   if (!$('ros-body').innerHTML.trim()) $('ros-body').innerHTML = '<p class="note">Loading…</p>';
-  busy(true); try { await Promise.all([loadSchedChanges(), employees.length ? 0 : loadEmployees()]); } finally { busy(false); }
+  await Promise.all([loadSchedChanges(), employees.length ? 0 : loadEmployees()]);
   TAB_AT.ros = Date.now(); renderRoster();
 }
 function rosMove(n) { rosStart = addDays(rosStart, 7 * n); renderRoster(); }
@@ -649,6 +655,47 @@ function cancelChange(id) {
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
 function openTimes(i) { if (!cur) return; TM = i; $('tm-modal').classList.remove('hidden'); renderTimes(); }
+// ============================================================ record times for everyone, one day at a time
+let DY = 0, LG_T = null;
+/** Redraws the weekly grid behind the open window a moment after you stop typing, so totals follow what you record. */
+function liveGrid() { clearTimeout(LG_T); LG_T = setTimeout(() => { if (cur) renderRun(); }, 450); }
+function dayBits(x, f) {
+  if (!x.c) return '<span class="note">Off</span>';
+  if (!shiftOf(x, '') || (x.c2 && !shiftOf(x, '2'))) return '<b style="color:#be123c">Shift not set. Press Change in Schedule.</b>';
+  const bits = [];
+  if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven (weekly 15-minute grace)</b>`);
+  else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
+  if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out</b>' : ''));
+  else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: no overtime`);
+  if (f.earlyMin) bits.push(`<span style="color:#b45309">Left ${hm(f.earlyMin)} early</span>`);
+  return bits.length ? bits.join('<br>') : '<span style="color:#047857">On time</span>';
+}
+function openDay(k) {
+  if (!cur) return; const today = new Date().toISOString().slice(0, 10); const idx = Array.from({ length: 7 }, (_, n) => addDays(cur.start, n)).indexOf(today);
+  DY = k != null ? k : (idx >= 0 ? idx : 0); $('dy-modal').classList.remove('hidden'); renderDay();
+}
+function closeDay() { $('dy-modal').classList.add('hidden'); renderRun(); }
+function dayGo(k) { if (k < 0 || k > 6) return; DY = k; renderDay(); }
+function renderDay() {
+  const fin = cur.status === 'Finalized', dis = fin ? 'disabled' : '', date = addDays(cur.start, DY);
+  const chips = Array.from({ length: 7 }, (_, k) => { const n = cur.lines.filter(l => (l.inputs.days[k] || {}).i || (l.inputs.days[k] || {}).o).length; return `<button class="btn ${k === DY ? 'pri' : ''}" style="padding:5px 9px" onclick="dayGo(${k})">${dow(addDays(cur.start, k))} ${addDays(cur.start, k).slice(8).replace(/^0/, '')}${n ? ' <span style="opacity:.8">(' + n + ')</span>' : ''}</button>`; }).join('');
+  const rows = cur.lines.map((l, i) => {
+    const x = (l.inputs.days || [])[DY] || {}, f = weekInfo(l.inputs)[DY] || {}, e = employees.find(z => z.id === l.empId), t = e ? effDay(e, date) : { c: '' };
+    const what = x.c ? `<b>${DUTY[x.c]}</b>${x.c2 ? ' + <b>' + DUTY[x.c2] + '</b>' : ''} <span style="color:#334155">${shiftLabel(x)}</span>` : '<span class="note">Off</span>';
+    const note = t.ch ? `<div class="note" style="color:#b45309;white-space:normal;max-width:240px">${esc(changeNote(t.ch))}</div>` : '';
+    return `<tr><td style="white-space:nowrap"><b>${esc(l.empName)}</b></td><td style="white-space:nowrap">${what}${note}</td>
+      <td><input type="time" ${dis} ${x.c ? '' : 'disabled'} value="${esc(x.i || '')}" onchange="daySet(${i},'i',this.value)"></td><td><input type="time" ${dis} ${x.c ? '' : 'disabled'} value="${esc(x.o || '')}" onchange="daySet(${i},'o',this.value)"></td>
+      <td id="dy-res-${i}" style="min-width:220px">${dayBits(x, f)}</td><td style="white-space:nowrap">${fin ? '' : `<button class="btn" style="padding:2px 8px" onclick="openChange('${esc(l.empId)}','${date}')">Change in Schedule</button>`}</td></tr>`;
+  }).join('');
+  $('dy-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="dayGo(${DY - 1})" ${DY === 0 ? 'disabled' : ''}>Previous day</button><b style="font-size:16px">${dow(date)} ${fmtD(date)}</b><button class="btn" onclick="dayGo(${DY + 1})" ${DY === 6 ? 'disabled' : ''}>Next day</button><span class="sp"></span><button class="btn pri" onclick="closeDay()">Done</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${chips}</div>
+    <p class="note" style="margin:0 0 6px">Leave Time in and Time out empty when someone came and left on time. What you type is saved on this device straight away and sent to the sheet in the background.</p>
+    <div style="overflow:auto"><table class="t"><tr><th>Employee</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>`;
+}
+function daySet(i, field, v) {
+  const l = cur.lines[i], x = l.inputs.days[DY]; x[field] = v; syncDays(l); dirty = true; stashDraft();
+  const e = $('dy-res-' + i); if (e) e.innerHTML = dayBits(x, weekInfo(l.inputs)[DY]); liveGrid();
+}
 function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRun(); }
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
 function tmSet(j, k, v) {
@@ -668,6 +715,7 @@ function tmResync(date) {
     x.n = t.ch ? changeNote(t.ch) : ''; syncDays(l);
   });
   dirty = true; stashDraft(); if (TM >= 0) renderTimes(); else renderRun();
+  if (!$('dy-modal').classList.contains('hidden')) renderDay();
 }
 function tmFillSched() {
   const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || (!empSched(e).some(x => x.c) && !schedChanges.some(z => z.empId === e.id && z.status === 'Active'))) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
@@ -676,7 +724,7 @@ function tmFillSched() {
 }
 function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
 function renderTimes() {
-  const l = cur.lines[TM]; if (!l) return; const x = l.inputs, fin = cur.status === 'Finalized'; const dis = fin ? 'disabled' : '';
+  const l = cur.lines[TM]; if (!l) return; liveGrid(); const x = l.inputs, fin = cur.status === 'Finalized'; const dis = fin ? 'disabled' : '';
   const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
   const wk = weekInfo(x);
   const rows = x.days.map((d, j) => {
@@ -848,7 +896,14 @@ window.addEventListener('online', () => { SYNC.offline = false; if (outCount()) 
 
 // A copy of the week you are typing is kept on this computer, so a sign-out, a refresh or a lost connection never costs you the entries.
 const DRAFT_KEY = 'eyns_emp_week_draft';
-function stashDraft() { try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
+let AUTO_T = null;
+/** Once a week has been saved once, every edit saves itself on this device a moment later and goes to the sheet in the background. */
+function autoSave() {
+  if (!cur || !cur.id || cur.status === 'Finalized' || !dirty) return;
+  cur.notes = ($('run-notes') || {}).value || cur.notes || '';
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();
+}
+function stashDraft() { clearTimeout(AUTO_T); AUTO_T = setTimeout(autoSave, 1200); try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
 function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
 function offerDraft() {
   let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) {}
@@ -888,7 +943,7 @@ async function reopenRun() { if (!cur || !(await syncNow()) || !confirm('Reopen 
 async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; if (!(await syncNow())) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
 
 async function pullPos() {
-  if (!cur) return; const o = await apiGet('deductions', { to: cur.end }); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
+  if (!cur) return; const o = await apiGet('deductions', { to: cur.end }, true); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
   const idx = {}; cur.lines.forEach((l, i) => { idx[norm(l.empName)] = i; const e = employees.find(x => x.id === l.empId); if (e) String(e.aliases || '').split(',').map(norm).filter(Boolean).forEach(a => { idx[a] = i; }); });
   cur.lines.forEach(l => { l.inputs.ca = [0, 0, 0, 0, 0, 0, 0]; l.inputs.charge = 0; l.inputs.deductionIds = []; });
   const unmatched = [], early = []; let n = 0;
@@ -912,7 +967,7 @@ function updateSaveState() {
   if (!cur) { el.textContent = ''; return; }
   const wait = outCount();
   if (cur.status === 'Finalized' && !wait) { el.textContent = 'Finalized'; el.style.color = '#047857'; }
-  else if (dirty) { el.textContent = 'Not saved yet'; el.style.color = '#be123c'; }
+  else if (dirty) { el.textContent = cur.id ? 'Saving…' : 'Not saved yet. Press Save draft once; after that it saves itself.'; el.style.color = cur.id ? '#b45309' : '#be123c'; }
   else if (wait) { const bad = Object.values(outGet()).some(z => z.err); el.textContent = bad ? 'Not accepted by the sheet: ' + (SYNC.err || 'save again') : (SYNC.offline ? 'Saved on this device. Waiting for internet…' : 'Saved on this device. Sending…'); el.style.color = bad ? '#be123c' : '#b45309'; }
   else { el.textContent = 'Saved'; el.style.color = '#047857'; }
 }
@@ -958,8 +1013,7 @@ function renderMonths() {
 async function loadMonths() {
   if (tabFresh('mon')) return;
   if (!$('mon-table').innerHTML.trim()) $('mon-table').innerHTML = '<tr><td class="note">Loading…</td></tr>';
-  busy(true);
-  let o, c; try { [o, c] = await Promise.all([apiGet('months'), apiGet('contrib')]); } finally { busy(false); }
+  let o, c; [o, c] = await Promise.all([apiGet('months'), apiGet('contrib')]);
   if (!o.ok) { toast(o.error || 'Could not load.', true); return; } months = o.months; TAB_AT.mon = Date.now();
   if (!months.length) { $('mon-table').innerHTML = '<tr><td class="note">No finalized weeks yet.</td></tr>'; $('ct-table').innerHTML = ''; return; }
   renderMonths();
@@ -1007,7 +1061,7 @@ let recs = [], changes = [];
 async function loadRecords() {
   if (tabFresh('rec')) return;
   if (!$('rec-body').innerHTML.trim()) $('rec-body').innerHTML = '<p class="note">Loading…</p>';
-  busy(true); let o; try { o = await apiGet('records'); } finally { busy(false); }
+  const o = await apiGet('records');
   if (!o.ok) { toast(o.error || 'Could not load.', true); return; }
   recs = o.records.map(addDerived); changes = o.changes; TAB_AT.rec = Date.now(); fillRecPick();
 }
