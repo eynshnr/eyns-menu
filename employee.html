@@ -357,7 +357,7 @@ function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s +
 
 function blankLine(e, carry, start) {
   const last = (carry.last || {})[e.id] || {};
-  const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
+  const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }), bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
   const eff = start ? Array.from({ length: 7 }, (_, k) => effDay(e, addDays(start, k))) : [];
@@ -422,7 +422,7 @@ function dayInfo(inp, x) {
   const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, afterMin: 0, otDuty: '' };
   const sg = segs(x); if (!sg.length) return out;
   const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
-  const rate = c => c === 'e' ? (+inp.rateEv || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
+  const rate = c => c === 'e' ? evRate(inp) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
   if (b0 != null) {
@@ -625,13 +625,15 @@ function otCalc(i) {
   });
   return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), below };
 }
+// Event day pay is 1.5 x the regular day rate. A typed event rate counts only when it is higher than that.
+const evRate = i => { const std = Math.round((+i.rateRest || 0) * EVENT_MULT * 100) / 100, v = +i.rateEv || 0; return v > std ? v : std; };
 function normInputs(i) { const a = x => { const r = Array.isArray(x) ? x.slice(0, 7) : []; while (r.length < 7) r.push(0); return r; };
-  return Object.assign({ rateRest: 0, ratePrep: 0, rateEv: 0, bonus: 0, otBy: '', charge: 0, late: 0, sss: 0, pagibig: 0, philhealth: 0, loan: 0, prevBalance: 0, deferral: 0, deductionIds: [] }, i, { rest: a(i.rest), prep: a(i.prep), ev: a(i.ev), ot: a(i.ot), ca: a(i.ca), days: Array.from({ length: 7 }, (_, k) => Object.assign({ c: '', s: '', c2: '', s2: '', i: '', o: '' }, (i.days || [])[k])) }); }
+  return Object.assign({ rateRest: 0, ratePrep: 0, rateEv: 0, bonus: 0, otBy: '', charge: 0, late: 0, sss: 0, pagibig: 0, philhealth: 0, loan: 0, prevBalance: 0, deferral: 0, deductionIds: [] }, i, { rest: a(i.rest), prep: a(i.prep), ev: a(i.ev), ot: a(i.ot), ca: a(i.ca), days: Array.from({ length: 7 }, (_, k) => Object.assign({ c: '', s: '', c2: '', s2: '', i: '', o: '' }, (i.days || [])[k])), rateEv: evRate(i) }); }
 
 // same arithmetic as the script (the script is the one that counts when saving)
 function calc(i) {
   i = applyDays(i);
-  const restSal = r2(sum(i.rest) * (+i.rateRest || 0)), prepSal = r2(sum(i.prep) * (+i.ratePrep || 0)), evSal = r2(sum(i.ev) * (+i.rateEv || 0));
+  const restSal = r2(sum(i.rest) * (+i.rateRest || 0)), prepSal = r2(sum(i.prep) * (+i.ratePrep || 0)), evSal = r2(sum(i.ev) * evRate(i));
   const o = otCalc(i), gross = r2(restSal + prepSal + evSal + o.ot + (+i.bonus || 0));
   const dedSub = r2(sum(i.ca) + (+i.charge || 0) + (+i.late || 0) + (+i.sss || 0) + (+i.pagibig || 0) + (+i.philhealth || 0) + (+i.loan || 0));
   const prev = r2(i.prevBalance), net = r2(gross - dedSub - prev);
