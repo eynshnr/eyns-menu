@@ -160,7 +160,7 @@
     <div class="card">
       <b>Employees</b> <span class="note">Rates are per day. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</span>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="emp-table"></table></div>
-      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
+      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" onclick="fixEventRates()" title="Sets the event rate to 1.5 times the restaurant rate for anyone whose event rate is blank or the same as the restaurant rate">Apply 1.5× event rate</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
     </div>
   </div>
 
@@ -318,6 +318,15 @@ function empSet(i, k, v) {
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
   updateEmpBar();
 }
+function fixEventRates() {
+  let n = 0;
+  employees.forEach((e, i) => {
+    if (!(e.rateRest > 0)) return;
+    if (!e.rateEvent || r2c(e.rateEvent) === r2c(e.rateRest)) { e.rateEvent = r2c(e.rateRest * EVENT_MULT); e._dirty = true; n++; }
+  });
+  renderEmployees(); updateEmpBar();
+  alert(n ? n + ' employee(s) now have an event rate of 1.5 × the restaurant rate. Press All saved / Save to keep it. Weeks already created keep their old rate: change the Event rate box in that week, or create the week again.' : 'No one needed a change. Anyone with a different event rate was left alone.');
+}
 function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
@@ -419,7 +428,7 @@ function dayInfo(inp, x) {
   if (b0 != null) {
     const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
     if (b < last.sh.e) out.earlyMin = last.sh.e - b;
-    else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) out.otHrs = Math.floor(out.afterMin / 30) / 2; }
+    else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) out.otHrs = Math.floor(out.afterMin / 60); }
   }
   return out;
 }
@@ -588,7 +597,7 @@ function renderTimes() {
       const bits = [];
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
-      if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>`);
+      if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out: this is a very long day.</b>' : ''));
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
       if (f.earlyMin) bits.push(`<span style="color:#b45309">Left ${hm(f.earlyMin)} early (nothing deducted)</span>`);
       res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : (d.i || d.o ? 'On time' : 'On schedule'));
@@ -603,7 +612,7 @@ function renderTimes() {
   }).join('');
   const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced);
   $('tm-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p class="note" style="margin:8px 0">Pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime counts from 3 hours after the shift ends, and needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
+    <p class="note" style="margin:8px 0"><b>This is the time sheet for this week: what actually happened.</b> It starts from the usual schedule. To set or change someone's usual schedule, go to the <b>Employees</b> tab and press <b>Weekly schedule</b> on their row. Here, pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill the empty days from this person\'s usual weekly schedule">Fill empty days from usual schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
 }
@@ -611,7 +620,7 @@ function otCalc(i) {
   let ot = 0, otRest = 0, otEvent = 0, below = 0;
   (i.ot || []).forEach((h, j) => {
     h = +h || 0; if (!h) return; if (h < OT_MIN) { below += h; return; }
-    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, rate = ev ? (+i.rateEv || 0) : pr ? (+i.ratePrep || 0) : (+i.rateRest || 0);
+    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, rate = +i.rateRest || 0;   // OT is always the person's regular day rate / 9 x 1.3
     const pay = r2(h * rate / OT_DIV * OT_MULT); ot += pay; if (ev || pr) otEvent += pay; else otRest += pay;
   });
   return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), below };
