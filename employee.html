@@ -15,6 +15,16 @@
   button { font:inherit; cursor:pointer; }
   input, select, textarea { font:inherit; color:inherit; }
   .hidden { display:none !important; }
+  #progress { position:fixed; top:0; left:0; right:0; height:4px; z-index:90; overflow:hidden; background:rgba(16,185,129,.2); }
+  #progress::after { content:""; position:absolute; top:0; bottom:0; width:35%; background:#10b981; border-radius:2px; animation:slide 1.1s ease-in-out infinite; }
+  @keyframes slide { 0% { left:-35%; } 100% { left:100%; } }
+  #busy { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:90; background:#064e3b; color:#fff; padding:9px 16px; border-radius:12px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.25); max-width:90vw; }
+  #busy.write { background:#92400e; }
+  .spin { width:16px; height:16px; border:3px solid rgba(255,255,255,.45); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; flex:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation:none; border-top-color:rgba(255,255,255,.45); } #progress::after { animation:none; width:100%; left:0; } }
+  body.is-busy .btn, body.is-busy .tab { pointer-events:none; opacity:.55; }
+  body.is-busy { cursor:progress; }
   body { font-variant-numeric: tabular-nums; }
   .btn:focus-visible, .tab:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid #10b981; outline-offset:2px; }
   .chip { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
@@ -111,7 +121,8 @@
 </style>
 </head>
 <body>
-<div id="busy" class="hidden" style="position:fixed;top:10px;right:12px;z-index:50;background:#065f46;color:#fff;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700">Updating…</div>
+<div id="progress" class="hidden"></div>
+<div id="busy" class="hidden" role="status" aria-live="polite"><span class="spin"></span><span id="busy-txt">Working…</span></div>
 
 <div id="screen-setup" class="login hidden">
   <h2>Connect the Employee app</h2>
@@ -248,9 +259,24 @@ function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionSt
 // Screens you have already opened stay filled in. Switching back to them is instant; they refresh in the background only when the data is older than 90 seconds or something was saved.
 let TAB_AT = {}, BUSY = 0;
 function tabFresh(k) { return TAB_AT[k] && Date.now() - TAB_AT[k] < 90000; }
-function busy(on) { BUSY += on ? 1 : -1; const b = $('busy'); if (b) b.classList.toggle('hidden', BUSY <= 0); }
+let BUSY_WRITE = 0, BUSY_T = null, BUSY_LBL = '';
+/** Shows that something is happening. A write (saving, finalizing, sending) also blocks the buttons so nothing is pressed twice. */
+function busy(on, label, write) {
+  BUSY += on ? 1 : -1; if (BUSY < 0) BUSY = 0; if (write) BUSY_WRITE += on ? 1 : -1; if (BUSY_WRITE < 0) BUSY_WRITE = 0;
+  const b = $('busy'), pr = $('progress'), tx = $('busy-txt');
+  if (on && label) BUSY_LBL = label;
+  if (b) { b.classList.toggle('hidden', BUSY <= 0); b.classList.toggle('write', BUSY_WRITE > 0); if (tx) tx.textContent = (BUSY_LBL || 'Working…') + (BUSY_WRITE > 0 ? ' Please wait.' : ''); }
+  if (pr) pr.classList.toggle('hidden', BUSY <= 0);
+  document.body.classList.toggle('is-busy', BUSY_WRITE > 0);
+  clearTimeout(BUSY_T); if (BUSY > 0) BUSY_T = setTimeout(() => { const t = $('busy-txt'); if (t && BUSY > 0) t.textContent = (BUSY_LBL || 'Working…') + ' Still working. Please keep this page open.'; }, 5000); else BUSY_LBL = '';
+}
+const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
-async function api(action, data) {
+async function api(action, data, bg) {
+  let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
+  try { return await api0(action, data); } finally { if (!bg) busy(false, '', true); }
+}
+async function api0(action, data) {
   let r, out;
   try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) }); out = await r.json(); }
   catch (e) { return NO_NET; } if (out && out.code === 'LOGIN_REQUIRED') { signOut(true); }
@@ -258,6 +284,9 @@ async function api(action, data) {
   return out;
 }
 async function apiGet(action, params) {
+  busy(true, BUSY_TEXT[action] || 'Loading…'); try { return await apiGet0(action, params); } finally { busy(false); }
+}
+async function apiGet0(action, params) {
   const q = new URLSearchParams(Object.assign({ action, token: TOKEN, _t: Date.now() }, params || {}));
   let out; try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + q.toString()); out = await r.json(); } catch (e) { return NO_NET; }
   if (out && out.code === 'LOGIN_REQUIRED') signOut(true); return out;
@@ -274,13 +303,13 @@ function start() {
 function saveUrl() { const v = $('api-url').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(v)) { toast('That is not a web app address ending in /exec.', true); return; } lsSet(URL_KEY, v); start(); }
 function changeUrl() { lsSet(URL_KEY, ''); const v = prompt('Web app address of the Employee script:', DEFAULT_API); if (v && /^https:\/\/script\.google\.com\/.+\/exec/.test(v.trim())) lsSet(URL_KEY, v.trim()); start(); }
 async function doLogin(ev) {
-  ev.preventDefault();
+  ev.preventDefault(); busy(true, 'Signing in…', true);
   try {
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', data: { name: $('lg-name').value.trim(), pin: $('lg-pin').value } }) });
     const out = await r.json();
     if (!out.ok) { toast(out.error || 'Could not sign in.', true); return; }
     TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name); $('lg-pin').value = ''; start();
-  } catch (e) { toast('No connection, or the address is wrong.', true); }
+  } catch (e) { toast('No connection, or the address is wrong.', true); } finally { busy(false, '', true); }
 }
 function signOut(expired) { TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); if (expired) toast('Please sign in again.', true); start(); }
 async function enterApp() {
@@ -511,7 +540,14 @@ const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.f
 const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIFTS[x.s] ? SHIFTS[x.s].n : 'Shift not set');
 const DUTY_BG = { r: '#dcfce7', p: '#fef3c7', e: '#ede9fe', s: '#fce7f3' }, DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
 function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
-async function loadSchedChanges() { const o = await apiGet('schedchanges'); if (o.ok) schedChanges = o.changes; return o.ok; }
+async function loadSchedChanges() {
+  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes;
+  Object.values(outGet()).forEach(it => {   // changes still waiting on this device count right away
+    if (it.action === 'sched_save') { const d = it.data; if (!schedChanges.some(z => z.id === d.id)) { schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) z.status = 'Replaced'; }); schedChanges.push(Object.assign({}, d, { status: 'Active', name: (employees.find(e => e.id === d.empId) || {}).name || '' })); } }
+    else if (it.action === 'sched_cancel') { const z = schedChanges.find(x => x.id === it.data.id); if (z) z.status = 'Cancelled'; }
+  });
+  return true;
+}
 function activeChange(empId, date) { return schedChanges.filter(x => x.status === 'Active' && x.empId === empId && x.date === date).pop() || null; }
 /** What one person is doing on one date: the usual schedule, unless an approved change replaces it. */
 function effDay(e, date) {
@@ -534,6 +570,7 @@ function rosPick(v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { rosStart = fridayOnOr
 function rosToday() { rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10)); renderRoster(); }
 function rosSetView(v) { rosView = v; renderRoster(); }
 function renderRoster() {
+  if (!rosStart) return;   // the Schedule tab has not been opened yet; it draws itself when it is
   $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
   const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), act = employees.filter(e => e.active);
   const head = days.map(d => `<th>${dowS(d)}<br><span style="font-weight:400">${fmtD(d)}</span></th>`).join('');
@@ -588,17 +625,26 @@ function renderChange() {
     <p style="margin-top:12px"><button class="btn pri" onclick="saveChange()">Save approved change</button></p>
     <p class="note">${work ? 'The time sheet for that day starts with this shift and duty.' : 'An absent day is not filled in on the time sheet, so it is not paid unless you add it by hand.'}</p>`;
 }
-async function saveChange() {
+function saveChange() {
   if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
-  const o = await api('sched_save', { empId: CHG.empId, date: CHG.date, kind: CHG.kind, duty: CHG.c, shift: CHG.s, st: CHG.st, en: CHG.en, v: CHG.v, reason: CHG.reason.trim(), approvedBy: CHG.approvedBy.trim() });
-  if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  const dt = CHG.date; toast('Change saved.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt);
+  const e = employees.find(z => z.id === CHG.empId); if (!e) return;
+  if (CHG.kind === 'work' && !shiftOf(CHG, '')) { toast('Choose the shift, or enter the start and end times.', true); return; }
+  const id = 'SC-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, '0');
+  const work = CHG.kind === 'work';
+  const d = { id, empId: CHG.empId, date: CHG.date, kind: CHG.kind, duty: work ? CHG.c : '', shift: work ? CHG.s : '', st: work ? CHG.st : '', en: work ? CHG.en : '', v: work ? CHG.v : 1, reason: CHG.reason.trim(), approvedBy: CHG.approvedBy.trim() };
+  const ch = Object.assign({}, d, { name: e.name, status: 'Active' });
+  schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) { z.status = 'Replaced'; ch.replaces = z.id; } });   // shows at once; the sheet is updated in the background
+  schedChanges.push(ch); outQueue('chg:' + id, 'sched_save', d, null);
+  toast('Change saved.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(d.date);
 }
-async function cancelChange(id) {
+function cancelChange(id) {
   if (!confirm('Cancel this approved change? The usual schedule applies again.')) return;
-  const was = schedChanges.find(z => z.id === id), dt = was ? was.date : '';
-  const o = await api('sched_cancel', { id }); if (!o.ok) { toast(o.error || 'Not cancelled.', true); return; }
-  toast('Change cancelled.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); if (dt) tmResync(dt);
+  const ch = schedChanges.find(z => z.id === id); if (!ch) return; const dt = ch.date; const ob = outGet();
+  if (ob['chg:' + id]) {   // it never reached the sheet: just take it back
+    delete ob['chg:' + id]; outPut(ob); ch.status = 'Cancelled';
+    if (ch.replaces) { const old = schedChanges.find(z => z.id === ch.replaces); if (old && old.status === 'Replaced') old.status = 'Active'; }
+  } else { ch.status = 'Cancelled'; outQueue('chgx:' + id, 'sched_cancel', { id }, null); }
+  toast('Change cancelled.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt);
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
@@ -780,7 +826,7 @@ async function syncAll() {
   try {
     for (const key of Object.keys(o0).sort((a, b) => o0[a].at - o0[b].at)) {
       const it = outGet()[key]; if (!it || it.err) continue;
-      const r = await api(it.action, it.data);
+      const r = await api(it.action, it.data, true);
       if (r.offline) { SYNC.offline = true; break; }
       SYNC.offline = false;
       const now = outGet();
@@ -789,7 +835,7 @@ async function syncAll() {
         if (key.startsWith('emp:')) { const e = employees.find(z => z.id === it.data.id); if (e && !e._dirty) e._pending = false; }
       } else {
         if (now[key] && now[key].at === it.at) { now[key].err = r.error || 'Not saved.'; outPut(now); }
-        SYNC.err = (key.startsWith('emp:') ? (it.data.name || 'An employee') : 'The week') + ': ' + (r.error || 'not saved.'); toast(SYNC.err + ' Fix it and save again.', true);
+        SYNC.err = (key.startsWith('emp:') ? (it.data.name || 'An employee') : key.startsWith('chg') ? 'A schedule change' : 'The week') + ': ' + (r.error || 'not saved.'); toast(SYNC.err + ' Fix it and save again.', true);
       }
     }
   } finally { SYNC.busy = false; }
@@ -823,7 +869,7 @@ async function saveRun(quiet) {
 /** Save, then wait until it is really on the sheet (used before finalizing). */
 async function saveRunNow() { if (!(await saveRun(true))) return false; return await syncNow(); }
 async function finalizeRun() {
-  if (!cur) return; if (!(await syncNow())) return;
+  if (!cur) return; busy(true, 'Checking that everything is saved on the sheet…', true); let synced; try { synced = await syncNow(); } finally { busy(false, '', true); } if (!synced) return;
   const noBy = cur.lines.filter(l => calc(l.inputs).ot > 0 && !String(l.inputs.otBy || '').trim()).map(l => l.empName);
   if (noBy.length) { toast('Enter the manager who approved the overtime of: ' + noBy.join(', ') + '.', true); return; }
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).map(l => l.empName);
@@ -831,9 +877,12 @@ async function finalizeRun() {
   const by = (prompt('Who approved this payroll? (name of the manager or owner)') || '').trim(); if (!by) { toast('Enter who approved the payroll.', true); return; }
   const base = String($('run-notes').value || '').split('\n').filter(t => !/^Approved by /.test(t)).join('\n').trim();
   $('run-notes').value = (base ? base + '\n' : '') + 'Approved by ' + by + ' on ' + new Date().toISOString().slice(0, 10); cur.notes = $('run-notes').value; dirty = true;
-  if (!(await saveRunNow())) return;
-  const o = await api('run_finalize', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not finalize.', true); return; }
-  toast('Finalized. ' + (o.marked || 0) + ' POS deduction(s) marked. You can print now.'); await loadRuns(); await openRun(cur.id);
+  busy(true, 'Finalizing the week…', true);
+  try {
+    if (!(await saveRunNow())) return;
+    const o = await api('run_finalize', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not finalize.', true); return; }
+    toast('Finalized. ' + (o.marked || 0) + ' POS deduction(s) marked. You can print now.'); await loadRuns(); await openRun(cur.id);
+  } finally { busy(false, '', true); }
 }
 async function reopenRun() { if (!cur || !(await syncNow()) || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
 async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; if (!(await syncNow())) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
