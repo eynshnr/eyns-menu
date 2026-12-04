@@ -113,6 +113,7 @@
     <div><h1>EYNS Employee Management</h1><div class="sub">Weekly payroll</div></div>
     <div class="tabs">
       <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
+      <button class="tab" id="tab-ros" onclick="showTab('ros')">Schedule</button>
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
@@ -145,6 +146,16 @@
     </div>
   </div>
 
+  <div class="wrap hidden" id="v-ros">
+    <div class="card">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Who is on duty</b>
+        <button class="btn" onclick="rosMove(-1)">Previous week</button><b id="ros-range"></b><button class="btn" onclick="rosMove(1)">Next week</button><button class="btn" onclick="rosToday()">This week</button>
+        <label class="note">Go to date <input type="date" id="ros-date" onchange="rosPick(this.value)"></label>
+        <label class="note">Show <select id="ros-view" onchange="rosSetView(this.value)"><option value="shift">Who is on each shift</option><option value="person">Each person's week</option></select></label>
+        <span class="sp"></span><button class="btn" onclick="printRoster()">Print</button></div>
+      <div id="ros-body" style="overflow:auto;margin-top:10px"></div>
+    </div>
+  </div>
   <div class="wrap hidden" id="v-emp">
     <div class="card">
       <b>Employees</b> <span class="note">Rates are per day. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</span>
@@ -180,6 +191,7 @@
 </div>
 
 <div id="print-area"></div>
+<div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -248,9 +260,10 @@ async function enterApp() {
   showTab('pay');
 }
 function showTab(t) {
-  ['pay', 'emp', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  ['pay', 'ros', 'emp', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
   if (t === 'mon') loadMonths();
   if (t === 'rec') loadRecords();
+  if (t === 'ros') loadRoster();
 }
 window.addEventListener('beforeunload', e => { if (dirty || empUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -260,6 +273,7 @@ async function loadEmployees() {
   // Keep anything typed but not yet saved: edited rows and brand-new rows stay exactly as they are.
   const keep = {}; employees.forEach(e => { if (e._dirty && e.id) keep[e.id] = e; });
   const fresh = employees.filter(e => !e.id);
+  o.employees.forEach(e => { e._sb = JSON.stringify(empSched(e)); });   // what the schedule was when loaded, to notice a change
   employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
 }
 function empUnsaved() { return employees.filter(e => e._dirty).length; }
@@ -307,8 +321,13 @@ function empSet(i, k, v) {
 function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
-  const o = await api('employee_save', e); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  e.id = o.id; e._dirty = false; toast(e.name + ' saved.');
+  let reason = '';
+  if (e.id && e._sb !== undefined && JSON.stringify(empSched(e)) !== e._sb) {   // a changed schedule needs a reason, kept in the history
+    reason = (prompt('Why is the schedule of ' + e.name + ' changing?\n(for example: moved to the evening shift, now part-time)') || '').trim();
+    if (!reason) { toast('Enter the reason for the schedule change, or put the schedule back.', true); return; }
+  }
+  const o = await api('employee_save', Object.assign({}, e, { changeReason: reason })); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
+  e.id = o.id; e._sb = JSON.stringify(empSched(e)); e._dirty = false; toast(e.name + ' saved.');
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar();   // only this row changes; every other row keeps what you typed
   return true;
 }
@@ -332,8 +351,9 @@ function blankLine(e, carry, start) {
   const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateEv: e.rateEvent, bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
-  if (start && empSched(e).some(x => x.c)) {   // follow the usual schedule until it is changed
-    line.inputs.days = Array.from({ length: 7 }, (_, k) => { const t = schedFor(e, addDays(start, k)); return { c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', st: t.st || '', en: t.en || '', v: t.v || '', c2: '', s2: '', i: '', o: '' }; });
+  const eff = start ? Array.from({ length: 7 }, (_, k) => effDay(e, addDays(start, k))) : [];
+  if (eff.some(t => t.c)) {   // follow the usual schedule, and any approved change, until it is changed
+    line.inputs.days = eff.map(t => ({ c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', st: t.st || '', en: t.en || '', v: t.v || '', c2: '', s2: '', i: '', o: '', n: t.ch ? changeNote(t.ch) : '' }));
     syncDays(line);
   }
   return line;
@@ -347,6 +367,7 @@ async function newWeek() {
   if (dow(s) !== 'Fr') { toast('A pay week starts on a Friday and ends on Thursday. ' + fmtD(s) + ' is a ' + ({ Su: 'Sunday', Mo: 'Monday', Tu: 'Tuesday', We: 'Wednesday', Th: 'Thursday', Sa: 'Saturday' })[dow(s)] + '.', true); return; }
   const end = addDays(s, 6); const clash = runs.find(r => r.start <= end && r.end >= s); if (clash) { toast('That overlaps the week ' + fmtRange(clash.start, clash.end) + '.', true); return; }
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
+  await loadSchedChanges();
   const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
   cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };
   dirty = true; stashDraft(); renderRun();
@@ -440,6 +461,102 @@ function renderSched() {
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th></th></tr>${rows}</table></div>
     <p class="note" style="margin-top:8px">For someone who starts at a different time, such as a part-timer who comes in at 5:30pm, choose <b>Custom times</b> and enter the start and end. Lateness is counted from that start and overtime from that end. Set <b>Pays</b> to the part of a full day they are paid for the shift (1 is a full day).</p>`;
 }
+
+// ============================================================ roster: who is on duty, with approved changes
+let schedChanges = [], rosStart = '', rosView = 'shift';
+const dowS = d => WD_NAME[WD.indexOf(dow(d))].slice(0, 3);
+const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
+const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIFTS[x.s] ? SHIFTS[x.s].n : 'Shift not set');
+const DUTY_BG = { r: '#dcfce7', p: '#fef3c7', e: '#ede9fe' }, DUTY_LET = { r: 'R', p: 'P', e: 'E' };
+function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
+async function loadSchedChanges() { const o = await apiGet('schedchanges'); if (o.ok) schedChanges = o.changes; return o.ok; }
+function activeChange(empId, date) { return schedChanges.filter(x => x.status === 'Active' && x.empId === empId && x.date === date).pop() || null; }
+/** What one person is doing on one date: the usual schedule, unless an approved change replaces it. */
+function effDay(e, date) {
+  const b = schedFor(e, date), base = b.c ? { c: b.c, s: b.s || e.shift || '', st: b.st || '', en: b.en || '', v: b.v || 1 } : { c: '' };
+  const ch = activeChange(e.id, date);
+  if (!ch) return Object.assign({ src: 'usual' }, base);
+  if (ch.kind === 'absent') return { c: '', absent: true, ch, base, src: 'change' };
+  return { c: ch.duty, s: ch.shift, st: ch.st, en: ch.en, v: ch.v, ch, base, src: 'change' };
+}
+function changeNote(ch) { return ch ? (ch.kind === 'absent' ? 'Approved absence' : 'Approved change') + ': ' + ch.reason + ' (approved by ' + ch.approvedBy + ')' : ''; }
+async function loadRoster() {
+  if (!rosStart) rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10));
+  if (tabFresh('ros')) { renderRoster(); return; }
+  if (!$('ros-body').innerHTML.trim()) $('ros-body').innerHTML = '<p class="note">Loading…</p>';
+  busy(true); try { await Promise.all([loadSchedChanges(), employees.length ? 0 : loadEmployees()]); } finally { busy(false); }
+  TAB_AT.ros = Date.now(); renderRoster();
+}
+function rosMove(n) { rosStart = addDays(rosStart, 7 * n); renderRoster(); }
+function rosPick(v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { rosStart = fridayOnOrBefore(v); renderRoster(); } }
+function rosToday() { rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10)); renderRoster(); }
+function rosSetView(v) { rosView = v; renderRoster(); }
+function renderRoster() {
+  $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
+  const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), act = employees.filter(e => e.active);
+  const head = days.map(d => `<th>${dowS(d)}<br><span style="font-weight:400">${fmtD(d)}</span></th>`).join('');
+  const cell = (inner, extra) => `<td style="vertical-align:top;min-width:112px;${extra || ''}">${inner}</td>`;
+  const chip = (e, date, x) => `<div onclick="openChange('${e.id}','${date}')" title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}" style="cursor:pointer;background:${DUTY_BG[x.c] || '#f1f5f9'};border-radius:7px;padding:2px 6px;margin:2px 0;${x.ch ? 'border:2px solid #f59e0b;' : ''}"><b>${esc(e.name)}</b> <span class="note">${DUTY_LET[x.c] || ''}</span></div>`;
+  let html = '';
+  if (rosView === 'person') {
+    html = `<table class="t"><tr><th>Employee</th>${head}</tr>` + act.map(e => `<tr><td><b>${esc(e.name)}</b></td>` + days.map(d => {
+      const x = effDay(e, d);
+      if (x.absent) return cell(`<div onclick="openChange('${e.id}','${d}')" title="${esc(changeNote(x.ch))}" style="cursor:pointer;color:#be123c;font-weight:700">Absent</div><div class="note">${esc(x.ch.reason)}</div>`, 'background:#fde8ea');
+      if (!x.c) return cell(`<div onclick="openChange('${e.id}','${d}')" style="cursor:pointer;color:#94a3b8">Off</div>`);
+      return cell(`<div onclick="openChange('${e.id}','${d}')" style="cursor:pointer;background:${DUTY_BG[x.c]};border-radius:7px;padding:2px 6px;${x.ch ? 'border:2px solid #f59e0b;' : ''}" title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><b>${DUTY[x.c]}</b><br>${esc(shiftLabel(x))}${x.v && x.v !== 1 ? ' (' + x.v + ' day)' : ''}</div>`);
+    }).join('') + '</tr>').join('') + '</table>';
+  } else {
+    const map = {}, absent = days.map(() => []), order = [];
+    Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, cells: days.map(() => []) }; });
+    act.forEach(e => days.forEach((d, j) => {
+      const x = effDay(e, d); if (x.absent) { absent[j].push({ e, x }); return; } if (!x.c) return;
+      const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, cells: days.map(() => []) };
+      map[lab].cells[j].push({ e, x, d });
+    }));
+    const rows = Object.values(map).sort((a, b) => a.s - b.s);
+    const count = j => rows.reduce((a, r) => a + r.cells[j].length, 0);
+    html = `<table class="t"><tr><th>Shift</th>${head}</tr>` + rows.map(r => `<tr><td style="white-space:nowrap"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => cell(c.map(z => chip(z.e, days[j], z.x)).join('') || '<span class="note">—</span>')).join('') + '</tr>').join('') +
+      `<tr style="background:#fde8ea"><td><b>Absent (approved)</b></td>${absent.map((c, j) => cell(c.map(z => `<div onclick="openChange('${z.e.id}','${days[j]}')" title="${esc(changeNote(z.x.ch))}" style="cursor:pointer"><b>${esc(z.e.name)}</b><div class="note">${esc(z.x.ch.reason)}</div></div>`).join('') || '<span class="note">—</span>')).join('')}</tr>` +
+      `<tr style="font-weight:700;background:#ecf5ef"><td>On duty that day</td>${days.map((d, j) => `<td>${count(j)}</td>`).join('')}</tr></table>`;
+  }
+  $('ros-body').innerHTML = html + `<p class="note" style="margin-top:8px">R = restaurant, P = event prep, E = event. An orange border marks an approved change. Click a name or a day to record an absence or a change of shift. Usual schedules are set in the Employees tab.</p>`;
+}
+function printRoster() { renderRoster(); $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0 0 6px">EYNS Hotel &amp; Restaurant: who is on duty, ${esc(fmtRange(rosStart, addDays(rosStart, 6)))}</h3>${$('ros-body').innerHTML}</div>`; window.print(); }
+
+// record an approved absence or change
+let CHG = null;
+function openChange(empId, date) {
+  const e = employees.find(z => z.id === empId); if (!e) return; const cur0 = activeChange(empId, date), x = effDay(e, date);
+  CHG = { empId, date, kind: cur0 ? cur0.kind : 'absent', c: (cur0 && cur0.duty) || x.c || (x.base && x.base.c) || 'r', s: (cur0 && cur0.shift) || x.s || e.shift || '', st: (cur0 && cur0.st) || x.st || '', en: (cur0 && cur0.en) || x.en || '', v: (cur0 && cur0.v) || x.v || 1, reason: '', approvedBy: '', existing: cur0 };
+  $('ch-modal').classList.remove('hidden'); renderChange();
+}
+function closeChange() { $('ch-modal').classList.add('hidden'); CHG = null; }
+function chSet(_, f, v) { if (f === 'v') v = parseFloat(v) > 0 ? Math.min(2, parseFloat(v)) : 1; CHG[f] = v; renderChange(); }
+function renderChange() {
+  const e = employees.find(z => z.id === CHG.empId), u = schedFor(e, CHG.date), usual = u.c ? DUTY[u.c] + ', ' + shiftLabel({ s: u.s || e.shift || '', st: u.st, en: u.en }) : 'Day off';
+  const opt = (a, b, v) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`;
+  const work = CHG.kind === 'work';
+  $('ch-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${esc(e.name)}: ${dowS(CHG.date)} ${fmtD(CHG.date)}</b><span class="sp"></span><button class="btn" onclick="closeChange()">Close</button></div>
+    <p class="note" style="margin:6px 0">Usual schedule that day: <b>${esc(usual)}</b></p>
+    ${CHG.existing ? `<div class="warn" style="margin-bottom:8px"><b>${esc(changeNote(CHG.existing))}</b><br><button class="btn" style="margin-top:6px" onclick="cancelChange('${esc(CHG.existing.id)}')">Cancel this change</button> <span class="note">or fill the form to replace it</span></div>` : ''}
+    <label class="note">What is changing</label><br><select onchange="chSet(0,'kind',this.value)">${opt('absent', 'Absent (not working that day)', CHG.kind)}${opt('work', 'Working a different shift or duty, or an extra day', CHG.kind)}</select>
+    ${work ? `<div style="margin-top:8px"><label class="note">Duty</label><br><select onchange="chSet(0,'c',this.value)">${opt('r', 'Restaurant', CHG.c)}${opt('p', 'Event prep', CHG.c)}${opt('e', 'Event', CHG.c)}</select></div><div style="margin-top:8px"><label class="note">Shift</label><br>${shiftBox('chSet', 0, CHG, '', '')}</div>` : ''}
+    <div style="margin-top:8px"><label class="note">Reason</label><br><input id="ch-reason" style="width:100%" placeholder="For example: sick leave, swapped with Ben, event" value="${esc(CHG.reason)}" oninput="CHG.reason=this.value"></div>
+    <div style="margin-top:8px"><label class="note">Approved by (manager)</label><br><input id="ch-by" style="width:100%" placeholder="Name of the manager" value="${esc(CHG.approvedBy)}" oninput="CHG.approvedBy=this.value"></div>
+    <p style="margin-top:12px"><button class="btn pri" onclick="saveChange()">Save approved change</button></p>
+    <p class="note">${work ? 'The time sheet for that day starts with this shift and duty.' : 'An absent day is not filled in on the time sheet, so it is not paid unless you add it by hand.'}</p>`;
+}
+async function saveChange() {
+  if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
+  const o = await api('sched_save', { empId: CHG.empId, date: CHG.date, kind: CHG.kind, duty: CHG.c, shift: CHG.s, st: CHG.st, en: CHG.en, v: CHG.v, reason: CHG.reason.trim(), approvedBy: CHG.approvedBy.trim() });
+  if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
+  toast('Change saved.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster();
+}
+async function cancelChange(id) {
+  if (!confirm('Cancel this approved change? The usual schedule applies again.')) return;
+  const o = await api('sched_cancel', { id }); if (!o.ok) { toast(o.error || 'Not cancelled.', true); return; }
+  toast('Change cancelled.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster();
+}
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
 function openTimes(i) { if (!cur) return; TM = i; $('tm-modal').classList.remove('hidden'); renderTimes(); }
@@ -454,8 +571,8 @@ function tmSet(j, k, v) {
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
 function tmFillSched() {
-  const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || !empSched(e).some(x => x.c)) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
-  l.inputs.days.forEach((x, k) => { if (x.c) return; const t = schedFor(e, addDays(cur.start, k)); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } });
+  const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || (!empSched(e).some(x => x.c) && !schedChanges.some(z => z.empId === e.id && z.status === 'Active'))) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
+  l.inputs.days.forEach((x, k) => { if (x.c) return; const t = effDay(e, addDays(cur.start, k)); if (t.ch) x.n = changeNote(t.ch); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } });
   syncDays(l); dirty = true; stashDraft(); renderTimes();
 }
 function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
@@ -479,7 +596,7 @@ function renderTimes() {
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
     const two = !!d.c2;
-    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}</td><td>${sel('c', [['', 'Off']].concat(duties), d.c)}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (d.c && !fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}</td>
+    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n ? '<div class="note" style="color:#b45309;max-width:150px">' + esc(d.n) + '</div>' : ''}</td><td>${sel('c', [['', 'Off']].concat(duties), d.c)}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (d.c && !fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}</td>
       <td>${shiftBox('tmSet', j, d, '', dis)}${two ? '<div style="margin-top:3px">' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}</td>
       <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'o',this.value)"></td>
       <td style="min-width:200px">${res}</td><td>${d.c && !fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Use this duty and shift on the empty days after this one" onclick="tmDown(${j})">Copy down</button>` : ''}</td></tr>`;
@@ -738,7 +855,7 @@ function renderRecords(fromFill) {
     const ch = changes.filter(c => c.empId === pick || (!c.empId && c.name === pick));
     body.innerHTML = `<h4 style="margin:4px 0">By month</h4><table class="t"><tr><th>Month</th><th>Weeks</th><th>Days worked</th>${RH}</tr>` + ms.map(o => `<tr><td><b>${esc(o.month)}</b></td><td>${o.weeks}</td><td>${o.days}</td>${rcells(o)}</tr>`).join('') + Object.values(yr).map(o => `<tr style="font-weight:700;background:#ecf5ef"><td>${esc(o.month)}</td><td>${o.weeks}</td><td>${o.days}</td>${rcells(o)}</tr>`).join('') + '</table>' +
       `<h4 style="margin:14px 0 4px">Every week</h4><table class="t"><tr><th>Week</th><th>Restaurant days</th><th>Prep days</th><th>Event days</th>${RH}<th>Balance carried</th></tr>` + rows.map(r => `<tr><td>${esc(fmtRange(r.start, r.end))}</td><td>${r.restDays}</td><td>${r.prepDays}</td><td>${r.evDays}</td>${rcells(r)}<td class="num">${P(r.balanceOut)}</td></tr>`).join('') + '</table>' +
-      `<h4 style="margin:14px 0 4px">Changes to this employee's record</h4>` + (ch.length ? '<table class="t"><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th></tr>' + ch.map(c => `<tr><td>${esc(c.when.slice(0, 16).replace('T', ' '))}</td><td>${esc(c.field)}</td><td>${esc(c.oldValue)}</td><td>${esc(c.newValue)}</td><td>${esc(c.by)}</td></tr>`).join('') + '</table>' : '<p class="note">No changes recorded yet. Changes are recorded from now on.</p>');
+      `<h4 style="margin:14px 0 4px">Changes to this employee's record</h4>` + (ch.length ? '<table class="t"><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Reason</th></tr>' + ch.map(c => `<tr><td>${esc(c.when.slice(0, 16).replace('T', ' '))}</td><td>${esc(c.field)}</td><td>${esc(c.oldValue)}</td><td>${esc(c.newValue)}</td><td>${esc(c.by)}</td><td>${esc(c.reason || '')}</td></tr>`).join('') + '</table>' : '<p class="note">No changes recorded yet. Changes are recorded from now on.</p>');
   }
 }
 function printRecords() {
