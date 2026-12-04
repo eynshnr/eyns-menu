@@ -160,7 +160,7 @@
     <div class="card">
       <b>Employees</b> <span class="note">Rates are per day. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</span>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="emp-table"></table></div>
-      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" onclick="fixEventRates()" title="Sets the event rate to 1.5 times the restaurant rate for anyone whose event rate is blank or the same as the restaurant rate">Apply 1.5× event rate</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
+      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
     </div>
   </div>
 
@@ -191,9 +191,9 @@
 </div>
 
 <div id="print-area"></div>
-<div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
+<div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
 
@@ -275,6 +275,7 @@ async function loadEmployees() {
   const fresh = employees.filter(e => !e.id);
   o.employees.forEach(e => { e._sb = JSON.stringify(empSched(e)); });   // what the schedule was when loaded, to notice a change
   employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
+  employees.forEach(e => { if (e.rateRest > 0) e.rateEvent = evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }); });   // event rate is never below 1.5 x the day rate
 }
 function empUnsaved() { return employees.filter(e => e._dirty).length; }
 function updateEmpBar() {
@@ -317,15 +318,6 @@ function empSet(i, k, v) {
   });
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
   updateEmpBar();
-}
-function fixEventRates() {
-  let n = 0;
-  employees.forEach((e, i) => {
-    if (!(e.rateRest > 0)) return;
-    if (!e.rateEvent || r2c(e.rateEvent) === r2c(e.rateRest)) { e.rateEvent = r2c(e.rateRest * EVENT_MULT); e._dirty = true; n++; }
-  });
-  renderEmployees(); updateEmpBar();
-  alert(n ? n + ' employee(s) now have an event rate of 1.5 × the restaurant rate. Press All saved / Save to keep it. Weeks already created keep their old rate: change the Event rate box in that week, or create the week again.' : 'No one needed a change. Anyone with a different event rate was left alone.');
 }
 function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
@@ -559,12 +551,13 @@ async function saveChange() {
   if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
   const o = await api('sched_save', { empId: CHG.empId, date: CHG.date, kind: CHG.kind, duty: CHG.c, shift: CHG.s, st: CHG.st, en: CHG.en, v: CHG.v, reason: CHG.reason.trim(), approvedBy: CHG.approvedBy.trim() });
   if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  toast('Change saved.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster();
+  const dt = CHG.date; toast('Change saved.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt);
 }
 async function cancelChange(id) {
   if (!confirm('Cancel this approved change? The usual schedule applies again.')) return;
+  const was = schedChanges.find(z => z.id === id), dt = was ? was.date : '';
   const o = await api('sched_cancel', { id }); if (!o.ok) { toast(o.error || 'Not cancelled.', true); return; }
-  toast('Change cancelled.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster();
+  toast('Change cancelled.'); closeChange(); await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); if (dt) tmResync(dt);
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
@@ -579,6 +572,16 @@ function tmSet(j, k, v) {
 }
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
+/** After a Schedule change: bring that day's duty and shift on the open week's time sheets back in line with the Schedule. Time in and out stay. */
+function tmResync(date) {
+  if (!cur || cur.status === 'Finalized') return; const k = (cur.days || Array.from({ length: 7 }, (_, n) => addDays(cur.start, n))).indexOf(date); if (k < 0) return;
+  cur.lines.forEach(l => {
+    const e = employees.find(z => z.id === l.empId); if (!e || !Array.isArray(l.inputs.days)) return; if (!isTimed(l.inputs) && (sum(l.inputs.rest) + sum(l.inputs.prep) + sum(l.inputs.ev)) > 0) return; const x = l.inputs.days[k], t = effDay(e, date);
+    if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } else { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', c2: '', s2: '', st2: '', en2: '', i: '', o: '' }); }
+    x.n = t.ch ? changeNote(t.ch) : ''; syncDays(l);
+  });
+  dirty = true; stashDraft(); if (TM >= 0) renderTimes(); else renderRun();
+}
 function tmFillSched() {
   const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || (!empSched(e).some(x => x.c) && !schedChanges.some(z => z.empId === e.id && z.status === 'Active'))) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
   l.inputs.days.forEach((x, k) => { if (x.c) return; const t = effDay(e, addDays(cur.start, k)); if (t.ch) x.n = changeNote(t.ch); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } });
@@ -605,14 +608,18 @@ function renderTimes() {
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
     const two = !!d.c2;
-    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n ? '<div class="note" style="color:#b45309;max-width:150px">' + esc(d.n) + '</div>' : ''}</td><td>${sel('c', [['', 'Off']].concat(duties), d.c)}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (d.c && !fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}</td>
-      <td>${shiftBox('tmSet', j, d, '', dis)}${two ? '<div style="margin-top:3px">' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}</td>
+    const e0 = employees.find(z => z.id === l.empId), t0 = e0 ? effDay(e0, days[j]) : { c: '' };
+    const src = t0.ch ? `<div class="note" style="color:#b45309;max-width:170px">${esc(changeNote(t0.ch))}</div>` : (d.c ? '<div class="note">From the usual schedule</div>' : '');
+    const dutyCell = d.c ? `<b>${DUTY[d.c]}</b>${src}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (!fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" title="Use only when this person really worked a second shift that day, for example event prep and then the event" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}` : `<span class="note">Off${t0.absent ? ': approved absence' : ''}</span>${t0.ch ? `<div class="note" style="color:#b45309;max-width:170px">${esc(changeNote(t0.ch))}</div>` : ''}`;
+    const shiftCell = d.c ? `${shiftLabel(d)}${two ? '<div style="margin-top:3px">' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}` : '';
+    return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n && !t0.ch ? '<div class="note" style="color:#b45309;max-width:150px">' + esc(d.n) + '</div>' : ''}</td><td>${dutyCell}</td>
+      <td>${shiftCell}
       <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'o',this.value)"></td>
-      <td style="min-width:200px">${res}</td><td>${d.c && !fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Use this duty and shift on the empty days after this one" onclick="tmDown(${j})">Copy down</button>` : ''}</td></tr>`;
+      <td style="min-width:200px">${res}</td><td>${!fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Absent, a different shift, or an extra day: approved by a manager in the Schedule" onclick="openChange('${esc(l.empId)}','${days[j]}')">Change in Schedule</button>` : ''}</td></tr>`;
   }).join('');
   const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced);
   $('tm-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p class="note" style="margin:8px 0"><b>This is the time sheet for this week: what actually happened.</b> It starts from the usual schedule. To set or change someone's usual schedule, go to the <b>Employees</b> tab and press <b>Weekly schedule</b> on their row. Here, pick the duty and the shift for each day worked. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
+    <p class="note" style="margin:8px 0"><b>This is the time sheet for this week: what actually happened.</b> The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div><div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill the empty days from this person\'s usual weekly schedule">Fill empty days from usual schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
 }
