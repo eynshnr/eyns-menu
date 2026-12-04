@@ -629,7 +629,7 @@ function renderChange() {
     <div style="margin-top:8px"><label class="note">Reason</label><br><input id="ch-reason" style="width:100%" placeholder="For example: sick leave, swapped with Ben, event" value="${esc(CHG.reason)}" oninput="CHG.reason=this.value"></div>
     <div style="margin-top:8px"><label class="note">Approved by (manager)</label><br><input id="ch-by" style="width:100%" placeholder="Name of the manager" value="${esc(CHG.approvedBy)}" oninput="CHG.approvedBy=this.value"></div>
     <p style="margin-top:12px"><button class="btn pri" onclick="saveChange()">Save approved change</button></p>
-    <p class="note">${work ? 'The time sheet for that day starts with this shift and duty.' : 'An absent day is not filled in on the time sheet, so it is not paid unless you add it by hand.'}</p>`;
+    <p class="note">${work ? 'After saving, the time sheet for that day starts as <b>' + esc(DUTY[CHG.c] || '') + '</b>. The Duty box above decides this, not the words typed in Reason.' : 'An absent day is not filled in on the time sheet, so it is not paid unless you add it by hand.'}</p>`;
 }
 function saveChange() {
   if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
@@ -637,6 +637,10 @@ function saveChange() {
   if (CHG.kind === 'work' && !shiftOf(CHG, '')) { toast('Choose the shift, or enter the start and end times.', true); return; }
   const id = 'SC-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, '0');
   const work = CHG.kind === 'work';
+  if (work) {   // the Reason is free text: catch a reason that names a different duty than the Duty box
+    const said = /styling/i.test(CHG.reason) ? 's' : /event prep|prep/i.test(CHG.reason) ? 'p' : /restaurant/i.test(CHG.reason) ? 'r' : '';
+    if (said && said !== CHG.c && !confirm('The Reason mentions ' + DUTY[said] + ' but the Duty box says ' + DUTY[CHG.c] + '. The time sheet and pay follow the Duty box.\n\nPress OK to save it as ' + DUTY[CHG.c] + ', or Cancel to go back and fix it.')) return;
+  }
   const d = { id, empId: CHG.empId, date: CHG.date, kind: CHG.kind, duty: work ? CHG.c : '', shift: work ? CHG.s : '', st: work ? CHG.st : '', en: work ? CHG.en : '', v: work ? CHG.v : 1, reason: CHG.reason.trim(), approvedBy: CHG.approvedBy.trim() };
   const ch = Object.assign({}, d, { name: e.name, status: 'Active' });
   schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) { z.status = 'Replaced'; ch.replaces = z.id; } });   // shows at once; the sheet is updated in the background
