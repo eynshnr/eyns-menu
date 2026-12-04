@@ -40,6 +40,16 @@
   .ros.grp td, .ros.grp th { border-bottom-color:#eef1ef; }
   .ros td.rolecell { min-width:96px; vertical-align:top; padding-top:8px; border-bottom:1px solid #fff; }
   .ros tr.rcount td { padding-top:4px; padding-bottom:4px; font-size:12px; border-bottom:1px dashed #e3e9e5; background:#fbfcfb; }
+  .ros tr.band td { border-top:2px solid #cfdcd3; }
+  .ros tr.covhead td { background:#fafcfb; font-size:11.5px; color:#64748b; padding:4px 8px; border-bottom:none; }
+  .ros tr.cov td { padding:3px 8px; font-size:13px; background:#fafcfb; }
+  .ros tr.cov td.shl { white-space:nowrap; }
+  input.need { width:44px; font-size:12px; padding:1px 4px; border:1px solid #cfd8d2; border-radius:6px; text-align:center; }
+  .short { display:inline-flex; flex-direction:column; background:#fde2e4; color:#9f1239; font-weight:800; border-radius:7px; padding:1px 8px; line-height:1.2; } .short small { font-size:10.5px; font-weight:600; }
+  .okmark { color:#15803d; font-size:11px; }
+  .covalert { background:#fef2f2; border:1px solid #fecaca; color:#7f1d1d; border-radius:10px; padding:8px 12px; margin:0 0 10px; font-size:13px; } .covalert b { display:block; margin-bottom:2px; }
+  .covok { background:#f0fdf4; border:1px solid #bbf7d0; color:#14532d; border-radius:10px; padding:7px 12px; margin:0 0 10px; font-size:13px; font-weight:600; }
+  .covnote { color:#64748b; font-size:12.5px; margin:0 0 8px; }
   .roff { color:#b6bec7; font-size:12px; padding:3px 8px; cursor:pointer; }
   #progress { position:fixed; top:0; left:0; right:0; height:4px; z-index:90; overflow:hidden; background:rgba(16,185,129,.2); }
   #progress::after { content:""; position:absolute; top:0; bottom:0; width:35%; background:#10b981; border-radius:2px; animation:slide 1.1s ease-in-out infinite; }
@@ -574,7 +584,7 @@ function renderSched() {
 }
 
 // ============================================================ roster: who is on duty, with approved changes
-let schedChanges = [], rosStart = '', rosView = lsGet('eyns_emp_rosview') || 'person', rosGrp = lsGet('eyns_emp_rosgrp') || 'role', rosRole = '';
+let schedChanges = [], rosStart = '', rosView = lsGet('eyns_emp_rosview') || 'shift', rosGrp = lsGet('eyns_emp_rosgrp') || 'role', rosRole = '';
 const dowS = d => WD_NAME[WD.indexOf(dow(d))].slice(0, 3);
 const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
 const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIFTS[x.s] ? SHIFTS[x.s].n : 'Shift not set');
@@ -609,6 +619,9 @@ async function loadRoster() {
 function rosMove(n) { rosStart = addDays(rosStart, 7 * n); renderRoster(); }
 function rosPick(v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { rosStart = fridayOnOrBefore(v); renderRoster(); } }
 function rosToday() { rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10)); renderRoster(); }
+/** How many staff each role needs on the morning and the afternoon and evening shifts. Set by the owner, kept on this computer. */
+function needGet() { try { return JSON.parse(lsGet('eyns_emp_need') || '{}') || {}; } catch (e) { return {}; } }
+function setNeed(band, role, v) { const n = needGet(), k = band + '|' + decodeURIComponent(role); const x = parseInt(v, 10); if (x > 0) n[k] = x; else delete n[k]; lsSet('eyns_emp_need', JSON.stringify(n)); renderRoster(); }
 function rosSetGrp(v) { rosGrp = v; lsSet('eyns_emp_rosgrp', v); renderRoster(); }
 function rosSetRole(v) { rosRole = v; renderRoster(); }
 /** The role is the Position typed on the Employees tab. Spelling and capital letters are ignored, so Cook and cook are one role. */
@@ -685,13 +698,26 @@ function renderRoster() {
     Object.values(map).forEach(r => r.cells.forEach(c => c.sort((a, b) => (grouped ? roleList.indexOf(roleOf(a.e)) - roleList.indexOf(roleOf(b.e)) : 0) || (DORD[a.x.c] - DORD[b.x.c]) || String(a.e.name).localeCompare(String(b.e.name)))));
     const rows = Object.values(map).filter(r => r.cells.some(c => c.length)).sort((a, b) => a.s - b.s || (a.e || 0) - (b.e || 0));
     const bands = [{ t: 'Morning', sub: 'starts before 12pm', rs: rows.filter(r => r.s < 720) }, { t: 'Afternoon and evening', sub: 'starts at 12pm or later', rs: rows.filter(r => r.s >= 720) }].filter(b => b.rs.length);
-    const bandRows = b => `<tr class="band"><td colspan="8"><b>${b.t}</b> <span class="rsub">${b.sub}</span></td></tr>` +
-      b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''))).join('') + '</tr>').join('');
+    const NEED = needGet(), covRoles = hasRoles ? roleList : ['All staff'], inRole = (e, r) => r === 'All staff' || roleOf(e) === r, short_ = [];
+    bands.forEach(b => { b.key = b.t === 'Morning' ? 'am' : 'pm'; });
+    const covCount = (b, r, j) => b.rs.reduce((a, rw) => a + rw.cells[j].filter(z => inRole(z.e, r)).length, 0);
+    const bandRows = b => `<tr class="band"><td><b>${b.t}</b><div class="rsub">${b.sub}</div></td>${days.map((d, j) => `<td class="${d === today ? 'today' : ''}"><b>${b.rs.reduce((a, rw) => a + rw.cells[j].length, 0)}</b> <span class="rsub">on duty</span></td>`).join('')}</tr>` +
+      b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''))).join('') + '</tr>').join('') +
+      `<tr class="covhead"><td colspan="8">Staff on this shift against what you need</td></tr>` +
+      covRoles.map(r => {
+        const need = NEED[b.key + '|' + r] || 0, c = RC[r] || '#64748b';
+        return `<tr class="cov"><td class="shl" style="border-left:5px solid ${c}"><b style="color:${c}">${esc(r)}</b> <label class="rsub">needs <input class="need" type="number" min="0" max="30" value="${need || ''}" placeholder="–" onchange="setNeed('${b.key}','${encodeURIComponent(r)}',this.value)"></label></td>` +
+          days.map((d, j) => { const n = covCount(b, r, j), low = need > 0 && n < need; if (low) short_.push({ j, d, b, r, n, need }); return td(d, low ? `<span class="short">${n} of ${need}<small>needs ${need - n} more</small></span>` : `<b>${n}</b>${need > 0 ? ' <span class="okmark">✓</span>' : ''}`); }).join('') + '</tr>';
+      }).join('');
+    // the shortage list is built while the rows above are drawn, so draw them first
+    const bandHtml = bands.map(bandRows).join('');
+    const anyNeed = Object.keys(NEED).length > 0;
+    const alert = !anyNeed ? `<div class="covnote">Under each shift, type how many staff of each role you need. Days that fall short are flagged here and in red.</div>` :
+      short_.length ? `<div class="covalert"><b>Needs support</b>${days.map((d, j) => { const l = short_.filter(z => z.j === j); return l.length ? `<div>${dowS(d)} ${fmtD(d)}: ` + l.map(z => `${z.b.t === 'Morning' ? 'morning' : 'afternoon'} ${esc(z.r)} (${z.n} of ${z.need})`).join(', ') + '</div>' : ''; }).join('')}</div>` : `<div class="covok">Every shift has the staff you asked for.</div>`;
     const dutyN = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
     const dutyRows = ['p', 'e', 's'].map(k => ({ k, n: dutyN(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td class="shl"><span class="rtag dt-${z.k}">${DUTY[z.k]}</span> staff</td>${z.n.map((v, j) => td(days[j], v || '')).join('')}</tr>`).join('');
-    const roleRows = hasRoles ? `<tr class="band"><td colspan="8"><b>On duty by role</b></td></tr>` + roleList.map(r => `<tr><td class="shl" style="border-left:5px solid ${RC[r]};color:${RC[r]}"><b>${esc(r)}</b></td>${days.map((d, j) => td(days[j], `<b style="color:${RC[r]}">${rows.reduce((a, rw) => a + rw.cells[j].filter(z => roleOf(z.e) === r).length, 0) || ''}</b>`)).join('')}</tr>`).join('') : '';
     const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}"><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
-    html = `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bands.map(bandRows).join('') + abs + dutyRows + roleRows + '</table>';
+    html = alert + `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bandHtml + abs + dutyRows + '</table>';
   }
   $('ros-body').innerHTML = legend + html + `<p class="note" style="margin-top:8px">${hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. '}A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Roles come from the Position on the Employees tab.</p>`;
 }
