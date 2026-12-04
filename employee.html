@@ -132,7 +132,7 @@
       <div class="kpi" id="pay-kpi"></div>
       <div class="gridwrap"><table class="g" id="grid"></table></div>
       <p class="note" style="margin-top:6px">Days: 1 = a full day, 1.5 = a day and a half, 0.5 = half day. Net salary = subtotal less deductions less the previous balance. Deferral = the part you choose not to take from this week's pay; it becomes next week's previous balance. Adjusted salary = net salary + deferral.</p>
-      <div class="card" style="margin-top:10px"><b>Notes for this week</b><textarea id="run-notes" rows="2" style="width:100%;margin-top:6px;padding:7px;border:1px solid var(--line);border-radius:9px" oninput="dirty=true"></textarea></div>
+      <div class="card" style="margin-top:10px"><b>Notes for this week</b><textarea id="run-notes" oninput="dirty = true; stashDraft()" rows="2" style="width:100%;margin-top:6px;padding:7px;border:1px solid var(--line);border-radius:9px" oninput="dirty=true"></textarea></div>
     </div>
   </div>
 
@@ -140,7 +140,7 @@
     <div class="card">
       <b>Employees</b> <span class="note">Rates are per day. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</span>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="emp-table"></table></div>
-      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button></p>
+      <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
     </div>
   </div>
 
@@ -224,7 +224,8 @@ function signOut(expired) { TOKEN = ''; ssSet('eyns_emp_tok', ''); if (expired) 
 async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
   await loadEmployees(); await loadRuns(); renderEmployees();
-  if (runs.length) openRun(runs[0].id); else renderRun();
+  if (runs.length) await openRun(runs[0].id); else renderRun();
+  offerDraft();
   showTab('pay');
 }
 function showTab(t) {
@@ -232,13 +233,25 @@ function showTab(t) {
   if (t === 'mon') loadMonths();
   if (t === 'rec') loadRecords();
 }
-window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || empUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================ employees
-async function loadEmployees() { const o = await apiGet('employees'); if (o.ok) employees = o.employees; else toast(o.error || 'Could not load employees.', true); }
+async function loadEmployees() {
+  const o = await apiGet('employees'); if (!o.ok) { toast(o.error || 'Could not load employees.', true); return; }
+  // Keep anything typed but not yet saved: edited rows and brand-new rows stay exactly as they are.
+  const keep = {}; employees.forEach(e => { if (e._dirty && e.id) keep[e.id] = e; });
+  const fresh = employees.filter(e => !e.id);
+  employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
+}
+function empUnsaved() { return employees.filter(e => e._dirty).length; }
+function updateEmpBar() {
+  const n = empUnsaved(), b = $('emp-saveall'); if (!b) return;
+  b.disabled = n === 0; b.textContent = n ? `Save all changes (${n})` : 'All saved';
+}
 function renderEmployees() {
   const h = '<tr><th>Order</th><th>Name</th><th>Name in POS</th><th>Position</th><th>Restaurant rate</th><th>Event prep rate</th><th>Event rate</th><th>Has SSS, PhilHealth, Pag-IBIG</th><th>Staff share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Your share: SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Active</th><th></th></tr>';
   $('emp-table').innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
+  updateEmpBar();
 }
 function empRow(e, i) {
   const n = (k, cls) => `<td><input class="${cls || 's'}" type="number" step="0.01" min="0" value="${e[k] || ''}" onchange="empSet(${i},'${k}',this.value)"></td>`;
@@ -252,12 +265,21 @@ function empRow(e, i) {
 function empSet(i, k, v) {
   const num = ['rateRest', 'ratePrep', 'rateEvent', 'sss', 'pagibig', 'philhealth', 'erSss', 'erPagibig', 'erPhilhealth', 'sort'];
   employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : ((k === 'active' || k === 'covered') ? !!v : v); employees[i]._dirty = true;
+  const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
+  updateEmpBar();
 }
 function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', rateRest: 0, ratePrep: 0, rateEvent: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
 async function saveEmp(i) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
   const o = await api('employee_save', e); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  e.id = o.id; e._dirty = false; toast(e.name + ' saved.'); await loadEmployees(); renderEmployees();
+  e.id = o.id; e._dirty = false; toast(e.name + ' saved.');
+  const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar();   // only this row changes; every other row keeps what you typed
+  return true;
+}
+async function saveAllEmp() {
+  let n = 0;
+  for (let i = 0; i < employees.length; i++) { if (employees[i]._dirty) { if (!(await saveEmp(i))) { toast('Stopped at ' + (employees[i].name || 'a blank row') + '. Fix it and press Save all again.', true); return; } n++; } }
+  toast(n + (n === 1 ? ' employee' : ' employees') + ' saved.');
 }
 
 // ============================================================ weeks
@@ -284,7 +306,7 @@ async function newWeek() {
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   const carry = await apiGet('carry', { before: s }); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
   cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {})) };
-  dirty = true; renderRun();
+  dirty = true; stashDraft(); renderRun();
   $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + $('pay-msg').innerHTML;
 }
 async function openRun(id) {
@@ -344,7 +366,7 @@ function lineRow(l, i, fin) {
     <td><input type="checkbox" ${l.paid ? 'checked' : ''} ${fin ? 'disabled' : ''} data-i="${i}" data-g="paid" onchange="onEdit(this)"></td></tr>`;
 }
 function onEdit(el) {
-  const i = +el.dataset.i, g = el.dataset.g, l = cur.lines[i]; dirty = true;
+  const i = +el.dataset.i, g = el.dataset.g, l = cur.lines[i]; dirty = true; stashDraft();
   if (g === 'paid') l.paid = el.checked;
   else if (el.dataset.j != null) l.inputs[g][+el.dataset.j] = parseFloat(el.value) || 0;
   else l.inputs[g] = parseFloat(el.value) || 0;
@@ -365,12 +387,24 @@ function recalcTotals() {
   $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
 }
 
+// A copy of the week you are typing is kept on this computer, so a sign-out, a refresh or a lost connection never costs you the entries.
+const DRAFT_KEY = 'eyns_emp_week_draft';
+function stashDraft() { try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
+function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
+function offerDraft() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) {}
+  if (!d || !d.cur || !d.cur.lines) return false;
+  const when = new Date(d.at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (!confirm(`You have entries for ${fmtRange(d.cur.start, d.cur.end)} that were not saved (${when}). Bring them back?`)) { clearDraft(); return false; }
+  cur = d.cur; dirty = true; fillRunSel(); renderRun();
+  $('pay-msg').innerHTML = '<div class="warn">Your unsaved entries are back. Press Save draft to keep them.</div>'; return true;
+}
 async function saveRun(quiet) {
   if (!cur) return false;
-  cur.notes = $('run-notes').value;
+  cur.notes = $('run-notes').value; stashDraft();
   const o = await api('run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines });
   if (!o.ok) { toast(o.error || 'Not saved.', true); return false; }
-  cur.id = o.id; dirty = false; await loadRuns(); if (!quiet) toast('Week saved as draft.'); renderRun(); return true;
+  cur.id = o.id; dirty = false; clearDraft(); await loadRuns(); if (!quiet) toast('Week saved as draft.'); renderRun(); return true;
 }
 async function finalizeRun() {
   if (!cur) return; if (!(await saveRun(true))) return;
@@ -380,7 +414,7 @@ async function finalizeRun() {
   toast('Finalized. ' + (o.marked || 0) + ' POS deduction(s) marked.'); await loadRuns(); await openRun(cur.id);
 }
 async function reopenRun() { if (!cur || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
-async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
+async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
 
 async function pullPos() {
   if (!cur) return; const o = await apiGet('deductions', { to: cur.end }); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
@@ -394,7 +428,7 @@ async function pullPos() {
     else if (/charge/i.test(it.type)) { x.charge = r2(x.charge + it.amount); x.deductionIds.push(it.id); n++; }
     else unmatched.push(it);
   });
-  dirty = true; renderRun();
+  dirty = true; stashDraft(); renderRun();
   let msg = `<div class="ok">Pulled ${n} item(s) from the POS: cash advances by day, and staff charges in the Charge column.${early.length ? ' ' + early.length + ' earlier advance(s) not yet deducted were put on the first day.' : ''}</div>`;
   if (unmatched.length) msg += `<div class="warn"><b>Not matched to an employee (${unmatched.length}):</b> ${unmatched.map(u => esc(u.name || '(no name)') + ' ' + P(u.amount) + ' ' + esc(u.type)).join('; ')}. Add the POS spelling under "Name in POS" on the Employees tab, then pull again.</div>`;
   $('pay-msg').innerHTML = msg;
