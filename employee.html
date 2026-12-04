@@ -257,7 +257,7 @@ async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
   await loadEmployees(); await loadRuns(); renderEmployees();
   if (runs.length) await openRun(runs[0].id); else renderRun();
-  offerDraft();
+  offerDraft(); syncKick();
   showTab('pay');
 }
 function showTab(t) {
@@ -266,16 +266,17 @@ function showTab(t) {
   if (t === 'rec') loadRecords();
   if (t === 'ros') loadRoster();
 }
-window.addEventListener('beforeunload', e => { if (dirty || empUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || outCount()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================ employees
 async function loadEmployees() {
   const o = await apiGet('employees'); if (!o.ok) { toast(o.error || 'Could not load employees.', true); return; }
   // Keep anything typed but not yet saved: edited rows and brand-new rows stay exactly as they are.
-  const keep = {}; employees.forEach(e => { if (e._dirty && e.id) keep[e.id] = e; });
+  const keep = {}; employees.forEach(e => { if ((e._dirty || e._pending) && e.id) keep[e.id] = e; });
   const fresh = employees.filter(e => !e.id);
   o.employees.forEach(e => { e._sb = JSON.stringify(empSched(e)); });   // what the schedule was when loaded, to notice a change
   employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
+  Object.values(outGet()).forEach(z => { if (z.action !== 'employee_save') return; const d = z.data, k = employees.findIndex(e => e.id === d.id); const loc = Object.assign({}, d, { _pending: true, _sb: JSON.stringify(empSched(d)) }); delete loc.changeReason; if (k >= 0) { if (!employees[k]._dirty) employees[k] = loc; } else employees.push(loc); });   // changes still waiting on this device
   employees.forEach(e => { if (e.rateRest > 0) e.rateEvent = evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }); });   // event rate is never below 1.5 x the day rate
 }
 function empUnsaved() { return employees.filter(e => e._dirty).length; }
@@ -328,8 +329,11 @@ async function saveEmp(i) {
     reason = (prompt('Why is the schedule of ' + e.name + ' changing?\n(for example: moved to the evening shift, now part-time)') || '').trim();
     if (!reason) { toast('Enter the reason for the schedule change, or put the schedule back.', true); return; }
   }
-  const o = await api('employee_save', Object.assign({}, e, { changeReason: reason })); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  e.id = o.id; e._sb = JSON.stringify(empSched(e)); e._dirty = false; toast(e.name + ' saved.');
+  if (employees.some(z => z !== e && norm(z.name) === norm(e.name))) { toast(e.name + ' is already on the list.', true); return; }
+  if (!e.id) e.id = 'EMP-' + Date.now().toString(36).toUpperCase();
+  const payload = JSON.parse(JSON.stringify(Object.assign({}, e, { changeReason: reason }))); Object.keys(payload).forEach(k => { if (k[0] === '_') delete payload[k]; });
+  outQueue('emp:' + e.id, 'employee_save', payload, null);
+  e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true; toast(e.name + ' saved on this device. Sending to the sheet…');
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar();   // only this row changes; every other row keeps what you typed
   return true;
 }
@@ -340,7 +344,7 @@ async function saveAllEmp() {
 }
 
 // ============================================================ weeks
-async function loadRuns() { const o = await apiGet('runs'); if (o.ok) { runs = o.runs; fillRunSel(); } else toast(o.error || 'Could not load weeks.', true); }
+async function loadRuns() { const o = await apiGet('runs'); if (o.ok) { runs = o.runs; Object.values(outGet()).forEach(z => { if (z.action === 'run_save' && z.snap && !runs.some(r => r.id === z.snap.id)) runs.unshift({ id: z.snap.id, start: z.snap.start, end: z.snap.end, status: 'Draft' }); }); fillRunSel(); } else toast(o.error || 'Could not load weeks.', true); }
 function fillRunSel() { $('run-sel').innerHTML = runs.map(r => `<option value="${esc(r.id)}" ${cur && cur.id === r.id ? 'selected' : ''}>${fmtRange(r.start, r.end)} · ${esc(r.status)}</option>`).join('') || '<option value="">No weeks yet</option>'; }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function fmtD(s) { const [y, m, d] = s.split('-').map(Number); return MON[m - 1] + ' ' + d; }
@@ -378,6 +382,8 @@ async function newWeek() {
 async function openRun(id) {
   if (!id) return;
   if (dirty && !confirm('You have unsaved changes. Leave without saving?')) { fillRunSel(); return; }
+  const pend = outGet()['run:' + id];
+  if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   const o = await apiGet('run', { run_id: id }); if (!o.ok) { toast(o.error || 'Could not open the week.', true); return; }
   cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
   // employees added after the week was created
@@ -715,6 +721,41 @@ function recalcTotals() {
   $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
 }
 
+// ============================================================ saved on this device first, sent to the sheet in the background
+const OUT_KEY = 'eyns_emp_outbox';
+let SYNC = { busy: false, offline: false, err: '' };
+function outGet() { try { return JSON.parse(localStorage.getItem(OUT_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function outPut(o) { try { localStorage.setItem(OUT_KEY, JSON.stringify(o)); } catch (e) { toast('This browser cannot keep a copy on the device. Stay connected until it says Saved.', true); } }
+function outQueue(key, action, data, snap) { const o = outGet(); o[key] = { action, data, snap: snap || null, at: Date.now(), err: '' }; outPut(o); SYNC.err = ''; syncKick(); }
+const outCount = () => Object.keys(outGet()).length;
+function syncKick() { setTimeout(() => { syncAll(); }, 50); }
+/** Sends everything waiting, oldest first. Stops at no connection; a rejected item stays marked until it is saved again. */
+async function syncAll() {
+  if (SYNC.busy || !TOKEN) return; const o0 = outGet(); if (!Object.keys(o0).length) { SYNC.err = ''; SYNC.offline = false; return; }
+  SYNC.busy = true; let sent = 0;
+  try {
+    for (const key of Object.keys(o0).sort((a, b) => o0[a].at - o0[b].at)) {
+      const it = outGet()[key]; if (!it || it.err) continue;
+      const r = await api(it.action, it.data);
+      if (r.offline) { SYNC.offline = true; break; }
+      SYNC.offline = false;
+      const now = outGet();
+      if (r.ok) {
+        if (now[key] && now[key].at === it.at) delete now[key]; outPut(now); sent++;
+        if (key.startsWith('emp:')) { const e = employees.find(z => z.id === it.data.id); if (e && !e._dirty) e._pending = false; }
+      } else {
+        if (now[key] && now[key].at === it.at) { now[key].err = r.error || 'Not saved.'; outPut(now); }
+        SYNC.err = (key.startsWith('emp:') ? (it.data.name || 'An employee') : 'The week') + ': ' + (r.error || 'not saved.'); toast(SYNC.err + ' Fix it and save again.', true);
+      }
+    }
+  } finally { SYNC.busy = false; }
+  if (sent) { try { await loadRuns(); } catch (e) {} updateEmpBar(); }
+}
+/** For actions that must be on the sheet first (finalize, reopen, delete): returns true when nothing is waiting. */
+async function syncNow() { for (let n = 0; n < 3 && outCount() && !SYNC.offline; n++) { while (SYNC.busy) await new Promise(r => setTimeout(r, 150)); await syncAll(); } while (SYNC.busy) await new Promise(r => setTimeout(r, 150)); if (outCount()) { toast(SYNC.offline ? 'No internet yet. Your entries are kept on this device. Try again when you are connected.' : (SYNC.err || 'Some entries are not on the sheet yet.'), true); return false; } return true; }
+setInterval(() => { if (outCount()) syncAll(); }, 15000);
+window.addEventListener('online', () => { SYNC.offline = false; if (outCount()) syncAll(); });
+
 // A copy of the week you are typing is kept on this computer, so a sign-out, a refresh or a lost connection never costs you the entries.
 const DRAFT_KEY = 'eyns_emp_week_draft';
 function stashDraft() { try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
@@ -729,13 +770,16 @@ function offerDraft() {
 }
 async function saveRun(quiet) {
   if (!cur) return false;
-  cur.notes = $('run-notes').value; stashDraft();
-  const o = await api('run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines });
-  if (!o.ok) { toast(o.error || 'Not saved.', true); return false; }
-  cur.id = o.id; dirty = false; clearDraft(); await loadRuns(); if (!quiet) toast('Week saved as draft.'); renderRun(); return true;
+  cur.notes = $('run-notes').value; if (!cur.id) cur.id = 'PAY-' + cur.start.replace(/-/g, '');
+  const snap = JSON.parse(JSON.stringify(cur));
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, snap);
+  dirty = false; clearDraft(); if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); }
+  fillRunSel(); renderRun(); if (!quiet) toast('Saved on this device. Sending to the sheet…'); return true;
 }
+/** Save, then wait until it is really on the sheet (used before finalizing). */
+async function saveRunNow() { if (!(await saveRun(true))) return false; return await syncNow(); }
 async function finalizeRun() {
-  if (!cur) return;
+  if (!cur) return; if (!(await syncNow())) return;
   const noBy = cur.lines.filter(l => calc(l.inputs).ot > 0 && !String(l.inputs.otBy || '').trim()).map(l => l.empName);
   if (noBy.length) { toast('Enter the manager who approved the overtime of: ' + noBy.join(', ') + '.', true); return; }
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).map(l => l.empName);
@@ -743,12 +787,12 @@ async function finalizeRun() {
   const by = (prompt('Who approved this payroll? (name of the manager or owner)') || '').trim(); if (!by) { toast('Enter who approved the payroll.', true); return; }
   const base = String($('run-notes').value || '').split('\n').filter(t => !/^Approved by /.test(t)).join('\n').trim();
   $('run-notes').value = (base ? base + '\n' : '') + 'Approved by ' + by + ' on ' + new Date().toISOString().slice(0, 10); cur.notes = $('run-notes').value; dirty = true;
-  if (!(await saveRun(true))) return;
+  if (!(await saveRunNow())) return;
   const o = await api('run_finalize', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not finalize.', true); return; }
   toast('Finalized. ' + (o.marked || 0) + ' POS deduction(s) marked. You can print now.'); await loadRuns(); await openRun(cur.id);
 }
-async function reopenRun() { if (!cur || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
-async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
+async function reopenRun() { if (!cur || !(await syncNow()) || !confirm('Reopen this week for changes? Its POS deductions go back to waiting.')) return; const o = await api('run_reopen', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; } toast('Reopened.'); await loadRuns(); await openRun(cur.id); }
+async function deleteRun() { if (!cur || !cur.id || !confirm('Delete this draft week? This cannot be undone.')) return; if (!(await syncNow())) return; clearDraft(); const o = await api('run_delete', { id: cur.id }); if (!o.ok) { toast(o.error || 'Could not delete.', true); return; } cur = null; dirty = false; await loadRuns(); if (runs.length) openRun(runs[0].id); else renderRun(); toast('Draft deleted.'); }
 
 async function pullPos() {
   if (!cur) return; const o = await apiGet('deductions', { to: cur.end }); if (!o.ok) { toast(o.error || 'Could not read the POS.', true); return; }
@@ -773,8 +817,10 @@ async function pullPos() {
 function updateSaveState() {
   const el = $('save-state'); if (!el) return;
   if (!cur) { el.textContent = ''; return; }
-  if (cur.status === 'Finalized') { el.textContent = 'Finalized'; el.style.color = '#047857'; }
-  else if (dirty || !cur.id) { el.textContent = 'Not saved yet'; el.style.color = '#be123c'; }
+  const wait = outCount();
+  if (cur.status === 'Finalized' && !wait) { el.textContent = 'Finalized'; el.style.color = '#047857'; }
+  else if (dirty) { el.textContent = 'Not saved yet'; el.style.color = '#be123c'; }
+  else if (wait) { const bad = Object.values(outGet()).some(z => z.err); el.textContent = bad ? 'Not accepted by the sheet: ' + (SYNC.err || 'save again') : (SYNC.offline ? 'Saved on this device. Waiting for internet…' : 'Saved on this device. Sending…'); el.style.color = bad ? '#be123c' : '#b45309'; }
   else { el.textContent = 'Saved'; el.style.color = '#047857'; }
 }
 setInterval(updateSaveState, 400);
