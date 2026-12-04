@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Eyns' Hotel & Restaurant — Complete POS & Accounting Bridge</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#064e3b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="icon-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -8877,6 +8881,15 @@
       fillCategorySelects();
       requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => { sendHeartbeat(); prefetchNumbers(); }); });
     };
+  </script>
+  <script>
+    // Offline copy of the POS on this tablet. Needs the page to be opened from its web address (not from a file).
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.type === 'offline-ready') { try { if (!localStorage.getItem('eyns_offline_ready')) { localStorage.setItem('eyns_offline_ready', '1'); showToast('This tablet can now open the POS without internet.'); } } catch (x) {} }
+      });
+    }
   </script>
 </body>
 </html>
