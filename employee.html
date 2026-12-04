@@ -31,6 +31,15 @@
   .rchip.chg { outline:2px solid #f59e0b; outline-offset:-1px; }
   .rtag { font-size:10.5px; font-weight:700; color:#475569; white-space:nowrap; }
   .rrole { font-size:11px; color:#64748b; margin-left:4px; }
+  .rleg { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .rpill { display:inline-flex; align-items:center; gap:6px; border:1px solid #d5ddd8; background:#fff; border-radius:999px; padding:3px 11px; font-size:12.5px; font-weight:600; cursor:pointer; color:#1e293b; }
+  .rpill i { width:10px; height:10px; border-radius:50%; background:var(--rc,#94a3a0); }
+  .rpill.on { background:#0f172a; color:#fff; border-color:#0f172a; } .rpill.on .rsub { color:#cbd5e1; }
+  .rchip.byrole { border-left:3px solid #94a3a0; border-radius:3px 7px 7px 3px; }
+  .rtag.dt-p { background:#fde68a; color:#78350f; border-radius:999px; padding:0 7px; } .rtag.dt-e { background:#ddd6fe; color:#4c1d95; border-radius:999px; padding:0 7px; } .rtag.dt-s { background:#fbcfe8; color:#831843; border-radius:999px; padding:0 7px; }
+  .ros.grp td, .ros.grp th { border-bottom-color:#eef1ef; }
+  .ros td.rolecell { min-width:96px; vertical-align:top; padding-top:8px; border-bottom:1px solid #fff; }
+  .ros tr.rcount td { padding-top:4px; padding-bottom:4px; font-size:12px; border-bottom:1px dashed #e3e9e5; background:#fbfcfb; }
   .roff { color:#b6bec7; font-size:12px; padding:3px 8px; cursor:pointer; }
   #progress { position:fixed; top:0; left:0; right:0; height:4px; z-index:90; overflow:hidden; background:rgba(16,185,129,.2); }
   #progress::after { content:""; position:absolute; top:0; bottom:0; width:35%; background:#10b981; border-radius:2px; animation:slide 1.1s ease-in-out infinite; }
@@ -607,12 +616,22 @@ function roleOf(e) { const t = String(e.position || '').trim().replace(/\s+/g, '
 function roleKey(e) { return roleOf(e).toLowerCase(); }
 function rosSetView(v) { rosView = v; lsSet('eyns_emp_rosview', v); renderRoster(); }
 function localToday() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+const ROLE_COLORS = ['#0f9b8e', '#2f6fdb', '#d9731a', '#8b5cf6', '#d6336c', '#4d9a2a', '#a16207', '#0e7490'];
+/** Each role keeps its own color. The color comes from the role's name, so it stays the same from week to week. */
+function roleColors(roles) {
+  const out = {}, used = {};
+  roles.forEach(r => {
+    if (r === 'No role set') { out[r] = '#64748b'; return; }
+    let h = 0; for (const ch of r.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0; let k = h % ROLE_COLORS.length, n = 0;
+    while (used[k] && n++ < ROLE_COLORS.length) k = (k + 1) % ROLE_COLORS.length; used[k] = 1; out[r] = ROLE_COLORS[k];
+  }); return out;
+}
 function renderRoster() {
   if (!rosStart) return;   // the Schedule tab has not been opened yet; it draws itself when it is
   $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
   const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), today = localToday();
   const everyone = employees.filter(e => e.active).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const ROLES = [...new Set(everyone.map(roleOf))].sort((a, b) => (a === 'No role set') - (b === 'No role set') || a.localeCompare(b)), hasRoles = ROLES.some(r => r !== 'No role set');
+  const ROLES = [...new Set(everyone.map(roleOf))].sort((a, b) => (a === 'No role set') - (b === 'No role set') || a.localeCompare(b)), hasRoles = ROLES.some(r => r !== 'No role set'), RC = roleColors(ROLES);
   if (rosRole && !ROLES.includes(rosRole)) rosRole = '';
   $('ros-role').innerHTML = '<option value="">All roles</option>' + ROLES.map(r => `<option value="${esc(r)}" ${r === rosRole ? 'selected' : ''}>${esc(r)}</option>`).join(''); $('ros-grp').value = rosGrp;
   $('ros-grp').parentElement.style.display = $('ros-role').parentElement.style.display = hasRoles ? '' : 'none';
@@ -622,23 +641,39 @@ function renderRoster() {
   const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div></th>`;
   const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
   const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
-  const chip = (e, d, x) => `<div class="rchip ${x.c}${x.ch ? ' chg' : ''}" ${open(e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(e.name)}${hasRoles ? ` <span class="rrole">${esc(roleOf(e))}</span>` : ''}</span>${TAG[x.c] ? `<span class="rtag">${TAG[x.c]}</span>` : ''}</div>`;
+  // a chip takes its color from the person's role; the duty is a small tag (restaurant has none)
+  const cstyle = (e, x) => hasRoles ? `style="background:${RC[roleOf(e)]}1f;border-left-color:${RC[roleOf(e)]}"` : '';
+  const ctag = x => TAG[x.c] ? `<span class="rtag dt-${x.c}">${TAG[x.c]}</span>` : '';
+  const ccls = (x) => 'rchip ' + (x.c || '') + (x.ch ? ' chg' : '');
+  const chip = (e, d, x) => `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}" ${cstyle(e, x)} ${open(e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(e.name)}${hasRoles && !grouped ? ` <span class="rrole">${esc(roleOf(e))}</span>` : ''}</span>${ctag(x)}</div>`;
   const DORD = { r: 0, p: 1, e: 2, s: 3 };
   const eff = act.map(e => ({ e, d: days.map(d => effDay(e, d)) }));
   const onDuty = j => eff.filter(z => z.d[j].c).length;
+  const legend = hasRoles ? `<div class="rleg"><button class="rpill${rosRole ? '' : ' on'}" onclick="rosSetRole('')">All roles</button>${ROLES.map(r => `<button class="rpill${rosRole === r ? ' on' : ''}" style="--rc:${RC[r]}" onclick="rosSetRole('${esc(r).replace(/'/g, '&#39;')}')"><i></i>${esc(r)} <span class="rsub">${everyone.filter(e => roleOf(e) === r).length}</span></button>`).join('')}</div>` : '';
   let html = '';
   if (rosView === 'person') {
-    const personRow = z => {
+    const personRow = (z, lead) => {
       const n = z.d.filter(x => x.c).length;
-      return `<tr><td class="who"><b>${esc(z.e.name)}</b></td>` + days.map((d, j) => {
+      return `<tr>${lead || ''}<td class="who"><b>${esc(z.e.name)}</b></td>` + days.map((d, j) => {
         const x = z.d[j];
         if (x.absent) return td(d, `<div class="rchip abs" ${open(z.e, d)} title="${esc(changeNote(x.ch))}"><span>Absent</span><span class="rtag">${esc(x.ch.reason)}</span></div>`);
         if (!x.c) return td(d, `<div class="roff" ${open(z.e, d)}>off</div>`);
-        return td(d, `<div class="rchip ${x.c}${x.ch ? ' chg' : ''}" ${open(z.e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(short(x))}</span>${TAG[x.c] ? `<span class="rtag">${TAG[x.c]}</span>` : ''}</div>`);
+        return td(d, `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}" ${cstyle(z.e, x)} ${open(z.e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(short(x))}</span>${ctag(x)}</div>`);
       }).join('') + `<td class="cnt"><b>${n}</b> <span class="rsub">day${n === 1 ? '' : 's'}</span></td></tr>`;
     };
-    const body = grouped ? roleList.map(r => { const g = eff.filter(z => roleOf(z.e) === r); return `<tr class="band"><td><b>${esc(r)}</b> <span class="rsub">${g.length} staff</span></td>${days.map((d, j) => `<td><b>${g.filter(z => z.d[j].c).length}</b> <span class="rsub">on duty</span></td>`).join('')}<td></td></tr>` + g.map(personRow).join(''); }).join('') : eff.map(personRow).join('');
-    html = `<table class="ros"><tr><th class="day">Employee</th>${days.map((d, j) => th(d, onDuty(j))).join('')}<th class="day">Days</th></tr>${body}</table>`;
+    let body;
+    if (grouped) {   // one continuous block per role: the role's name sits in a colored strip down the left side
+      body = roleList.map(r => {
+        const g = eff.filter(z => roleOf(z.e) === r), c = RC[r];
+        const lead = `<td class="rolecell" rowspan="${g.length + 1}" style="background:${c}1a;border-left:5px solid ${c};color:${c}"><b>${esc(r)}</b><div class="rsub">${g.length} staff</div></td>`;
+        const cnt = `<tr class="rcount">${lead}<td class="who rsub">On duty</td>${days.map((d, j) => `<td class="${d === today ? 'today' : ''}" style="color:${c}"><b>${g.filter(z => z.d[j].c).length}</b></td>`).join('')}<td></td></tr>`;
+        return cnt + g.map(z => personRow(z, '')).join('');
+      }).join('');
+      html = `<table class="ros grp"><tr><th class="day">Role</th><th class="day">Employee</th>${days.map((d, j) => th(d, onDuty(j))).join('')}<th class="day">Days</th></tr>${body}</table>`;
+    } else {
+      body = eff.map(z => personRow(z, '')).join('');
+      html = `<table class="ros"><tr><th class="day">Employee</th>${days.map((d, j) => th(d, onDuty(j))).join('')}<th class="day">Days</th></tr>${body}</table>`;
+    }
   } else {
     const map = {}, absent = days.map(() => []);
     Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, cells: days.map(() => []) }; });
@@ -653,12 +688,12 @@ function renderRoster() {
     const bandRows = b => `<tr class="band"><td colspan="8"><b>${b.t}</b> <span class="rsub">${b.sub}</span></td></tr>` +
       b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''))).join('') + '</tr>').join('');
     const dutyN = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
-    const dutyRows = ['p', 'e', 's'].map(k => ({ k, n: dutyN(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td class="shl">${DUTY[z.k]} staff</td>${z.n.map((v, j) => td(days[j], v || '')).join('')}</tr>`).join('');
-    const roleRows = hasRoles ? `<tr class="band"><td colspan="8"><b>On duty by role</b></td></tr>` + roleList.map(r => `<tr><td class="shl">${esc(r)}</td>${days.map((d, j) => td(d, rows.reduce((a, rw) => a + rw.cells[j].filter(z => roleOf(z.e) === r).length, 0) || '')).join('')}</tr>`).join('') : '';
+    const dutyRows = ['p', 'e', 's'].map(k => ({ k, n: dutyN(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td class="shl"><span class="rtag dt-${z.k}">${DUTY[z.k]}</span> staff</td>${z.n.map((v, j) => td(days[j], v || '')).join('')}</tr>`).join('');
+    const roleRows = hasRoles ? `<tr class="band"><td colspan="8"><b>On duty by role</b></td></tr>` + roleList.map(r => `<tr><td class="shl" style="border-left:5px solid ${RC[r]};color:${RC[r]}"><b>${esc(r)}</b></td>${days.map((d, j) => td(days[j], `<b style="color:${RC[r]}">${rows.reduce((a, rw) => a + rw.cells[j].filter(z => roleOf(z.e) === r).length, 0) || ''}</b>`)).join('')}</tr>`).join('') : '';
     const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}"><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
     html = `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bands.map(bandRows).join('') + abs + dutyRows + roleRows + '</table>';
   }
-  $('ros-body').innerHTML = html + `<p class="note" style="margin-top:8px">A green bar is restaurant. Yellow is event prep, purple is event and pink is styling. An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Usual schedules are set in the Employees tab.</p>`;
+  $('ros-body').innerHTML = legend + html + `<p class="note" style="margin-top:8px">${hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. '}A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Roles come from the Position on the Employees tab.</p>`;
 }
 function printRoster() { renderRoster(); $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0 0 6px">EYNS Hotel &amp; Restaurant: who is on duty, ${esc(fmtRange(rosStart, addDays(rosStart, 6)))}</h3>${$('ros-body').innerHTML}</div>`; window.print(); }
 
