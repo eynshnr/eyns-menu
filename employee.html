@@ -180,7 +180,7 @@
 </div>
 
 <div id="print-area"></div>
-<div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(640px,100%)"><div id="sc-body"></div></div></div>
+<div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -333,7 +333,7 @@ function blankLine(e, carry, start) {
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
   if (start && empSched(e).some(x => x.c)) {   // follow the usual schedule until it is changed
-    line.inputs.days = Array.from({ length: 7 }, (_, k) => { const t = schedFor(e, addDays(start, k)); return { c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', c2: '', s2: '', i: '', o: '' }; });
+    line.inputs.days = Array.from({ length: 7 }, (_, k) => { const t = schedFor(e, addDays(start, k)); return { c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', st: t.st || '', en: t.en || '', v: t.v || '', c2: '', s2: '', i: '', o: '' }; });
     syncDays(line);
   }
   return line;
@@ -367,11 +367,25 @@ const SHIFTS = { '6-3': { n: '6am to 3pm', s: 360, e: 900 }, '7-4': { n: '7am to
 const LATE_GRACE_MIN = 0, WEEK_GRACE_MIN = 15;   // once a week, a late of up to 15 minutes is forgiven
 const DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event' };
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
+// a shift is one of the four standard ones, or custom times for that day (for example a part-timer who starts at 5:30pm); n is '' for the first shift of the day and '2' for the second
+function shiftOf(x, n) {
+  const s = x['s' + n];
+  if (s === 'c') { const a = toMin(x['st' + n]), b = toMin(x['en' + n]); return a == null || b == null || a === b ? null : { s: a, e: b < a ? b + 1440 : b }; }
+  return SHIFTS[s] || null;
+}
 function segs(x) {
   const a = []; if (!x) return a;
-  if (x.c && SHIFTS[x.s]) a.push({ c: x.c, sh: SHIFTS[x.s] });
-  if (x.c2 && SHIFTS[x.s2]) a.push({ c: x.c2, sh: SHIFTS[x.s2] });
+  if (x.c && shiftOf(x, '')) a.push({ c: x.c, sh: shiftOf(x, '') });
+  if (x.c2 && shiftOf(x, '2')) a.push({ c: x.c2, sh: shiftOf(x, '2') });
   return a;
+}
+// the shift boxes: a pick-list, and start and end times when it is custom. fnSet is the function that stores a value; the "Pays" box is for the first shift only.
+function shiftBox(fnSet, idx, d, n, dis) {
+  const opts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n])).concat([['c', 'Custom times']]);
+  const sel = `<select ${dis} onchange="${fnSet}(${idx},'s${n}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === d['s' + n] ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
+  if (d['s' + n] !== 'c') return sel;
+  return sel + `<div style="display:flex;gap:4px;margin-top:3px;align-items:center"><input type="time" ${dis} value="${esc(d['st' + n] || '')}" onchange="${fnSet}(${idx},'st${n}',this.value)" style="min-width:104px"> to <input type="time" ${dis} value="${esc(d['en' + n] || '')}" onchange="${fnSet}(${idx},'en${n}',this.value)" style="min-width:104px"></div>` +
+    (n === '' ? `<div class="note" style="margin-top:3px">Pays <input type="number" ${dis} step="0.25" min="0.25" max="2" value="${d.v || 1}" onchange="${fnSet}(${idx},'v',this.value)" style="width:58px"> day(s)</div>` : '');
 }
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
@@ -396,7 +410,7 @@ function isTimed(i) { return Array.isArray(i.days) && i.days.some(x => x && x.c)
 function applyDays(i) {
   if (!isTimed(i)) return i;
   const rest = [0, 0, 0, 0, 0, 0, 0], prep = [0, 0, 0, 0, 0, 0, 0], ev = [0, 0, 0, 0, 0, 0, 0], ot = [0, 0, 0, 0, 0, 0, 0], otDuty = ['', '', '', '', '', '', '']; let late = 0; const wk = weekInfo(i);
-  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; [x.c, x.c2].forEach(c => { if (c) (c === 'e' ? ev : c === 'p' ? prep : rest)[j] += 1; }); const d = wk[j]; ot[j] = d.otHrs; otDuty[j] = d.otDuty || x.c2 || x.c; late += d.late; }
+  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; [[x.c, +x.v > 0 ? +x.v : 1], [x.c2, 1]].forEach(z => { if (z[0]) (z[0] === 'e' ? ev : z[0] === 'p' ? prep : rest)[j] += z[1]; }); const d = wk[j]; ot[j] = d.otHrs; otDuty[j] = d.otDuty || x.c2 || x.c; late += d.late; }
   return Object.assign({}, i, { rest, prep, ev, ot, otDuty, late: r2(late) });
 }
 function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'ev', 'ot', 'otDuty'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
@@ -410,19 +424,21 @@ const schedText = e => { const n = empSched(e).filter(x => x.c).length; return n
 let SC = -1;
 function openSched(i) { SC = i; if (!Array.isArray(employees[i].schedule) || employees[i].schedule.length !== 7) employees[i].schedule = blankSched(); $('sc-modal').classList.remove('hidden'); renderSched(); }
 function closeSched() { $('sc-modal').classList.add('hidden'); SC = -1; renderEmployees(); }
+function scSet2(k, f, v) { scSet(k, f, f === 'v' ? (parseFloat(v) > 0 ? Math.min(2, parseFloat(v)) : 1) : v); }
 function scSet(k, f, v) {
   const e = employees[SC], x = e.schedule[k]; x[f] = v;
   if (f === 'c') { if (v && !x.s && e.shift) x.s = e.shift; if (!v) x.s = ''; }
   e._dirty = true; updateEmpBar(); renderSched();
 }
-function scAll(from) { const e = employees[SC], s = e.schedule[from]; e.schedule = e.schedule.map((x, k) => (k === from ? x : { c: s.c, s: s.s })); e._dirty = true; updateEmpBar(); renderSched(); }
+function scAll(from) { const e = employees[SC], s = e.schedule[from]; e.schedule = e.schedule.map((x, k) => (k === from ? x : Object.assign({}, s))); e._dirty = true; updateEmpBar(); renderSched(); }
 function renderSched() {
   const e = employees[SC]; if (!e) return;
   const sel = (k, f, opts, v) => `<select onchange="scSet(${k},'${f}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
-  const rows = e.schedule.map((x, k) => `<tr><td><b>${WD_NAME[k]}</b></td><td>${sel(k, 'c', [['', 'Day off'], ['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], x.c)}</td><td>${x.c ? sel(k, 's', [['', 'Pick…']].concat(Object.keys(SHIFTS).map(z => [z, SHIFTS[z].n])), x.s) : ''}</td><td>${x.c ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" onclick="scAll(${k})" title="Use this duty and shift on every day of the week">Same on all days</button>` : ''}</td></tr>`).join('');
+  const rows = e.schedule.map((x, k) => `<tr><td><b>${WD_NAME[k]}</b></td><td>${sel(k, 'c', [['', 'Day off'], ['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], x.c)}</td><td>${x.c ? shiftBox('scSet2', k, x, '', '') : ''}</td><td>${x.c ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" onclick="scAll(${k})" title="Use this duty and shift on every day of the week">Same on all days</button>` : ''}</td></tr>`).join('');
   $('sc-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${esc(e.name || 'New employee')}: usual weekly schedule</b><span class="sp"></span><button class="btn pri" onclick="closeSched()">Done</button></div>
     <p class="note" style="margin:8px 0">This is followed every week until you change it. A new week starts with these days filled in on the time sheet. Change a day there for absences, events and anything out of the ordinary. Remember to press Save on this employee's row after closing this window.</p>
-    <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th></th></tr>${rows}</table></div>`;
+    <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Shift</th><th></th></tr>${rows}</table></div>
+    <p class="note" style="margin-top:8px">For someone who starts at a different time, such as a part-timer who comes in at 5:30pm, choose <b>Custom times</b> and enter the start and end. Lateness is counted from that start and overtime from that end. Set <b>Pays</b> to the part of a full day they are paid for the shift (1 is a full day).</p>`;
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
@@ -435,11 +451,11 @@ function tmSet(j, k, v) {
   if (k === 'c2' && !v) x.s2 = '';
   syncDays(l); dirty = true; stashDraft(); renderTimes();
 }
-function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
-function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { x.c = s.c; x.s = s.s; x.c2 = s.c2 || ''; x.s2 = s.s2 || ''; } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
+function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
+function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
 function tmFillSched() {
   const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || !empSched(e).some(x => x.c)) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
-  l.inputs.days.forEach((x, k) => { if (x.c) return; const t = schedFor(e, addDays(cur.start, k)); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; } });
+  l.inputs.days.forEach((x, k) => { if (x.c) return; const t = schedFor(e, addDays(cur.start, k)); if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; } });
   syncDays(l); dirty = true; stashDraft(); renderTimes();
 }
 function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
@@ -450,7 +466,7 @@ function renderTimes() {
   const rows = x.days.map((d, j) => {
     const f = wk[j]; let res = '';
     if (!d.c) res = '<span class="note">Off</span>';
-    else if (!SHIFTS[d.s] || (d.c2 && !SHIFTS[d.s2])) res = '<b style="color:#be123c">Pick the shift</b>';
+    else if (!shiftOf(d, '') || (d.c2 && !shiftOf(d, '2'))) res = '<b style="color:#be123c">' + (d.s === 'c' || d.s2 === 'c' ? 'Enter the start and end times' : 'Pick the shift') + '</b>';
     else {
       const bits = [];
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
@@ -464,7 +480,7 @@ function renderTimes() {
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
     const two = !!d.c2;
     return `<tr><td><b>${dow(days[j])}</b> ${fmtD(days[j])}</td><td>${sel('c', [['', 'Off']].concat(duties), d.c)}${two ? '<br>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) : (d.c && !fin ? '<br><button class="btn" style="padding:1px 7px;font-size:11px;margin-top:3px" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : '')}</td>
-      <td>${sel('s', shifts, d.s)}${two ? '<br>' + sel('s2', shifts, d.s2) : ''}</td>
+      <td>${shiftBox('tmSet', j, d, '', dis)}${two ? '<div style="margin-top:3px">' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}</td>
       <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'o',this.value)"></td>
       <td style="min-width:200px">${res}</td><td>${d.c && !fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Use this duty and shift on the empty days after this one" onclick="tmDown(${j})">Copy down</button>` : ''}</td></tr>`;
   }).join('');
