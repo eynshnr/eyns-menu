@@ -15,6 +15,23 @@
   button { font:inherit; cursor:pointer; }
   input, select, textarea { font:inherit; color:inherit; }
   .hidden { display:none !important; }
+  .ros { border-collapse:separate; border-spacing:0; width:100%; font-size:13px; }
+  .ros th, .ros td { padding:6px 8px; border-bottom:1px solid #e8ece9; vertical-align:top; min-width:104px; text-align:left; }
+  .ros th.day { background:#f1f5f2; font-size:13px; }
+  .ros th.today, .ros td.today { background:#eef8f1; } .ros th.today { background:#d6eddd; }
+  .ros .rsub { font-size:11px; font-weight:400; color:#64748b; }
+  .ros tr.band td { background:#e6efe9; padding:5px 8px; border-bottom:1px solid #d3e0d8; }
+  .ros td.shl, .ros td.who { white-space:nowrap; background:#fafcfb; min-width:120px; }
+  .ros td.cnt { white-space:nowrap; min-width:60px; }
+  .ros tr.absrow td { background:#fdf0f1; }
+  .rchip { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 8px; margin:2px 0; border-radius:7px; cursor:pointer; line-height:1.25; }
+  .rchip:hover { filter:brightness(.95); }
+  .rchip.r { background:#f3fbf5; border-left:3px solid #6cc48b; border-radius:3px 7px 7px 3px; }
+  .rchip.p { background:#fef3c7; } .rchip.e { background:#ede9fe; } .rchip.s { background:#fce7f3; } .rchip.abs { background:#fde2e4; color:#9f1239; font-weight:600; }
+  .rchip.chg { outline:2px solid #f59e0b; outline-offset:-1px; }
+  .rtag { font-size:10.5px; font-weight:700; color:#475569; white-space:nowrap; }
+  .rrole { font-size:11px; color:#64748b; margin-left:4px; }
+  .roff { color:#b6bec7; font-size:12px; padding:3px 8px; cursor:pointer; }
   #progress { position:fixed; top:0; left:0; right:0; height:4px; z-index:90; overflow:hidden; background:rgba(16,185,129,.2); }
   #progress::after { content:""; position:absolute; top:0; bottom:0; width:35%; background:#10b981; border-radius:2px; animation:slide 1.1s ease-in-out infinite; }
   @keyframes slide { 0% { left:-35%; } 100% { left:100%; } }
@@ -194,6 +211,8 @@
         <button class="btn" onclick="rosMove(-1)">Previous week</button><b id="ros-range"></b><button class="btn" onclick="rosMove(1)">Next week</button><button class="btn" onclick="rosToday()">This week</button>
         <label class="note">Go to date <input type="date" id="ros-date" onchange="rosPick(this.value)"></label>
         <label class="note">Show <select id="ros-view" onchange="rosSetView(this.value)"><option value="shift">Who is on each shift</option><option value="person">Each person's week</option></select></label>
+        <label class="note">Group by <select id="ros-grp" onchange="rosSetGrp(this.value)"><option value="role">Role</option><option value="none">No grouping</option></select></label>
+        <label class="note">Role <select id="ros-role" onchange="rosSetRole(this.value)"></select></label>
         <span class="sp"></span><button class="btn" onclick="printRoster()">Print</button></div>
       <div id="ros-body" style="overflow:auto;margin-top:10px"></div>
     </div>
@@ -238,6 +257,7 @@
   </div>
 </div>
 
+<datalist id="pos-list"></datalist>
 <div id="print-area"></div>
 <div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
@@ -357,6 +377,7 @@ function updateEmpBar() {
 let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
+  { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(employees.map(e => String(e.position || '').trim()).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join(''); }
   const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
@@ -367,7 +388,7 @@ function empRow(e, i) {
   const c = k => `<td class="more"><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input class="w-mid" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td><button class="btn pri" onclick="saveEmp(${i})">Save</button></td></tr>`;
 }
@@ -544,7 +565,7 @@ function renderSched() {
 }
 
 // ============================================================ roster: who is on duty, with approved changes
-let schedChanges = [], rosStart = '', rosView = 'shift';
+let schedChanges = [], rosStart = '', rosView = lsGet('eyns_emp_rosview') || 'person', rosGrp = lsGet('eyns_emp_rosgrp') || 'role', rosRole = '';
 const dowS = d => WD_NAME[WD.indexOf(dow(d))].slice(0, 3);
 const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
 const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIFTS[x.s] ? SHIFTS[x.s].n : 'Shift not set');
@@ -579,46 +600,65 @@ async function loadRoster() {
 function rosMove(n) { rosStart = addDays(rosStart, 7 * n); renderRoster(); }
 function rosPick(v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { rosStart = fridayOnOrBefore(v); renderRoster(); } }
 function rosToday() { rosStart = fridayOnOrBefore(new Date().toISOString().slice(0, 10)); renderRoster(); }
-function rosSetView(v) { rosView = v; renderRoster(); }
+function rosSetGrp(v) { rosGrp = v; lsSet('eyns_emp_rosgrp', v); renderRoster(); }
+function rosSetRole(v) { rosRole = v; renderRoster(); }
+/** The role is the Position typed on the Employees tab. Spelling and capital letters are ignored, so Cook and cook are one role. */
+function roleOf(e) { const t = String(e.position || '').trim().replace(/\s+/g, ' '); return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'No role set'; }
+function roleKey(e) { return roleOf(e).toLowerCase(); }
+function rosSetView(v) { rosView = v; lsSet('eyns_emp_rosview', v); renderRoster(); }
+function localToday() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
 function renderRoster() {
   if (!rosStart) return;   // the Schedule tab has not been opened yet; it draws itself when it is
   $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
-  const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), act = employees.filter(e => e.active);
-  const head = days.map(d => `<th>${dowS(d)}<br><span style="font-weight:400">${fmtD(d)}</span></th>`).join('');
-  const cell = (inner, extra) => `<td style="vertical-align:top;min-width:112px;${extra || ''}">${inner}</td>`;
-  const chip = (e, date, x) => `<div onclick="openChange('${e.id}','${date}')" title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}" style="cursor:pointer;background:${DUTY_BG[x.c] || '#f1f5f9'};border-radius:7px;padding:2px 6px;margin:2px 0;${x.ch ? 'border:2px solid #f59e0b;' : ''}"><b>${esc(e.name)}</b> <span class="note">${DUTY_LET[x.c] || ''}</span></div>`;
+  const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), today = localToday();
+  const everyone = employees.filter(e => e.active).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const ROLES = [...new Set(everyone.map(roleOf))].sort((a, b) => (a === 'No role set') - (b === 'No role set') || a.localeCompare(b)), hasRoles = ROLES.some(r => r !== 'No role set');
+  if (rosRole && !ROLES.includes(rosRole)) rosRole = '';
+  $('ros-role').innerHTML = '<option value="">All roles</option>' + ROLES.map(r => `<option value="${esc(r)}" ${r === rosRole ? 'selected' : ''}>${esc(r)}</option>`).join(''); $('ros-grp').value = rosGrp;
+  $('ros-grp').parentElement.style.display = $('ros-role').parentElement.style.display = hasRoles ? '' : 'none';
+  const act = everyone.filter(e => !rosRole || roleOf(e) === rosRole), grouped = hasRoles && rosGrp === 'role';
+  const roleList = ROLES.filter(r => act.some(e => roleOf(e) === r));
+  const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.v && x.v !== 1 ? ' (' + x.v + ' day)' : '');
+  const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div></th>`;
+  const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
+  const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
+  const chip = (e, d, x) => `<div class="rchip ${x.c}${x.ch ? ' chg' : ''}" ${open(e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(e.name)}${hasRoles ? ` <span class="rrole">${esc(roleOf(e))}</span>` : ''}</span>${TAG[x.c] ? `<span class="rtag">${TAG[x.c]}</span>` : ''}</div>`;
+  const DORD = { r: 0, p: 1, e: 2, s: 3 };
+  const eff = act.map(e => ({ e, d: days.map(d => effDay(e, d)) }));
+  const onDuty = j => eff.filter(z => z.d[j].c).length;
   let html = '';
   if (rosView === 'person') {
-    html = `<table class="t"><tr><th>Employee</th>${head}</tr>` + act.map(e => `<tr><td><b>${esc(e.name)}</b></td>` + days.map(d => {
-      const x = effDay(e, d);
-      if (x.absent) return cell(`<div onclick="openChange('${e.id}','${d}')" title="${esc(changeNote(x.ch))}" style="cursor:pointer;color:#be123c;font-weight:700">Absent</div><div class="note">${esc(x.ch.reason)}</div>`, 'background:#fde8ea');
-      if (!x.c) return cell(`<div onclick="openChange('${e.id}','${d}')" style="cursor:pointer;color:#94a3b8">Off</div>`);
-      return cell(`<div onclick="openChange('${e.id}','${d}')" style="cursor:pointer;background:${DUTY_BG[x.c]};border-radius:7px;padding:2px 6px;${x.ch ? 'border:2px solid #f59e0b;' : ''}" title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><b>${DUTY[x.c]}</b><br>${esc(shiftLabel(x))}${x.v && x.v !== 1 ? ' (' + x.v + ' day)' : ''}</div>`);
-    }).join('') + '</tr>').join('') + '</table>';
+    const personRow = z => {
+      const n = z.d.filter(x => x.c).length;
+      return `<tr><td class="who"><b>${esc(z.e.name)}</b></td>` + days.map((d, j) => {
+        const x = z.d[j];
+        if (x.absent) return td(d, `<div class="rchip abs" ${open(z.e, d)} title="${esc(changeNote(x.ch))}"><span>Absent</span><span class="rtag">${esc(x.ch.reason)}</span></div>`);
+        if (!x.c) return td(d, `<div class="roff" ${open(z.e, d)}>off</div>`);
+        return td(d, `<div class="rchip ${x.c}${x.ch ? ' chg' : ''}" ${open(z.e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(short(x))}</span>${TAG[x.c] ? `<span class="rtag">${TAG[x.c]}</span>` : ''}</div>`);
+      }).join('') + `<td class="cnt"><b>${n}</b> <span class="rsub">day${n === 1 ? '' : 's'}</span></td></tr>`;
+    };
+    const body = grouped ? roleList.map(r => { const g = eff.filter(z => roleOf(z.e) === r); return `<tr class="band"><td><b>${esc(r)}</b> <span class="rsub">${g.length} staff</span></td>${days.map((d, j) => `<td><b>${g.filter(z => z.d[j].c).length}</b> <span class="rsub">on duty</span></td>`).join('')}<td></td></tr>` + g.map(personRow).join(''); }).join('') : eff.map(personRow).join('');
+    html = `<table class="ros"><tr><th class="day">Employee</th>${days.map((d, j) => th(d, onDuty(j))).join('')}<th class="day">Days</th></tr>${body}</table>`;
   } else {
-    const map = {}, absent = days.map(() => []), order = [];
+    const map = {}, absent = days.map(() => []);
     Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, cells: days.map(() => []) }; });
-    act.forEach(e => days.forEach((d, j) => {
-      const x = effDay(e, d); if (x.absent) { absent[j].push({ e, x }); return; } if (!x.c) return;
+    eff.forEach(z => days.forEach((d, j) => {
+      const x = z.d[j]; if (x.absent) { absent[j].push({ e: z.e, x }); return; } if (!x.c) return;
       const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, e: (shiftOf(x, '') || { e: 0 }).e, cells: days.map(() => []) };
-      map[lab].cells[j].push({ e, x, d });
+      map[lab].cells[j].push({ e: z.e, x, d });
     }));
-    // Tidy order: shifts by start time (empty ones left out), grouped as morning and afternoon/evening; in each box restaurant first, then prep, event, styling, each in alphabetical order
-    const DORD = { r: 0, p: 1, e: 2, s: 3 };
-    Object.values(map).forEach(r => r.cells.forEach(c => c.sort((a, b) => (DORD[a.x.c] - DORD[b.x.c]) || String(a.e.name).localeCompare(String(b.e.name)))));
+    Object.values(map).forEach(r => r.cells.forEach(c => c.sort((a, b) => (grouped ? roleList.indexOf(roleOf(a.e)) - roleList.indexOf(roleOf(b.e)) : 0) || (DORD[a.x.c] - DORD[b.x.c]) || String(a.e.name).localeCompare(String(b.e.name)))));
     const rows = Object.values(map).filter(r => r.cells.some(c => c.length)).sort((a, b) => a.s - b.s || (a.e || 0) - (b.e || 0));
-    const count = j => rows.reduce((a, r) => a + r.cells[j].length, 0);
-    const bands = [{ t: 'Morning shifts (start before 12pm)', rs: rows.filter(r => r.s < 720) }, { t: 'Afternoon and evening shifts', rs: rows.filter(r => r.s >= 720) }].filter(b => b.rs.length);
-    const bandRows = b => `<tr style="background:#e3eee6"><td><b>${b.t}</b></td>${days.map((d, j) => `<td><b>${b.rs.reduce((a, r) => a + r.cells[j].length, 0)}</b> <span class="note">on duty</span></td>`).join('')}</tr>` +
-      b.rs.map(r => `<tr><td style="white-space:nowrap"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => cell(c.map(z => chip(z.e, days[j], z.x)).join('') || '<span class="note">—</span>')).join('') + '</tr>').join('');
-    const byDuty = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
-    const dutyRows = ['r', 'p', 'e', 's'].map(k => ({ k, n: byDuty(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${DUTY_BG[z.k]};border:1px solid #cbd5e1;margin-right:6px"></span>${DUTY[z.k]}</td>${z.n.map(v => `<td>${v || '<span class="note">—</span>'}</td>`).join('')}</tr>`).join('');
-    html = `<table class="t"><tr><th>Shift</th>${head}</tr>` + bands.map(bandRows).join('') +
-      `<tr style="background:#fde8ea"><td><b>Absent (approved)</b></td>${absent.map((c, j) => cell(c.map(z => `<div onclick="openChange('${z.e.id}','${days[j]}')" title="${esc(changeNote(z.x.ch))}" style="cursor:pointer"><b>${esc(z.e.name)}</b><div class="note">${esc(z.x.ch.reason)}</div></div>`).join('') || '<span class="note">—</span>')).join('')}</tr>` +
-      `<tr><th colspan="8" style="text-align:left">Headcount by duty</th></tr>${dutyRows}` +
-      `<tr style="font-weight:700;background:#ecf5ef"><td>On duty that day</td>${days.map((d, j) => `<td>${count(j)}</td>`).join('')}</tr></table>`;
+    const bands = [{ t: 'Morning', sub: 'starts before 12pm', rs: rows.filter(r => r.s < 720) }, { t: 'Afternoon and evening', sub: 'starts at 12pm or later', rs: rows.filter(r => r.s >= 720) }].filter(b => b.rs.length);
+    const bandRows = b => `<tr class="band"><td colspan="8"><b>${b.t}</b> <span class="rsub">${b.sub}</span></td></tr>` +
+      b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''))).join('') + '</tr>').join('');
+    const dutyN = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
+    const dutyRows = ['p', 'e', 's'].map(k => ({ k, n: dutyN(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td class="shl">${DUTY[z.k]} staff</td>${z.n.map((v, j) => td(days[j], v || '')).join('')}</tr>`).join('');
+    const roleRows = hasRoles ? `<tr class="band"><td colspan="8"><b>On duty by role</b></td></tr>` + roleList.map(r => `<tr><td class="shl">${esc(r)}</td>${days.map((d, j) => td(d, rows.reduce((a, rw) => a + rw.cells[j].filter(z => roleOf(z.e) === r).length, 0) || '')).join('')}</tr>`).join('') : '';
+    const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}"><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
+    html = `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bands.map(bandRows).join('') + abs + dutyRows + roleRows + '</table>';
   }
-  $('ros-body').innerHTML = html + `<p class="note" style="margin-top:8px">R = restaurant, P = event prep, E = event, S = styling. An orange border marks an approved change. Click a name or a day to record an absence or a change of shift. Usual schedules are set in the Employees tab.</p>`;
+  $('ros-body').innerHTML = html + `<p class="note" style="margin-top:8px">A green bar is restaurant. Yellow is event prep, purple is event and pink is styling. An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Usual schedules are set in the Employees tab.</p>`;
 }
 function printRoster() { renderRoster(); $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0 0 6px">EYNS Hotel &amp; Restaurant: who is on duty, ${esc(fmtRange(rosStart, addDays(rosStart, 6)))}</h3>${$('ros-body').innerHTML}</div>`; window.print(); }
 
