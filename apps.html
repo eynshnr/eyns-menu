@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EYNS Apps">
+<link rel="manifest" href="apps.webmanifest">
+<link rel="icon" href="icon-home-192.png">
+<link rel="apple-touch-icon" href="icon-home-192.png">
+<title>EYNS Apps</title>
+<style>
+  :root { --cacao:#261A15; --cacao2:#4A3328; --paprika:#C84A16; --paprika2:#A63A0E; --saffron:#F5A524; --cream:#FFF8EC; --cream2:#F6E9D2; --line:#EADFCB; --mute:#7A6A5E; --ok:#1F7A4D; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--cream); color:var(--cacao); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; }
+  header { background:#fff; border-bottom:3px solid; border-image:linear-gradient(90deg,#FFC24D,#F26A21,#E8452C) 1; padding-top:env(safe-area-inset-top); }
+  .bar { max-width:880px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:12px; }
+  .logo { width:44px; height:44px; border-radius:13px; background:#fff; object-fit:contain; padding:3px; box-shadow:0 1px 4px rgba(38,26,21,.18); flex:none; }
+  .logo.fb { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#F5A524,#D98A0B); color:var(--cacao); font-weight:800; font-size:22px; padding:0; }
+  .bar h1 { margin:0; font-size:18px; font-weight:800; line-height:1.15; } .bar small { display:block; color:var(--mute); font-size:13px; }
+  .sp { flex:1; }
+  .pill { font-size:12.5px; font-weight:700; padding:5px 11px; border-radius:999px; background:#E3F4EA; color:var(--ok); white-space:nowrap; }
+  .pill.off { background:#FFF1CC; color:#8A5A00; }
+  main { flex:1; width:100%; max-width:880px; margin:0 auto; padding:22px 20px calc(30px + env(safe-area-inset-bottom)); }
+  h2 { margin:0 0 4px; font-size:24px; font-weight:800; }
+  .lead { margin:0 0 18px; color:var(--mute); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  a.tile { display:flex; gap:14px; align-items:center; text-decoration:none; color:inherit; background:#fff; border:1.5px solid var(--line); border-radius:20px; padding:18px; min-height:104px; transition:border-color .15s, box-shadow .15s; }
+  a.tile:hover { border-color:var(--saffron); box-shadow:0 6px 18px rgba(200,74,22,.14); }
+  a.tile:focus-visible, button:focus-visible { outline:3px solid rgba(245,165,36,.65); outline-offset:2px; }
+  a.tile:active { transform:scale(.99); }
+  .ic { width:58px; height:58px; border-radius:16px; display:flex; align-items:center; justify-content:center; flex:none; color:#fff; }
+  .ic svg { width:30px; height:30px; }
+  .t b { display:block; font-size:18px; line-height:1.2; } .t span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  .t em { display:inline-block; font-style:normal; font-size:12px; font-weight:700; color:var(--ok); background:#E3F4EA; border-radius:999px; padding:1px 8px; margin-top:6px; }
+  .tile.hide { display:none; }
+  body.edit .tile.hide { display:flex; opacity:.5; }
+  .pick { display:none; margin-left:auto; width:26px; height:26px; accent-color:var(--paprika); flex:none; }
+  body.edit .pick { display:block; }
+  body.edit a.tile { cursor:pointer; }
+  .foot { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:22px; }
+  .btn { border:1.5px solid #D9CBB4; background:#fff; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; min-height:44px; }
+  .btn:hover { background:var(--cream2); } .btn.pri { background:var(--paprika); border-color:var(--paprika); color:#fff; } .btn.pri:hover { background:var(--paprika2); }
+  .note { color:var(--mute); font-size:13.5px; }
+  .empty { background:#fff; border:1.5px dashed #D9CBB4; border-radius:16px; padding:22px; text-align:center; color:var(--mute); display:none; }
+  .empty.on { display:block; }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <img class="logo" src="assets/logo.png" alt="EYNS logo" onerror="this.outerHTML='<div class=&quot;logo fb&quot;>E</div>'">
+  <div><h1>EYNS Hotel &amp; Restaurant</h1><small>Catanauan, Quezon</small></div>
+  <span class="sp"></span><span class="pill" id="net" role="status">Online</span>
+</div></header>
+<main>
+  <h2 id="hi">Which app do you need?</h2>
+  <p class="lead" id="lead">Tap one to open it. You sign in inside each app.</p>
+  <div class="grid" id="grid">
+    <a class="tile" data-id="pos" href="pos.html">
+      <span class="ic" style="background:linear-gradient(135deg,#F5A524,#E8761A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+      <span class="t"><b>POS</b><span>Sales, rooms, cash and reports</span><em>Works offline</em></span><input class="pick" type="checkbox" aria-label="Show POS"></a>
+    <a class="tile" data-id="quote" href="catering.html">
+      <span class="ic" style="background:linear-gradient(135deg,#E8761A,#C84A16)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+      <span class="t"><b>Quotation builder</b><span>Catering and event quotes</span></span><input class="pick" type="checkbox" aria-label="Show Quotation builder"></a>
+    <a class="tile" data-id="hr" href="employee.html">
+      <span class="ic" style="background:linear-gradient(135deg,#4A3328,#261A15)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>
+      <span class="t"><b>Employee management</b><span>Payroll, schedule and requests (owner)</span></span><input class="pick" type="checkbox" aria-label="Show Employee management"></a>
+    <a class="tile" data-id="portal" href="portal.html">
+      <span class="ic" style="background:linear-gradient(135deg,#1F9D6B,#13704C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg></span>
+      <span class="t"><b>Employee portal</b><span>My schedule and change requests</span></span><input class="pick" type="checkbox" aria-label="Show Employee portal"></a>
+  </div>
+  <div class="empty" id="empty">Every app is hidden. Press <b>Choose my apps</b> to show them again.</div>
+  <div class="foot"><button class="btn" id="edit" onclick="toggleEdit()">Choose my apps</button><span class="note" id="hint">Hide the apps this device does not use. This is saved on this device only.</span></div>
+</main>
+<script>
+(function () {
+  const KEY = 'eyns_home_hidden', $ = id => document.getElementById(id);
+  const get = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { return []; } };
+  const put = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} };
+  const tiles = [...document.querySelectorAll('a.tile')];
+  function paint() {
+    const h = get(); let shown = 0;
+    tiles.forEach(t => { const off = h.indexOf(t.dataset.id) >= 0; t.classList.toggle('hide', off); const c = t.querySelector('.pick'); c.checked = !off; if (!off) shown++; });
+    $('empty').classList.toggle('on', shown === 0 && !document.body.classList.contains('edit'));
+  }
+  window.toggleEdit = function () {
+    const on = !document.body.classList.contains('edit'); document.body.classList.toggle('edit', on);
+    $('edit').textContent = on ? 'Done' : 'Choose my apps'; $('edit').classList.toggle('pri', on);
+    $('hint').textContent = on ? 'Tick the apps to show on this device.' : 'Hide the apps this device does not use. This is saved on this device only.';
+    $('hi').textContent = on ? 'Choose your apps' : 'Which app do you need?'; paint();
+  };
+  tiles.forEach(t => t.querySelector('.pick').addEventListener('change', e => {
+    const id = t.dataset.id, h = get().filter(x => x !== id); if (!e.target.checked) h.push(id); put(h); paint();
+  }));
+  // in edit mode a tap anywhere on a tile ticks it (the link itself is switched off)
+  tiles.forEach(t => t.addEventListener('click', e => { if (!document.body.classList.contains('edit')) return; e.preventDefault(); const c = t.querySelector('.pick'); if (e.target !== c) { c.checked = !c.checked; c.dispatchEvent(new Event('change')); } }));
+  function net() {
+    const on = navigator.onLine !== false, p = $('net'); p.textContent = on ? 'Online' : 'No internet'; p.classList.toggle('off', !on);
+    $('lead').textContent = on ? 'Tap one to open it. You sign in inside each app.' : 'No internet right now. The POS still works. The other apps need internet.';
+  }
+  addEventListener('online', net); addEventListener('offline', net); net(); paint();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
