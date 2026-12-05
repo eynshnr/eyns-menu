@@ -283,6 +283,7 @@
 <div id="sc-modal" class="tm-back hidden"><div class="tm-box" style="width:min(760px,100%)"><div id="sc-body"></div></div></div>
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="dy-modal" class="tm-back hidden"><div class="tm-box" style="width:min(1040px,100%)"><div id="dy-body"></div></div></div>
+<div id="ot-modal" class="tm-back hidden" style="z-index:80"><div class="tm-box" style="width:min(720px,100%)"><div id="ot-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -320,7 +321,7 @@ function busy(on, label, write) {
   document.body.classList.toggle('is-busy', BUSY_WRITE > 0);
   clearTimeout(BUSY_T); if (BUSY > 0) BUSY_T = setTimeout(() => { const t = $('busy-txt'); if (t && BUSY > 0) t.textContent = (BUSY_LBL || 'Working…') + ' Still working. Please keep this page open.'; }, 5000); else BUSY_LBL = '';
 }
-const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
+const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data, bg) {
   let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
@@ -486,7 +487,7 @@ function blankLine(e, carry, start) {
   const last = (carry.last || {})[e.id] || {};
   const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], sty: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateSty: e.rateStyling || 0, rateEv: evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }), bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
-    prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [] } };
+    prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [], otRule: 2 } };
   const eff = start ? Array.from({ length: 7 }, (_, k) => effDay(e, addDays(start, k))) : [];
   if (eff.some(t => t.c)) {   // follow the usual schedule, and any approved change, until it is changed
     line.inputs.days = eff.map(t => ({ c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', st: t.st || '', en: t.en || '', v: t.v || '', c2: '', s2: '', i: '', o: '', n: t.ch ? changeNote(t.ch) : '' }));
@@ -521,6 +522,18 @@ async function openRun(id) {
   const fixed = cur.status === 'Finalized' ? 0 : schedCatchUpAll(false, false); if (fixed) $('pay-msg').innerHTML = `<div class="ok">${fixed} missing shift(s) or rate(s) were filled in from the Schedule and the Employees tab.</div>`;
 }
 const OT_MIN = 3, OT_DIV = 9, OT_MULT = 1.3;   // overtime: from 3 hours after the shift; hourly pay = day rate / 9 x 1.3 (a shift is 9 hours)
+/** Overtime needs the admin: each day with 3 or more overtime hours is approved or declined in the approval window, with the admin's PIN.
+ *  'ok' approved, 'no' declined (not paid), 'pending' waiting. An approval counts only for the hours it was given for. Weeks approved the old way (a typed name for the whole week) still count as approved. */
+function otDays(i) { const a = []; (i.ot || []).forEach((h, j) => { if ((+h || 0) >= OT_MIN) a.push(j); }); return a; }
+function otState(i, j) {
+  if ((+(i.ot || [])[j] || 0) < OT_MIN) return 'none';
+  const a = (i.otAppr || [])[j]; if (a && a.by && (a.st === 'ok' || a.st === 'no') && +a.h === +i.ot[j]) return a.st;
+  return String(i.otBy || '').trim() ? 'ok' : 'pending';
+}
+function otPending(i) { return otDays(i).filter(j => otState(i, j) === 'pending'); }
+function otNames(i) { const n = [...new Set(otDays(i).filter(j => otState(i, j) === 'ok').map(j => ((i.otAppr || [])[j] || {}).by).filter(Boolean))]; if (!n.length && String(i.otBy || '').trim()) n.push(String(i.otBy).trim()); return n.join(', '); }
+/** Days worked (a duty and a shift) that have no Time in or no Time out. A day off or an approved absence has no duty, so it is not listed. */
+function missingTimes(i) { if (!isTimed(i)) return []; const o = []; (i.days || []).slice(0, 7).forEach((x, j) => { if (x && x.c && segs(x).length && (toMin(x.i) == null || toMin(x.o) == null)) o.push(j); }); return o; }
 
 // ============================================================ time sheet: duty, shift, time in and out -> days, overtime, late deduction
 const SHIFTS = { '6-3': { n: '6am to 3pm', s: 360, e: 900 }, '7-4': { n: '7am to 4pm', s: 420, e: 960 }, '3-12': { n: '3pm to 12am', s: 900, e: 1440 }, '10-7': { n: '10am to 7pm', s: 600, e: 1140 } };   // a shift is 9 hours with the break
@@ -549,7 +562,7 @@ function shiftBox(fnSet, idx, d, n, dis) {
 }
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
-  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, afterMin: 0, otDuty: '' };
+  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '' };
   const sg = segs(x); if (!sg.length) return out;
   const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
   const rate = c => c === 'e' ? evRate(inp) : c === 's' ? (+inp.rateSty || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
@@ -557,8 +570,9 @@ function dayInfo(inp, x) {
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
   if (b0 != null) {
     const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
-    if (b < last.sh.e) out.earlyMin = last.sh.e - b;
-    else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) out.otHrs = Math.floor(out.afterMin / 60); }
+    if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * rate(last.c) / OT_DIV); }   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
+    else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) { out.otHrs = Math.floor(out.afterMin / 60); out.otNight = r2(Math.max(0, last.sh.e + out.otHrs * 60 - Math.max(last.sh.e, 1440)) / 60); } }   // otNight: the overtime hours that fall after 12 midnight; only those carry the x1.3
+
   }
   return out;
 }
@@ -569,11 +583,11 @@ function weekInfo(inp) {   // the seven days with the weekly grace applied: the 
 function isTimed(i) { return Array.isArray(i.days) && i.days.some(x => x && x.c); }
 function applyDays(i) {
   if (!isTimed(i)) return i;
-  const rest = [0, 0, 0, 0, 0, 0, 0], prep = [0, 0, 0, 0, 0, 0, 0], sty = [0, 0, 0, 0, 0, 0, 0], ev = [0, 0, 0, 0, 0, 0, 0], ot = [0, 0, 0, 0, 0, 0, 0], otDuty = ['', '', '', '', '', '', '']; let late = 0; const wk = weekInfo(i);
-  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; [[x.c, +x.v > 0 ? +x.v : 1], [x.c2, 1]].forEach(z => { if (z[0]) (z[0] === 'e' ? ev : z[0] === 'p' ? prep : z[0] === 's' ? sty : rest)[j] += z[1]; }); const d = wk[j]; ot[j] = d.otHrs; otDuty[j] = d.otDuty || x.c2 || x.c; late += d.late; }
-  return Object.assign({}, i, { rest, prep, sty, ev, ot, otDuty, late: r2(late) });
+  const rest = [0, 0, 0, 0, 0, 0, 0], prep = [0, 0, 0, 0, 0, 0, 0], sty = [0, 0, 0, 0, 0, 0, 0], ev = [0, 0, 0, 0, 0, 0, 0], ot = [0, 0, 0, 0, 0, 0, 0], otN = [0, 0, 0, 0, 0, 0, 0], otDuty = ['', '', '', '', '', '', '']; let late = 0; const wk = weekInfo(i);
+  for (let j = 0; j < 7; j++) { const x = i.days[j]; if (!x || !x.c) continue; [[x.c, +x.v > 0 ? +x.v : 1], [x.c2, 1]].forEach(z => { if (z[0]) (z[0] === 'e' ? ev : z[0] === 'p' ? prep : z[0] === 's' ? sty : rest)[j] += z[1]; }); const d = wk[j]; ot[j] = d.otHrs; otN[j] = d.otNight; otDuty[j] = d.otDuty || x.c2 || x.c; late += d.late + d.under; }   // the Late and undertime amount holds both
+  return Object.assign({}, i, { rest, prep, sty, ev, ot, otN, otDuty, late: r2(late) });
 }
-function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'sty', 'ev', 'ot', 'otDuty'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
+function syncDays(l) { if (!isTimed(l.inputs)) return; const d = applyDays(l.inputs); ['rest', 'prep', 'sty', 'ev', 'ot', 'otN', 'otDuty'].forEach(k => { l.inputs[k] = d[k]; }); l.inputs.late = d.late; }
 
 // ============================================================ usual weekly schedule of each employee (Friday to Thursday)
 const WD = ['Fr', 'Sa', 'Su', 'Mo', 'Tu', 'We', 'Th'], WD_NAME = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
@@ -804,7 +818,8 @@ function dayBits(x, f) {
   else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
   if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out</b>' : ''));
   else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: no overtime`);
-  if (f.earlyMin) bits.push(`<span style="color:#b45309">Left ${hm(f.earlyMin)} early</span>`);
+  if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
+  { const mi = toMin(x.i) == null, mo = toMin(x.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
   return bits.length ? bits.join('<br>') : '<span style="color:#047857">On time</span>';
 }
 function openDay(k) {
@@ -821,17 +836,56 @@ function renderDay() {
     const what = x.c ? `<b>${DUTY[x.c]}</b>${x.c2 ? ' + <b>' + DUTY[x.c2] + '</b>' : ''} <span style="color:#334155">${shiftLabel(x)}</span>` : '<span class="note">Off</span>';
     const note = t.ch ? `<div class="note" style="color:#b45309;white-space:normal;max-width:240px">${esc(changeNote(t.ch))}</div>` : '';
     return `<tr><td style="white-space:nowrap"><b>${esc(l.empName)}</b></td><td style="white-space:nowrap">${what}${note}</td>
-      <td><input type="time" ${dis} ${x.c ? '' : 'disabled'} value="${esc(x.i || '')}" onchange="daySet(${i},'i',this.value)"></td><td><input type="time" ${dis} ${x.c ? '' : 'disabled'} value="${esc(x.o || '')}" onchange="daySet(${i},'o',this.value)"></td>
+      <td><input type="time" ${dis} ${x.c ? '' : 'disabled'} ${x.c && !fin && toMin(x.i) == null ? 'style="background:#fde8ea"' : ''} value="${esc(x.i || '')}" onchange="daySet(${i},'i',this.value)"></td><td><input type="time" ${dis} ${x.c ? '' : 'disabled'} ${x.c && !fin && toMin(x.o) == null ? 'style="background:#fde8ea"' : ''} value="${esc(x.o || '')}" onchange="daySet(${i},'o',this.value)"></td>
       <td id="dy-res-${i}" style="min-width:220px">${dayBits(x, f)}</td><td style="white-space:nowrap">${fin ? '' : `<button class="btn" style="padding:2px 8px" onclick="openChange('${esc(l.empId)}','${date}')">Change in Schedule</button>`}</td></tr>`;
   }).join('');
   $('dy-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="dayGo(${DY - 1})" ${DY === 0 ? 'disabled' : ''}>Previous day</button><b style="font-size:16px">${dow(date)} ${fmtD(date)}</b>${fin ? '' : '<button class="btn" onclick="schedCatchUpAll(true, true)" title="Fill in any day or shift that is missing, for everyone, from the Schedule. Times in and out stay.">Update from Schedule</button>'}<button class="btn" onclick="dayGo(${DY + 1})" ${DY === 6 ? 'disabled' : ''}>Next day</button><span class="sp"></span><button class="btn pri" onclick="closeDay()">Done</button></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${chips}</div>
-    <p class="note" style="margin:0 0 6px">Leave Time in and Time out empty when someone came and left on time. What you type is saved on this device straight away and sent to the sheet in the background.</p>
+    <p class="note" style="margin:0 0 6px">Every day worked needs a Time in and a Time out (a day off or an approved absence does not). What you type is saved on this device straight away and sent to the sheet in the background.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Employee</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>`;
 }
 function daySet(i, field, v) {
   const l = cur.lines[i], x = l.inputs.days[DY]; x[field] = v; syncDays(l); dirty = true; stashDraft();
   const e = $('dy-res-' + i); if (e) e.innerHTML = dayBits(x, weekInfo(l.inputs)[DY]); liveGrid();
+}
+// ============================================================ overtime approval: the admin approves or declines each overtime day with their PIN
+let OTM = null;
+const t12 = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return ((h % 12) || 12) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+function openOtApproval(i) {
+  const l = cur && cur.lines[i]; if (!l) return; const js = otDays(l.inputs); if (!js.length) { toast('No overtime to approve for ' + l.empName + '.'); return; }
+  OTM = { i, pick: {}, name: lsGet('eyns_emp_apprname'), pin: '' }; js.forEach(j => { const s = otState(l.inputs, j); if (s === 'ok' || s === 'no') OTM.pick[j] = s; });
+  $('ot-modal').classList.remove('hidden'); renderOtApproval();
+}
+function closeOtApproval() { $('ot-modal').classList.add('hidden'); OTM = null; if (cur) { renderRun(); if (TM >= 0 && !$('tm-modal').classList.contains('hidden')) renderTimes(); } }
+function otPick(j, v) { OTM.pick[j] = v; renderOtApproval(); }
+function renderOtApproval() {
+  const l = cur.lines[OTM.i], x = l.inputs, js = otDays(x), fin = cur.status === 'Finalized', rate = +x.rateRest || 0;
+  const rows = js.map(j => {
+    const date = addDays(cur.start, j), d = (x.days || [])[j] || {}, sg = segs(d), end = sg.length ? sg[sg.length - 1].sh.e : null, b0 = toMin(d.o);
+    const pay = otDayPay(x, j), a = (x.otAppr || [])[j], st = otState(x, j), pk = OTM.pick[j];
+    const was = (st === 'ok' || st === 'no') && a && a.by ? `<div class="note">${st === 'ok' ? 'Approved' : 'Declined'} by ${esc(a.by)}</div>` : (st === 'ok' ? `<div class="note">Approved by ${esc(x.otBy)}</div>` : '');
+    const btn = (v, t, on, col) => `<button class="btn" ${fin ? 'disabled' : ''} style="${on ? 'background:' + col + ';color:#fff;border-color:' + col + ';font-weight:700' : ''}" onclick="otPick(${j},'${v}')">${t}</button>`;
+    return `<tr><td style="white-space:nowrap"><b>${dow(date)}</b> ${fmtD(date)}</td><td>${DUTY[(x.otDuty || [])[j]] || ''}</td><td>${b0 != null ? 'Out ' + t12(b0) : ''}${end != null ? '<div class="note">shift ended ' + t12(end) + '</div>' : ''}</td><td style="text-align:right"><b>${x.ot[j]} hr</b>${+x.otRule >= 2 && +(x.otN || [])[j] > 0 ? '<div class="note">' + x.otN[j] + ' hr after 12am (x' + OT_MULT + ')</div>' : ''}</td><td style="text-align:right">${P(pay)}</td><td style="white-space:nowrap">${btn('ok', 'Approve', pk === 'ok', '#047857')} ${btn('no', 'Decline', pk === 'no', '#be123c')}${was}</td></tr>`;
+  }).join('');
+  const total = r2(js.filter(j => OTM.pick[j] === 'ok' || (!OTM.pick[j] && otState(x, j) === 'ok')).reduce((a, j) => a + otDayPay(x, j), 0));
+  $('ot-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Overtime approval: ${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><span class="sp"></span><button class="btn" onclick="closeOtApproval()">Close</button></div>
+    <p class="note" style="margin:6px 0">Overtime is paid on the person's regular day rate (${P(rate)} ÷ ${OT_DIV} = ${P(r2(rate / OT_DIV))} per hour), also on event and styling days. Only the hours after 12 midnight are paid x${OT_MULT} (${P(r2(rate / OT_DIV * OT_MULT))} per hour). A declined day is not paid.</p>
+    <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Time out</th><th>Overtime</th><th>Pay</th><th>Decision</th></tr>${rows}</table></div>
+    <p style="margin:8px 0 0">Approved overtime pay: <b>${P(total)}</b></p>
+    ${fin ? '' : `<div style="margin-top:10px;padding:10px;border:1px solid #cbd5d1;border-radius:10px;background:#f8faf9"><b>Admin approval</b><br><span class="note">Only an owner account can approve. The admin types their own name and PIN (the same ones used to sign in).</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="ot-name" placeholder="Admin name" autocomplete="off" value="${esc(OTM.name)}" oninput="OTM.name=this.value" style="min-width:160px"><input id="ot-pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off" value="${esc(OTM.pin)}" oninput="OTM.pin=this.value" onkeydown="if(event.key==='Enter')confirmOt()" style="min-width:120px"><button class="btn pri" onclick="confirmOt()">Confirm</button></div></div>`}`;
+}
+async function confirmOt() {
+  if (!OTM) return; const l = cur.lines[OTM.i], x = l.inputs, js = otDays(x);
+  if (js.some(j => !OTM.pick[j])) { toast('Choose Approve or Decline for every day.', true); return; }
+  const changes = js.filter(j => OTM.pick[j] !== otState(x, j));
+  if (!changes.length) { closeOtApproval(); return; }
+  if (!OTM.name.trim() || !OTM.pin) { toast('Enter the admin name and PIN.', true); return; }
+  const o = await api('ot_verify', { name: OTM.name.trim(), pin: OTM.pin });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? 'The approval needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not check the PIN.'), true); if (OTM) { OTM.pin = ''; renderOtApproval(); } return; }
+  x.otAppr = Array.from({ length: 7 }, (_, k) => (x.otAppr || [])[k] || null);
+  changes.forEach(j => { x.otAppr[j] = { h: +x.ot[j], st: OTM.pick[j], by: o.by, at: o.at }; });
+  lsSet('eyns_emp_apprname', o.by); dirty = true; stashDraft(); toast('Overtime ' + (changes.every(j => OTM.pick[j] === 'no') ? 'declined' : 'approved') + ' by ' + o.by + '.'); closeOtApproval();
 }
 function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRun(); }
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
@@ -900,8 +954,9 @@ function renderTimes(soft) {
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
       if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out: this is a very long day.</b>' : ''));
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
-      if (f.earlyMin) bits.push(`<span style="color:#b45309">Left ${hm(f.earlyMin)} early (nothing deducted)</span>`);
-      res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : (d.i || d.o ? 'On time' : 'On schedule'));
+      if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
+      { const mi = toMin(d.i) == null, mo = toMin(d.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
+      res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : 'On time');
     }
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event'], ['s', 'Styling']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
@@ -910,28 +965,36 @@ function renderTimes(soft) {
     const src = t0.ch ? `<div class="note" style="color:#b45309;max-width:170px">${esc(changeNote(t0.ch))}</div>` : '';
     const dutyCell = d.c ? `<b>${DUTY[d.c]}</b> <span style="color:#334155">${shiftLabel(d)}</span>${src}${two ? '<div style="margin-top:3px">' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) + ' ' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}` : `<span class="note">Off${t0.absent ? ': approved absence' : ''}</span>${t0.ch ? `<div class="note" style="color:#b45309;max-width:200px;white-space:normal">${esc(changeNote(t0.ch))}</div>` : ''}`;
     return `<tr><td style="white-space:nowrap"><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n && !t0.ch ? '<div class="note" style="color:#b45309;max-width:150px;white-space:normal">' + esc(d.n) + '</div>' : ''}</td><td style="white-space:nowrap">${dutyCell}</td>
-      <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} onchange="tmSet(${j},'o',this.value)"></td>
+      <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.i) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.o) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'o',this.value)"></td>
       <td id="tm-res-${j}" style="min-width:200px">${res}</td><td style="white-space:nowrap">${d.c && !d.c2 && !fin ? '<button class="btn" style="padding:2px 8px;margin-right:4px" title="Use only when this person really worked a second shift that day, for example event prep and then the event" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : ''}${!fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Absent, a different shift, or an extra day: approved by a manager in the Schedule" onclick="openChange('${esc(l.empId)}','${days[j]}')">Change in Schedule</button>` : ''}</td></tr>`;
   }).join('');
-  const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced);
+  const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced), underMin = wk.reduce((a, d) => a + d.earlyMin, 0), underHrs = wk.reduce((a, d) => a + d.underHrs, 0);
   const full = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Enter time in and time out only for days that were late or ran over.</span></p>
-    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Leave Time in and Time out empty when they came and left on time. Enter them when they were late or stayed after the shift. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It needs the manager's name in the week sheet. Late is deducted per hour at the hourly rate (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late is 1 hour. Once a week, the first late of up to 15 minutes is forgiven.</div></details>
+    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span></p>
+    <div id="tm-flags">${!fin && missingTimes(x).length ? `<div class="warn"><b>${missingTimes(x).length} day(s) still need Time in and Time out:</b> ${missingTimes(x).map(j => dow(days[j])).join(', ')}. The week cannot be finalized until they are filled in. If the person did not work, press <b>Change in Schedule</b> on that day.</div>` : ''}${!fin && otPending(x).length ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>Overtime is waiting for the admin's approval</b> (${otPending(x).map(j => dow(days[j])).join(', ')}).</span><button class="btn" onclick="openOtApproval(TM)">Approve OT</button></div>` : ''}</div>
+    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It is always paid on the person's regular day rate (÷ 9 per hour), also on event and styling days. Only the overtime hours after 12 midnight are paid × 1.3. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
-    <div id="tm-tot" style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div>${sum(x.sty) ? `<div><b>${sum(x.sty)}</b> styling day(s)</div>` : ''}<div><b>${sum(x.ot)}</b> overtime hr(s) = ${P(c.ot)}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr deducted: ${P(x.late)}${grace ? ' (weekly grace used)' : ''}</div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill in any day or shift that is missing, from the Schedule. Time in and out stay.">Update from Schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
+    <div id="tm-tot" style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div>${sum(x.sty) ? `<div><b>${sum(x.sty)}</b> styling day(s)</div>` : ''}<div><b>${otCalc(x).hrs}</b> overtime hr(s) = ${P(c.ot)}${otCalc(x).declined ? ' (' + otCalc(x).declined + ' declined)' : ''}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr${grace ? ' (weekly grace used)' : ''}</div><div><b>${hm(underMin)}</b> undertime = ${underHrs} hr</div><div>Deducted for late and undertime: <b>${P(x.late)}</b></div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill in any day or shift that is missing, from the Schedule. Time in and out stay.">Update from Schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
   if (soft && $('tm-tot')) {   // keep the boxes being typed in; refresh only what depends on them
     const t = document.createElement('div'); t.innerHTML = full;
-    ['tm-tot'].concat(x.days.map((d, k) => 'tm-res-' + k)).forEach(id => { const a = t.querySelector('#' + id), b = document.getElementById(id); if (a && b) b.innerHTML = a.innerHTML; });
+    ['tm-tot', 'tm-flags'].concat(x.days.map((d, k) => 'tm-res-' + k)).forEach(id => { const a = t.querySelector('#' + id), b = document.getElementById(id); if (a && b) b.innerHTML = a.innerHTML; });
   } else $('tm-body').innerHTML = full;
 }
+/** Pay for one overtime day: the regular day rate / 9 for each hour, and x1.3 only for the hours after 12 midnight. Weeks finalized before this rule (no otRule) keep the old x1.3 on every hour. */
+function otDayPay(i, j) {
+  const h = +(i.ot || [])[j] || 0, rate = +i.rateRest || 0, n = +i.otRule >= 2 ? Math.min(+(i.otN || [])[j] || 0, h) : h;
+  return r2(((h - n) + n * OT_MULT) * rate / OT_DIV);
+}
 function otCalc(i) {
-  let ot = 0, otRest = 0, otEvent = 0, otSty = 0, below = 0;
+  let ot = 0, otRest = 0, otEvent = 0, otSty = 0, below = 0, declined = 0, hrs = 0;
   (i.ot || []).forEach((h, j) => {
     h = +h || 0; if (!h) return; if (h < OT_MIN) { below += h; return; }
-    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, st = dt ? dt === 's' : (+(i.sty || [])[j] > 0 && !(+(i.ev || [])[j] > 0)), rate = +i.rateRest || 0;   // OT is always the person's regular day rate / 9 x 1.3
-    const pay = r2(h * rate / OT_DIV * OT_MULT); ot += pay; if (st) otSty += pay; else if (ev || pr) otEvent += pay; else otRest += pay;
+    if (otState(i, j) === 'no') { declined += h; return; }   // the admin declined this day: not paid
+    hrs += h;
+    const dt = (i.otDuty || [])[j], ev = dt ? dt === 'e' : +(i.ev || [])[j] > 0, pr = dt ? dt === 'p' : +(i.prep || [])[j] > 0, st = dt ? dt === 's' : (+(i.sty || [])[j] > 0 && !(+(i.ev || [])[j] > 0)), rate = +i.rateRest || 0;   // OT is always the person's regular day rate / 9; only the hours after 12 midnight get x1.3
+    const pay = otDayPay(i, j); ot += pay; if (st) otSty += pay; else if (ev || pr) otEvent += pay; else otRest += pay;
   });
-  return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), otSty: r2(otSty), below };
+  return { ot: r2(ot), otRest: r2(otRest), otEvent: r2(otEvent), otSty: r2(otSty), below, declined, hrs };
 }
 // Event day pay is 1.5 x the regular day rate. A typed event rate counts only when it is higher than that.
 const evRate = i => { const std = Math.round((+i.rateRest || 0) * EVENT_MULT * 100) / 100, v = +i.rateEv || 0; return v > std ? v : std; };
@@ -953,6 +1016,11 @@ let GRID_MODE = lsGet('eyns_emp_gridmode');   // '1' totals, '0' each day, '' au
 function gridCompact() { if (!cur || !cur.lines.length) return false; if (!cur.lines.every(l => isTimed(l.inputs))) return false; return GRID_MODE === '0' ? false : true; }
 function setGridMode(sum) { GRID_MODE = sum ? '1' : '0'; lsSet('eyns_emp_gridmode', GRID_MODE); renderRun(); }
 function renderRun() {
+  if (cur && cur.lines.length > 1) {   // the week is always listed A to Z by name
+    const sorted = cur.lines.slice().sort((x, y) => String(x.empName || '').localeCompare(String(y.empName || ''), undefined, { sensitivity: 'base' }));
+    if (sorted.some((l, k) => l !== cur.lines[k])) { const was = TM >= 0 ? cur.lines[TM] : null; cur.lines = sorted; if (was) TM = cur.lines.indexOf(was); }
+  }
+  if (cur && cur.status !== 'Finalized') cur.lines.forEach(l => { l.inputs.otRule = 2; });   // weeks still open use the current overtime rule (x1.3 only after 12 midnight); finalized weeks keep the rule they were finalized with
   const has = !!cur; $('run-chip').classList.toggle('hidden', !has); $('b-day').disabled = !has; $('b-close').classList.toggle('hidden', !has); $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
   const fin = has && cur.status === 'Finalized';
   $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-del').disabled = !has || fin || !cur.id;
@@ -968,13 +1036,13 @@ function renderRun() {
   const d1 = d => d.slice(8).replace(/^0/, '');
   const head = `<thead><tr class="r1"><th class="nm" rowspan="2">${esc(fmtRange(cur.start, cur.end))}</th>
     ${GROUPS.filter(grpOn).map(g => `<th colspan="${GRID_CMP ? 2 : 9}" style="background:${g.bg}">${g.t}</th>`).join('')}
-    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends. Paid from 3 hours, with a manager's approval. Pay per hour = day rate / 9 x 1.3">OVERTIME (hours after shift, 3 hrs minimum)</th>
+    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends. Paid from 3 hours, once the admin approves it. Pay per hour = regular day rate / 9, also on event and styling days. Only hours after 12 midnight are x1.3">OVERTIME (hours after shift, 3 hrs minimum)</th>
     <th rowspan="2" style="background:#cfe6d6">Performance<br>bonus</th><th rowspan="2" style="background:#bfdcc8">SUBTOTAL<br>(gross)</th>
     <th colspan="7" class="c-pink" style="background:#f6d3d6">CASH ADVANCE</th><th colspan="6" style="background:#f6d3d6">DEDUCTIONS</th><th rowspan="2" style="background:#f6d3d6">SUBTOTAL</th><th rowspan="2" style="background:#f6d3d6">PREVIOUS<br>BALANCE</th>
     <th rowspan="2" style="background:#fff08a">NET<br>SALARY</th><th rowspan="2" style="background:#fff08a">DEFERRAL</th><th rowspan="2" style="background:#fff08a">ADJUSTED<br>SALARY</th><th rowspan="2" style="background:#fff08a">Paid</th></tr>
     <tr class="r2">${GROUPS.filter(grpOn).map(() => (GRID_CMP ? '<th>Days</th><th>Salary</th>' : days.map(d => `<th>${d1(d)}</th>`).join('') + '<th>Rate</th><th>Salary</th>')).join('')}
-    ${GRID_CMP ? '<th style="background:#e4d9f3">Hours</th>' : days.map(d => `<th style="background:#e4d9f3">${d1(d)}</th>`).join('')}<th style="background:#e4d9f3">Approved by</th><th style="background:#e4d9f3">OT pay</th>
-    ${days.map(d => `<th style="background:#f6d3d6">${d1(d)}</th>`).join('')}<th style="background:#f6d3d6">Charge</th><th style="background:#f6d3d6">Late</th><th style="background:#f6d3d6">SSS</th><th style="background:#f6d3d6">Pag-IBIG</th><th style="background:#f6d3d6">PhilHealth</th><th style="background:#f6d3d6">Loan</th></tr></thead>`;
+    ${GRID_CMP ? '<th style="background:#e4d9f3">Hours</th>' : days.map(d => `<th style="background:#e4d9f3">${d1(d)}</th>`).join('')}<th style="background:#e4d9f3">Admin approval</th><th style="background:#e4d9f3">OT pay</th>
+    ${days.map(d => `<th style="background:#f6d3d6">${d1(d)}</th>`).join('')}<th style="background:#f6d3d6">Charge</th><th style="background:#f6d3d6" title="Late and undertime (leaving before the shift ends)">Late / under</th><th style="background:#f6d3d6">SSS</th><th style="background:#f6d3d6">Pag-IBIG</th><th style="background:#f6d3d6">PhilHealth</th><th style="background:#f6d3d6">Loan</th></tr></thead>`;
   { const off = GROUPS.filter(g => !grpOn(g)).map(g => ({ prep: 'event preparation', ev: 'event', sty: 'styling' })[g.k]); $('grid-hidden').textContent = off.length ? 'No ' + off.join(', ') + ' days this week, so ' + (off.length > 1 ? 'those columns are' : 'that column is') + ' left out. Rates come from the Employees tab; switch to Each day to see or change them.' : ''; }
   const body = cur.lines.map((l, i) => lineRow(l, i, fin)).join('');
   $('grid').innerHTML = head + '<tbody>' + body + '<tr class="tot" id="tot-row"></tr></tbody>';
@@ -987,15 +1055,22 @@ const grpOn = g => !GRID_CMP || g.k === 'rest' || cur.lines.some(l => sum(l.inpu
 function numIn(i, grp, j, v, cls, fin, step) { return `<input type="number" ${cls ? 'class="' + cls + '"' : ''} step="${step || 'any'}" min="0" value="${v ? v : ''}" ${fin ? 'disabled' : ''} data-i="${i}" data-g="${grp}" ${j == null ? '' : 'data-j="' + j + '"'} oninput="onEdit(this)">`; }
 function lineRow(l, i, fin) {
   const x = l.inputs, timed = isTimed(x), lock = fin || timed; const cell = (arr, g) => GRID_CMP ? `<td class="dsum">${sum(arr) || ''}</td>` : arr.map((v, j) => `<td>${numIn(i, g, j, v, '', lock)}</td>`).join('');
-  return `<tr data-i="${i}"><td class="nm">${esc(l.empName)}<br><button class="btn" style="padding:2px 8px;font-size:11px;${timed ? 'background:#ede9fe' : ''}" onclick="openTimes(${i})" title="Enter time in and time out">${timed ? 'Time sheet ✓' : 'Time sheet'}</button></td>
+  return `<tr data-i="${i}"><td class="nm">${esc(l.empName)}<br><button class="btn" style="padding:2px 8px;font-size:11px;${timed ? (missingTimes(x).length && !fin ? 'background:#fde8ea;color:#be123c;border-color:#be123c' : 'background:#ede9fe') : ''}" onclick="openTimes(${i})" title="Enter time in and time out">${timed ? (missingTimes(x).length && !fin ? 'Time sheet: ' + missingTimes(x).length + ' day(s) missing' : 'Time sheet ✓') : 'Time sheet'}</button></td>
     ${GROUPS.filter(grpOn).map(g => cell(x[g.a], g.k) + (GRID_CMP ? '' : `<td>${numIn(i, g.r, null, x[g.r], '', fin)}</td>`) + `<td class="num" id="c${i}-${g.sal}"></td>`).join('')}
-    ${GRID_CMP ? `<td class="dsum" style="color:#6d28d9">${sum(x.ot) || ''}</td>` : x.ot.map((v, j) => `<td>${numIn(i, 'ot', j, v, '', lock, '0.5')}</td>`).join('')}<td><input class="m" style="min-width:90px" placeholder="OT approved by" title="Type the name of the manager who approved this person's overtime. Only needed when the person has overtime." value="${esc(x.otBy || '')}" ${fin ? 'disabled' : ''} data-i="${i}" data-g="otBy" id="c${i}-otBy" oninput="onEdit(this)"></td><td class="num" id="c${i}-ot"></td>
+    ${GRID_CMP ? `<td class="dsum" style="color:#6d28d9">${sum(x.ot) || ''}</td>` : x.ot.map((v, j) => `<td>${numIn(i, 'ot', j, v, '', lock, '0.5')}</td>`).join('')}<td class="otap" id="c${i}-otap"></td><td class="num" id="c${i}-ot"></td>
     <td>${numIn(i, 'bonus', null, x.bonus, 'm', fin)}</td><td class="num c-grn" id="c${i}-gross" style="font-weight:800"></td>
     ${x.ca.map((v, j) => `<td class="c-pink">${numIn(i, 'ca', j, v, '', fin)}</td>`).join('')}
     <td class="c-pink">${numIn(i, 'charge', null, x.charge, 'm', fin)}</td><td class="c-pink">${numIn(i, 'late', null, x.late, 'm', lock)}</td><td class="c-pink">${numIn(i, 'sss', null, x.sss, 'm', fin)}</td><td class="c-pink">${numIn(i, 'pagibig', null, x.pagibig, 'm', fin)}</td><td class="c-pink">${numIn(i, 'philhealth', null, x.philhealth, 'm', fin)}</td><td class="c-pink">${numIn(i, 'loan', null, x.loan, 'm', fin)}</td>
     <td class="num c-pink" id="c${i}-dedSub" style="font-weight:800"></td><td class="c-pink">${numIn(i, 'prevBalance', null, x.prevBalance, 'm', fin)}</td>
     <td class="num c-yel" id="c${i}-net" style="font-weight:800"></td><td class="c-yel">${numIn(i, 'deferral', null, x.deferral, 'm', fin)}</td><td class="num c-yel" id="c${i}-adjusted" style="font-weight:800"></td>
     <td><input type="checkbox" ${l.paid ? 'checked' : ''} ${fin ? 'disabled' : ''} data-i="${i}" data-g="paid" onchange="onEdit(this)"></td></tr>`;
+}
+function otCellHtml(l, i) {
+  const x = l.inputs, js = otDays(x); if (!js.length) return '<span class="note">-</span>';
+  const pend = js.filter(j => otState(x, j) === 'pending'), fin = cur.status === 'Finalized';
+  if (pend.length) return fin ? '<span class="note">Not approved</span>' : `<button class="btn" style="padding:2px 8px;background:#fde8ea;border-color:#be123c;color:#be123c;font-weight:700;white-space:nowrap" onclick="openOtApproval(${i})" title="The admin approves or declines the overtime with their PIN">Approve OT (${pend.length})</button>`;
+  const no = js.filter(j => otState(x, j) === 'no').length;
+  return `<button class="btn" style="padding:2px 8px;font-size:11px;white-space:nowrap" onclick="openOtApproval(${i})" title="See who approved it">${no === js.length ? 'OT declined' : '✓ ' + esc(otNames(x))}${no && no < js.length ? ' (' + no + ' declined)' : ''}</button>`;
 }
 function onEdit(el) {
   const i = +el.dataset.i, g = el.dataset.g, l = cur.lines[i]; dirty = true; stashDraft();
@@ -1011,8 +1086,8 @@ function recalcRow(i) {
   const xi = cur.lines[i].inputs;   // overtime under 3 hours is not paid; overtime without an approver cannot be finalized
   (xi.ot || []).forEach((h, j) => { const e = document.querySelector(`input[data-i="${i}"][data-g="ot"][data-j="${j}"]`); if (e) { const bad = h > 0 && h < OT_MIN; e.style.background = bad ? '#fde8ea' : ''; e.title = bad ? 'Under 3 hours: not paid as overtime' : ''; } });
   GROUPS.forEach(g => { const e = $('c' + i + '-' + g.sal); if (e) e.title = sum(xi[g.a]) + ' day(s) × ' + P(g.k === 'ev' ? evRate(xi) : xi[g.r]); });
-  const ob = $('c' + i + '-otBy'); if (ob) ob.style.background = c.ot > 0 && !String(xi.otBy || '').trim() ? '#fde8ea' : ''; set('dedSub', c.dedSub); set('net', c.net, 1); set('adjusted', c.adjusted, 1);
-  { const tr = document.querySelector(`#grid tr[data-i="${i}"]`); if (tr) tr.classList.toggle('bad', (c.ot > 0 && !String(xi.otBy || '').trim()) || c.adjusted < 0); }
+  const ob = $('c' + i + '-otap'); if (ob) ob.innerHTML = otCellHtml(cur.lines[i], i); set('dedSub', c.dedSub); set('net', c.net, 1); set('adjusted', c.adjusted, 1);
+  { const tr = document.querySelector(`#grid tr[data-i="${i}"]`); if (tr) tr.classList.toggle('bad', otPending(xi).length > 0 || c.adjusted < 0); }
   const d = cur.lines[i].inputs; if (d.deferral > c.dedSub + c.prev + 0.004) { /* clamped by calc */ }
 }
 function recalcAll() { cur.lines.forEach((_, i) => recalcRow(i)); recalcTotals(); }
@@ -1125,9 +1200,11 @@ async function saveRun(quiet) {
 /** Save, then wait until it is really on the sheet (used before finalizing). */
 async function saveRunNow() { if (!(await saveRun(true))) return false; return await syncNow(); }
 async function finalizeRun() {
-  if (!cur) return; busy(true, 'Checking that everything is saved on the sheet…', true); let synced; try { synced = await syncNow(); } finally { busy(false, '', true); } if (!synced) return;
-  const noBy = cur.lines.filter(l => calc(l.inputs).ot > 0 && !String(l.inputs.otBy || '').trim()).map(l => l.empName);
-  if (noBy.length) { toast('Enter the manager who approved the overtime of: ' + noBy.join(', ') + '.', true); return; }
+  if (!cur) return;
+  { const miss = cur.lines.map((l, i) => ({ l, i, m: missingTimes(l.inputs) })).filter(z => z.m.length);
+    if (miss.length) { toast('Time in and Time out are missing for: ' + miss.slice(0, 4).map(z => z.l.empName + ' (' + z.m.map(j => dow(addDays(cur.start, j))).join(', ') + ')').join('; ') + (miss.length > 4 ? ' and ' + (miss.length - 4) + ' more' : '') + '. Fill them in, or mark the day off or absent in the Schedule.', true); openTimes(miss[0].i); return; }
+    const pi = cur.lines.findIndex(l => otPending(l.inputs).length); if (pi >= 0) { toast('Overtime needs the admin\'s approval first: ' + cur.lines[pi].empName + '.', true); openOtApproval(pi); return; } }
+  busy(true, 'Checking that everything is saved on the sheet…', true); let synced; try { synced = await syncNow(); } finally { busy(false, '', true); } if (!synced) return;
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).map(l => l.empName);
   if (!confirm('Finalize ' + fmtRange(cur.start, cur.end) + '?\n\nThe week is locked, balances carry to the next week, and the cash advances and staff charges used here are marked as deducted in the POS book. The payroll sheet and payslips can be printed only after this.' + (neg.length ? '\n\nNegative pay (carried over): ' + neg.join(', ') : ''))) return;
   const by = (prompt('Who approved this payroll? (name of the manager or owner)') || '').trim(); if (!by) { toast('Enter who approved the payroll.', true); return; }
@@ -1179,7 +1256,7 @@ function printSheet() {
   if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Payroll can be printed only after it is approved and finalized.', true); return; } const rows = cur.lines.map(l => { const x = l.inputs, c = calc(x); return `<tr><td>${esc(l.empName)}</td><td>${sum(x.rest)}</td><td>${sum(x.prep)}</td><td>${sum(x.ev)}</td><td>${sum(x.sty) || ''}</td><td>${sum(x.ot) || ''}</td><td>${P(c.gross)}</td><td>${P(sum(x.ca))}</td><td>${P(x.charge)}</td><td>${P(x.late)}</td><td>${P(x.sss)}</td><td>${P(x.pagibig)}</td><td>${P(x.philhealth)}</td><td>${P(x.loan)}</td><td>${P(c.prev)}</td><td>${P(c.net)}</td><td>${P(c.deferral)}</td><td><b>${P(c.toPay)}</b></td><td style="width:90px"></td></tr>`; }).join('');
   const T = cur.lines.map(l => calc(l.inputs)); const tot = k => T.reduce((a, c) => a + c[k], 0);
   $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: Payroll</h3><p style="margin:2px 0 8px">${esc(fmtRange(cur.start, cur.end))} · ${esc(cur.status)}${approvedLine() ? ' · ' + esc(approvedLine()) : ''}</p>
-    <table class="pt"><thead><tr><th>Employee</th><th>Rest. days</th><th>Prep days</th><th>Event days</th><th>Styling days</th><th>OT hrs</th><th>Gross</th><th>Cash adv.</th><th>Charge</th><th>Late</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Loan</th><th>Prev. bal.</th><th>Net</th><th>Deferral</th><th>To pay</th><th>Signature</th></tr></thead><tbody>${rows}
+    <table class="pt"><thead><tr><th>Employee</th><th>Rest. days</th><th>Prep days</th><th>Event days</th><th>Styling days</th><th>OT hrs</th><th>Gross</th><th>Cash adv.</th><th>Charge</th><th>Late / under</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Loan</th><th>Prev. bal.</th><th>Net</th><th>Deferral</th><th>To pay</th><th>Signature</th></tr></thead><tbody>${rows}
     <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table></div>`;
   window.print();
 }
@@ -1188,10 +1265,10 @@ function printSlips() {
   const line = (a, b, bold) => `<tr><td style="text-align:left;${bold ? 'font-weight:700' : ''}">${a}</td><td style="${bold ? 'font-weight:700' : ''}">${b}</td></tr>`;
   $('print-area').innerHTML = cur.lines.map(l => { const x = l.inputs, c = calc(x); const L = [];
     if (sum(x.rest)) L.push(line(`Restaurant: ${sum(x.rest)} day(s) × ${P(x.rateRest)}`, P(c.restSal))); if (sum(x.prep)) L.push(line(`Event preparation: ${sum(x.prep)} day(s) × ${P(x.ratePrep)}`, P(c.prepSal))); if (sum(x.ev)) L.push(line(`Event: ${sum(x.ev)} day(s) × ${P(x.rateEv)}`, P(c.evSal))); if (sum(x.sty)) L.push(line(`Styling: ${sum(x.sty)} day(s) × ${P(x.rateSty)}`, P(c.stySal)));
-    if (c.ot) L.push(line(`Overtime: ${sum(x.ot.filter(h => h >= OT_MIN))} hr(s), approved by ${esc(x.otBy || '')}`, P(c.ot)));
+    if (c.ot) L.push(line(`Overtime: ${otCalc(x).hrs} hr(s), approved by ${esc(otNames(x))}`, P(c.ot)));
     if (x.bonus) L.push(line('Performance bonus', P(x.bonus))); L.push(line('Gross salary', P(c.gross), 1));
     const D = []; x.ca.forEach((v, j) => { if (v) D.push(line(`Cash advance (${fmtD(days[j])})`, '- ' + P(v))); });
-    [['Charge', x.charge], ['Late', x.late], ['SSS', x.sss], ['Pag-IBIG', x.pagibig], ['PhilHealth', x.philhealth], ['Loan', x.loan], ['Previous balance', c.prev]].forEach(([n, v]) => { if (v) D.push(line(n, '- ' + P(v))); });
+    [['Charge', x.charge], ['Late and undertime', x.late], ['SSS', x.sss], ['Pag-IBIG', x.pagibig], ['PhilHealth', x.philhealth], ['Loan', x.loan], ['Previous balance', c.prev]].forEach(([n, v]) => { if (v) D.push(line(n, '- ' + P(v))); });
     if (c.deferral) D.push(line('Deferred to next week', '+ ' + P(c.deferral)));
     return `<div class="slip"><b style="font-size:14px">EYNS Hotel &amp; Restaurant</b><br><span>Payslip: ${esc(fmtRange(cur.start, cur.end))}</span><hr><b>${esc(l.empName)}</b>
       <table style="width:100%;margin-top:6px;border-collapse:collapse;font-size:12px">${L.join('')}${D.length ? line('<i>Deductions</i>', '') + D.join('') : ''}${line('TO RECEIVE', P(c.toPay), 1)}${c.balanceOut ? line('Balance carried to next week', P(c.balanceOut)) : ''}</table>
@@ -1202,7 +1279,7 @@ function printSlips() {
 // ============================================================ monthly
 let DED_DETAIL = lsGet('eyns_emp_dedd') === '1';
 const DED_KEYS = ['ca', 'charge', 'late', 'sss', 'pagibig', 'philhealth', 'loan'];
-const DED_LBL = { ca: 'Cash advances', charge: 'Staff charges', late: 'Late', sss: 'SSS', pagibig: 'Pag-IBIG', philhealth: 'PhilHealth', loan: 'Loans' };
+const DED_LBL = { ca: 'Cash advances', charge: 'Staff charges', late: 'Late and undertime', sss: 'SSS', pagibig: 'Pag-IBIG', philhealth: 'PhilHealth', loan: 'Loans' };
 const addDerived = r => { r.evAll = (+r.prepSal || 0) + (+r.evSal || 0); r.ded = DED_KEYS.reduce((a, k) => a + (+r[k] || 0), 0); return r; };
 function toggleDed() { DED_DETAIL = !DED_DETAIL; lsSet('eyns_emp_dedd', DED_DETAIL ? '1' : '0'); document.querySelectorAll('.ded-btn').forEach(b => { b.textContent = DED_DETAIL ? 'Hide deduction details' : 'Show deduction details'; }); if (months.length) renderMonths(); if (recs.length) renderRecords(true); }
 function renderWeeks(list) {
@@ -1288,7 +1365,7 @@ function fillRecPick() {
   renderRecords(true);
 }
 const RC = ['restSal', 'prepSal', 'evSal', 'evAll', 'stySal', 'otSal', 'gross', 'bonus', 'ca', 'charge', 'late', 'sss', 'pagibig', 'philhealth', 'loan', 'ded', 'toPay'];
-const RLBL = { restSal: 'Restaurant pay', evAll: 'Event pay (prep and event)', stySal: 'Styling pay', otSal: 'Overtime pay', gross: 'Gross', bonus: 'Bonus in gross', ded: 'Deductions', toPay: 'Paid out', ca: 'Cash adv.', charge: 'Charge', late: 'Late', sss: 'SSS', pagibig: 'Pag-IBIG', philhealth: 'PhilHealth', loan: 'Loan' };
+const RLBL = { restSal: 'Restaurant pay', evAll: 'Event pay (prep and event)', stySal: 'Styling pay', otSal: 'Overtime pay', gross: 'Gross', bonus: 'Bonus in gross', ded: 'Deductions', toPay: 'Paid out', ca: 'Cash adv.', charge: 'Charge', late: 'Late and undertime', sss: 'SSS', pagibig: 'Pag-IBIG', philhealth: 'PhilHealth', loan: 'Loan' };
 const rcols = () => ['restSal', 'evAll', 'stySal', 'otSal', 'gross', 'bonus'].concat(DED_DETAIL ? DED_KEYS : ['ded'], ['toPay']);
 const rh = () => rcols().map(k => `<th>${RLBL[k]}</th>`).join('');
 const rcells = r => rcols().map(k => `<td class="num">${P(r[k])}</td>`).join('');
