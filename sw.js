@@ -1,11 +1,12 @@
 /* EYNS offline cache (POS and Employee app).
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v3';
+const CACHE = 'eyns-pos-cache-v4';
 const CORE = [
   './pos.html',
   './manifest.webmanifest',
   './icon-192.png',
+  './assets/logo.png',
   './icon-512.png',
   './employee.html',
   './employee.webmanifest',
