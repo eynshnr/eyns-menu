@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title>EYNS Employee Portal</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --cacao:#261A15; --cacao2:#4A3328; --paprika:#C84A16; --paprika2:#A63A0E; --saffron:#F5A524; --butter:#FFD98A; --cream:#FFF8EC; --cream2:#F6E9D2; --line:#EADFCB; --mute:#7A6A5E; --ok:#1F7A4D; --okbg:#E3F4EA; --bad:#B4232C; --badbg:#FDE8EA; --wait:#8A5A00; --waitbg:#FFF1CC; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--cream); color:var(--cacao); font:15px/1.45 Inter,system-ui,sans-serif; min-height:100vh; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  .hidden { display:none !important; }
+  header { background:#fff; border-bottom:3px solid; border-image:linear-gradient(90deg,#FFC24D,#F26A21,#E8452C) 1; position:sticky; top:0; z-index:20; }
+  .bar { max-width:720px; margin:0 auto; padding:10px 16px; display:flex; align-items:center; gap:12px; }
+  .logo { width:40px; height:40px; border-radius:12px; background:#fff; object-fit:contain; padding:3px; box-shadow:0 1px 4px rgba(38,26,21,.18); flex:none; }
+  .logo.fb { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#F5A524,#D98A0B); color:var(--cacao); font-weight:800; font-size:20px; padding:0; }
+  .bar h1 { margin:0; font-size:16px; font-weight:800; line-height:1.15; }
+  .bar small { display:block; color:var(--mute); font-size:12px; font-weight:500; }
+  .sp { flex:1; }
+  .link { background:none; border:0; color:var(--paprika); font-weight:700; padding:6px 4px; cursor:pointer; }
+  main { max-width:720px; margin:0 auto; padding:16px 16px 90px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .login { max-width:420px; margin:24px auto; }
+  .login h2 { margin:0 0 4px; font-size:20px; }
+  label.f { display:block; font-weight:600; font-size:13px; margin:14px 0 4px; }
+  input[type=text], input[type=password], input[type=date], input[type=time], select, textarea { width:100%; padding:11px 12px; border:1.5px solid #D9CBB4; border-radius:12px; background:#fff; min-height:46px; }
+  textarea { min-height:84px; resize:vertical; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline:3px solid rgba(245,165,36,.55); outline-offset:1px; border-color:var(--saffron); }
+  .btn { background:var(--paprika); color:#fff; border:0; border-radius:12px; padding:12px 18px; font-weight:700; min-height:46px; cursor:pointer; }
+  .btn:hover { background:var(--paprika2); }
+  .btn.ghost { background:#fff; color:var(--cacao); border:1.5px solid #D9CBB4; }
+  .btn.ghost:hover { background:var(--cream2); }
+  .btn.sm { padding:7px 12px; min-height:36px; font-size:13px; border-radius:10px; }
+  .btn.full { width:100%; margin-top:16px; }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .err { color:var(--bad); font-weight:600; margin-top:10px; min-height:20px; }
+  .note { color:var(--mute); font-size:13px; }
+  .tabs { display:flex; gap:6px; background:var(--cream2); padding:4px; border-radius:14px; margin:0 0 14px; }
+  .tabs button { flex:1; border:0; background:transparent; padding:10px 8px; border-radius:11px; font-weight:700; color:var(--cacao2); cursor:pointer; }
+  .tabs button.on { background:var(--saffron); color:var(--cacao); box-shadow:0 1px 3px rgba(38,26,21,.2); }
+  .hello { margin:0 0 2px; font-size:22px; font-weight:800; }
+  .wk { margin:20px 0 8px; font-weight:800; font-size:14px; color:var(--cacao2); display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .wk span { font-weight:500; color:var(--mute); font-size:12px; }
+  .day { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:11px 12px; margin-bottom:6px; }
+  .day.today { border-color:var(--saffron); box-shadow:0 0 0 2px rgba(245,165,36,.35); }
+  .day.past { opacity:.55; }
+  .dd { width:54px; text-align:center; flex:none; line-height:1.1; }
+  .dd b { display:block; font-size:19px; }
+  .dd small { color:var(--mute); font-weight:600; font-size:12px; }
+  .what { flex:1; min-width:0; }
+  .what b { display:block; }
+  .what small { color:var(--mute); }
+  .off { color:var(--mute); font-weight:600; }
+  .chip { display:inline-block; font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; margin:3px 4px 0 0; }
+  .chip.lbl { background:#FFE3D2; color:var(--paprika2); }
+  .chip.chg { background:var(--waitbg); color:var(--wait); } .chip.wait { background:var(--waitbg); color:var(--wait); } .chip.ok { background:var(--okbg); color:var(--ok); } .chip.no { background:var(--badbg); color:var(--bad); } .chip.lock { background:#EEE7DA; color:var(--mute); } .chip.dim { background:#EEE7DA; color:var(--mute); }
+  .td { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:8px; }
+  .td.today { border-color:var(--saffron); box-shadow:0 0 0 2px rgba(245,165,36,.35); }
+  .td.past { opacity:.6; }
+  .td h4 { margin:0 0 6px; font-size:15px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .td .ln { margin-top:5px; font-size:14px; } .td .ln b { font-weight:700; }
+  .td .lv { color:var(--bad); } .td .wt { color:var(--wait); }
+  .jump { display:flex; gap:8px; align-items:center; margin-bottom:10px; } .jump input { flex:1; }
+  .req { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:8px; }
+  .req .top { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .empty { text-align:center; color:var(--mute); padding:28px 12px; }
+  .sheet-back { position:fixed; inset:0; background:rgba(38,26,21,.5); z-index:40; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { background:#fff; width:min(560px,100%); max-height:94vh; overflow:auto; border-radius:20px 20px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  @media (min-width:640px) { .sheet-back { align-items:center; } .sheet { border-radius:20px; } }
+  .sheet h3 { margin:0 0 2px; font-size:18px; }
+  .opt { display:flex; gap:10px; align-items:flex-start; border:1.5px solid #D9CBB4; border-radius:12px; padding:11px 12px; margin-top:8px; cursor:pointer; }
+  .opt input { margin-top:3px; accent-color:var(--paprika); width:18px; height:18px; flex:none; }
+  .opt.on { border-color:var(--paprika); background:#FFF3EA; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .warn { background:var(--waitbg); color:var(--wait); border-radius:10px; padding:8px 10px; font-size:13px; font-weight:600; margin-top:8px; }
+  #wait { position:fixed; inset:0; z-index:80; background:rgba(38,26,21,.5); display:flex; align-items:center; justify-content:center; padding:16px; opacity:0; animation:wIn .15s ease-out .25s forwards; }
+  #wait .wc { background:#fff; border-radius:18px; padding:22px 26px; text-align:center; width:min(320px,100%); box-shadow:0 12px 40px rgba(0,0,0,.3); }
+  #wait .sp2 { width:38px; height:38px; border:5px solid var(--butter); border-top-color:var(--paprika); border-radius:50%; margin:0 auto 12px; animation:rot .8s linear infinite; }
+  #wait b { font-size:16px; } #wait div.s { color:var(--mute); font-size:13px; margin-top:4px; }
+  @keyframes wIn { to { opacity:1; } } @keyframes rot { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { #wait { animation:none; opacity:1; } #wait .sp2 { animation:none; } }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--cacao); color:#fff; padding:11px 16px; border-radius:12px; z-index:60; max-width:90vw; font-weight:600; }
+  .toast.bad { background:var(--bad); }
+  .fab { position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:15; box-shadow:0 6px 18px rgba(200,74,22,.35); }
+  @media (prefers-reduced-motion:no-preference) { .sheet { animation:up .18s ease-out; } @keyframes up { from { transform:translateY(16px); opacity:.6; } } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <img class="logo" src="assets/logo.png" alt="EYNS logo" onerror="this.outerHTML='<div class=&quot;logo fb&quot;>E</div>'">
+  <div><h1>EYNS Employee Portal</h1><small>Hotel &amp; Restaurant, Catanauan</small></div>
+  <span class="sp"></span><button class="link hidden" id="out" onclick="signOut()">Sign out</button>
+</div></header>
+<main>
+  <section id="v-login" class="card login hidden">
+    <h2>Sign in</h2>
+    <div class="note">Use your name and your PIN. If you are a cashier, use the same name and PIN you use on the POS.</div>
+    <label class="f" for="lg-name">Your name</label><input type="text" id="lg-name" autocomplete="username" autocapitalize="words" placeholder="For example: Ana Cruz">
+    <label class="f" for="lg-pin">PIN</label><input type="password" id="lg-pin" inputmode="numeric" autocomplete="current-password" placeholder="4 to 8 digits" onkeydown="if(event.key==='Enter')signIn()">
+    <div class="err" id="lg-err" role="alert"></div>
+    <button class="btn full" id="lg-btn" onclick="signIn()">Sign in</button>
+    <p class="note" style="margin:14px 0 0">No PIN yet, or forgot it? Ask the office. They can set a portal PIN for you.</p>
+  </section>
+
+  <section id="v-app" class="hidden">
+    <p class="hello" id="hello"></p><div class="note" id="sub"></div>
+    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-req" onclick="tab('req')">My requests</button></div>
+    <div id="p-sch"></div>
+    <div id="p-team" class="hidden"></div>
+    <div id="p-req" class="hidden"></div>
+    <button class="btn fab" onclick="openReq('')">Request a change</button>
+  </section>
+</main>
+<div id="sheet" class="sheet-back hidden" onclick="if(event.target===this)closeReq()"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title" id="sheet-body"></div></div>
+<div id="wait" class="hidden" role="alertdialog" aria-live="assertive" aria-label="Working"><div class="wc"><div class="sp2"></div><b id="wait-t">Working…</b><div class="s" id="wait-s">Please wait. Do not press anything.</div></div></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ls = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const ss = { get: k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch (e) {} } };
+let API = DEFAULT_API, TOKEN = '', ME = null, REQ = null;
+
+const SHIFTS = { '6-3': '6am to 3pm', '7-4': '7am to 4pm', '3-12': '3pm to 12am', '10-7': '10am to 7pm' };
+const DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event', s: 'Styling' };
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dowOf = d => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
+const dnum = d => +d.slice(8), mon = d => MON[+d.slice(5, 7) - 1];
+const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
+const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
+const shiftTxt = x => x.s === 'c' ? fmtT(x.st) + ' to ' + fmtT(x.en) : (SHIFTS[x.s] || '');
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+let WAIT_N = 0, WAIT_T1 = null, WAIT_T2 = null;
+/** Puts up a box that blocks every press while the office answers. Always pair with waitEnd(). */
+function waitOn(text) {
+  WAIT_N++; $('wait-t').textContent = text || 'Working…'; $('wait-s').textContent = 'Please wait. Do not press anything.'; $('wait').classList.remove('hidden');
+  clearTimeout(WAIT_T1); clearTimeout(WAIT_T2);
+  WAIT_T1 = setTimeout(() => { $('wait-s').textContent = 'Still working. Please keep this page open.'; }, 5000);
+  WAIT_T2 = setTimeout(() => { $('wait-s').textContent = 'This is taking longer than usual. Check your internet. Nothing is lost.'; }, 20000);
+}
+function waitEnd() { WAIT_N = Math.max(0, WAIT_N - 1); if (!WAIT_N) { clearTimeout(WAIT_T1); clearTimeout(WAIT_T2); $('wait').classList.add('hidden'); } }
+const WAIT_TEXT = { portal_login: 'Signing you in…', portal_request: 'Sending your request…', portal_cancel: 'Cancelling your request…' };
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), bad ? 5200 : 2800); }
+async function call(action, data) {
+  waitOn(WAIT_TEXT[action]);
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, data: data || {} }) });
+    const o = await r.json(); if (o && o.code === 'LOGIN_REQUIRED') signOut(true); return o;
+  } catch (e) { return { ok: false, error: 'No internet. Check your connection and try again.' }; }
+  finally { waitEnd(); }
+}
+async function load(text) {
+  waitOn(text || 'Loading your schedule…');
+  try {
+    const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_me', token: TOKEN, _t: Date.now() }));
+    const o = await r.json(); if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return false; }
+    if (!o.ok) { toast(o.error || 'Could not load your schedule.', true); return false; } ME = o; return true;
+  } catch (e) { toast('No internet. Check your connection and try again.', true); return false; }
+  finally { waitEnd(); }
+}
+function show(v) { ['v-login', 'v-app'].forEach(i => $(i).classList.toggle('hidden', i !== v)); $('out').classList.toggle('hidden', v !== 'v-app'); }
+async function signIn() {
+  const name = $('lg-name').value.trim(), pin = $('lg-pin').value; $('lg-err').textContent = '';
+  if (!name || !pin) { $('lg-err').textContent = 'Enter your name and PIN.'; return; }
+  $('lg-btn').disabled = true; $('lg-btn').textContent = 'Signing in…';
+  const o = await call('portal_login', { name, pin });
+  $('lg-btn').disabled = false; $('lg-btn').textContent = 'Sign in';
+  if (!o.ok) { $('lg-err').textContent = o.error || 'Could not sign in.'; $('lg-pin').value = ''; return; }
+  TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_name', name); $('lg-pin').value = '';
+  await enter();
+}
+function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_name'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
+async function enter() { if (await load()) { show('v-app'); render(); } else if (!TOKEN) show('v-login'); }
+function tab(t) { ['sch', 'team', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); }
+
+function render() {
+  const first = ME.employee.name.split(' ')[0]; $('hello').textContent = 'Hi, ' + first;
+  $('sub').textContent = ME.employee.position ? ME.employee.position + '. Tap a day to ask for a change.' : 'Tap a day to ask for a change.';
+  const pend = ME.requests.filter(r => r.status === 'Pending').length; $('t-req').textContent = 'My requests' + (pend ? ' (' + pend + ')' : '');
+  let html = '', wk = '';
+  ME.days.forEach((d, k) => {
+    if (k % 7 === 0) { wk = d.date; html += `<div class="wk">Pay week ${mon(d.date)} ${dnum(d.date)} to ${mon(addDays(d.date, 6))} ${dnum(addDays(d.date, 6))}<span>${k === 0 ? 'This week' : ''}</span></div>`; }
+    const cls = 'day' + (d.date === ME.today ? ' today' : '') + (d.past ? ' past' : '');
+    const what = d.absent ? '<b class="off">Day off (approved)</b>' : d.c ? `<b>${esc(DUTY[d.c] || '')}</b><small>${esc(shiftTxt(d))}</small>` : '<b class="off">Day off</b>';
+    const chips = (d.label ? `<span class="chip lbl">${esc(d.label)}</span>` : '') + (d.changed && !d.absent ? '<span class="chip chg">Changed</span>' : '') + (d.req ? '<span class="chip wait">Request waiting</span>' : '') + (d.locked ? '<span class="chip lock">Week closed</span>' : '');
+    const can = !d.locked && d.date >= ME.minDate && d.date <= ME.maxDate;
+    const btn = d.req ? `<button class="btn ghost sm" onclick="tab('req')">View</button>` : can ? `<button class="btn ghost sm" onclick="openReq('${d.date}')" aria-label="Request a change for ${dowOf(d.date)} ${mon(d.date)} ${dnum(d.date)}">Change</button>` : '';
+    html += `<div class="${cls}"><div class="dd"><small>${dowOf(d.date)}${d.date === ME.today ? ' · Today' : ''}</small><b>${dnum(d.date)}</b><small>${mon(d.date)}</small></div><div class="what">${what}<div>${chips}</div></div>${btn}</div>`;
+  });
+  $('p-sch').innerHTML = html;
+  const stat = { Pending: ['wait', 'Waiting for approval'], Approved: ['ok', 'Approved'], Declined: ['no', 'Declined'], Cancelled: ['dim', 'Cancelled'] };
+  $('p-req').innerHTML = ME.requests.length ? ME.requests.map(r => {
+    const st = stat[r.status] || ['dim', r.status];
+    const what = r.kind === 'absent' ? 'Day off' : (DUTY[r.duty] || '') + ', ' + shiftTxt({ s: r.shift, st: r.st, en: r.en });
+    return `<div class="req"><div class="top"><div><b>${dowOf(r.date)} ${mon(r.date)} ${dnum(r.date)}</b><div>${esc(what)}</div></div><span class="chip ${st[0]}">${st[1]}</span></div>
+      <div class="note" style="margin-top:4px">Reason: ${esc(r.reason)}</div>${r.status === 'Declined' && r.note ? `<div class="note"><b>Office:</b> ${esc(r.note)}</div>` : ''}${r.status === 'Approved' ? `<div class="note">Approved by ${esc(r.decidedBy)}. Your schedule is updated.</div>` : ''}
+      ${r.status === 'Pending' ? `<button class="btn ghost sm" style="margin-top:8px" onclick="cancelReq('${esc(r.id)}')">Cancel request</button>` : ''}</div>`;
+  }).join('') : '<div class="empty">You have not asked for any change yet.<br>Tap <b>Request a change</b> to send one.</div>';
+}
+
+// ---- the team: who works, who is on leave, who has asked for leave
+let TEAM = null;
+async function fetchTeam(from, to) {
+  waitOn('Loading the team…');
+  try {
+    const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_team', token: TOKEN, from, to, _t: Date.now() })); const o = await r.json();
+    if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return null; } if (!o.ok) { toast(o.error || 'Could not load the team.', true); return null; } return o;
+  } catch (e) { toast('No internet. Check your connection and try again.', true); return null; }
+  finally { waitEnd(); }
+}
+async function loadTeam(more, from) {
+  if (!ME) return; const box = $('p-team');
+  if (!TEAM || from) { if (!TEAM) box.innerHTML = '<div class="empty">Loading the team…</div>'; const f = from || ME.today, o = await fetchTeam(f, addDays(f, 27)); if (!o) { if (!TEAM) box.innerHTML = '<div class="empty">Could not load. Open this tab again to retry.</div>'; return; } TEAM = o; }
+  else if (more) { const o = await fetchTeam(TEAM.from, addDays(TEAM.to, 28)); if (!o) return; TEAM = o; }
+  else { const o = await fetchTeam(TEAM.from, TEAM.to); if (o) TEAM = o; }
+  renderTeam();
+}
+function renderTeam() {
+  const T = TEAM, short = n => { const w = String(n).trim().split(/\s+/); return w[0] + (w.length > 1 ? ' ' + w.slice(1).map(x => x[0].toUpperCase()).join('') + '.' : ''); }, names = a => a.map(x => esc(short(x.name))).join(', ');
+  const day = d => {
+    const groups = {}; d.on.forEach(x => { const k = shiftTxt(x); (groups[k] = groups[k] || []).push(x); });
+    const asked = d.leave.filter(x => x.status === 'Waiting'), gone = d.leave.filter(x => x.status === 'Approved');
+    return `<div class="td${d.date === T.today ? ' today' : ''}${d.past ? ' past' : ''}"><h4>${dowOf(d.date)} ${mon(d.date)} ${dnum(d.date)}${d.date === T.today ? ' · Today' : ''}${d.label ? `<span class="chip lbl">${esc(d.label)}</span>` : ''}</h4>
+      ${d.on.length ? Object.keys(groups).map(k => `<div class="ln"><b>${esc(k)}</b> (${groups[k].length}): ${groups[k].map(x => esc(short(x.name)) + (DUTY[x.c] && x.c !== 'r' ? ' <span class="note">(' + esc(DUTY[x.c]) + ')</span>' : '')).join(', ')}</div>`).join('') : '<div class="ln note">Nobody is scheduled yet.</div>'}
+      ${gone.length ? `<div class="ln lv"><b>On leave:</b> ${names(gone)}</div>` : ''}${asked.length ? `<div class="ln wt"><b>Asked for leave, waiting:</b> ${names(asked)}</div>` : ''}</div>`;
+  };
+  $('p-team').innerHTML = `<div class="jump"><label class="f" for="tm-go" style="margin:0">Go to date</label><input type="date" id="tm-go" min="${esc(ME.minDate)}" max="${esc(ME.maxDate)}" value="${esc(T.from)}" onchange="if(this.value)loadTeam(false,this.value)"></div>
+    <div class="note" style="margin-bottom:10px">Leave reasons are private. A change shows here as soon as the office approves it.</div>${T.days.map(day).join('')}
+    ${T.to < T.maxDate ? '<button class="btn ghost full" onclick="loadTeam(true)">Show 4 more weeks</button>' : ''}`;
+}
+// ---- the request sheet
+function openReq(date) {
+  const usual = date ? ME.days.find(d => d.date === date) : null;
+  REQ = { date: date || '', kind: 'absent', duty: usual && usual.c ? usual.c : 'r', shift: '7-4', st: '', en: '', reason: '', busy: false }; $('sheet').classList.remove('hidden'); renderReq();
+  setTimeout(() => { const f = $(REQ.date ? 'rq-reason' : 'rq-date'); if (f) f.focus(); }, 60);
+}
+function closeReq() { $('sheet').classList.add('hidden'); REQ = null; }
+function rq(k, v) { REQ[k] = v; if (['kind', 'shift', 'date'].includes(k)) renderReq(); }
+function renderReq() {
+  const d = REQ.date ? ME.days.find(x => x.date === REQ.date) : null;
+  const cur = d ? (d.absent ? 'Day off (approved)' : d.c ? DUTY[d.c] + ', ' + shiftTxt(d) : 'Day off') : '';
+  const opt = (v, t, sub) => `<label class="opt ${REQ.kind === v ? 'on' : ''}"><input type="radio" name="kind" ${REQ.kind === v ? 'checked' : ''} onchange="rq('kind','${v}')"><span><b>${t}</b><br><span class="note">${sub}</span></span></label>`;
+  const off = d && !d.c;
+  const sh = REQ.shift === 'c';
+  const longMin = (() => { const a = toMin(REQ.st), b = toMin(REQ.en); if (!sh || a == null || b == null) return 0; return (b <= a ? b + 1440 : b) - a; })();
+  $('sheet-body').innerHTML = `<div style="display:flex;align-items:flex-start;gap:8px"><div style="flex:1"><h3 id="sh-title">Request a change</h3><div class="note">The office will approve or decline it. Nothing changes until they approve.</div></div><button class="link" onclick="closeReq()">Close</button></div>
+    <label class="f" for="rq-date">Date</label><input type="date" id="rq-date" min="${esc(ME.minDate)}" max="${esc(ME.maxDate)}" value="${esc(REQ.date)}" onchange="rq('date',this.value)">
+    ${REQ.date ? `<div class="note" style="margin-top:6px">Now: <b>${esc(cur || 'Day off')}</b></div>` : ''}
+    ${d && d.locked ? '<div class="warn">That pay week is already closed. Please ask the office.</div>' : ''}
+    ${d && d.req ? '<div class="warn">You already have a request for that day. Cancel it first to send a new one.</div>' : ''}
+    <label class="f">What do you need?</label>
+    ${opt('absent', off ? 'I will not be coming' : 'I cannot work this day', 'Day off, leave or sick day')}
+    ${opt('work', off ? 'I can work this day (extra day)' : 'Different shift or duty', off ? 'Pick the duty and shift you can work' : 'Pick the shift or duty you will work instead')}
+    ${REQ.kind === 'work' ? `<div class="row2"><div><label class="f" for="rq-duty">Duty</label><select id="rq-duty" onchange="rq('duty',this.value)">${Object.keys(DUTY).map(k => `<option value="${k}" ${REQ.duty === k ? 'selected' : ''}>${DUTY[k]}</option>`).join('')}</select></div>
+      <div><label class="f" for="rq-shift">Shift</label><select id="rq-shift" onchange="rq('shift',this.value)">${Object.keys(SHIFTS).map(k => `<option value="${k}" ${REQ.shift === k ? 'selected' : ''}>${SHIFTS[k]}</option>`).join('')}<option value="c" ${sh ? 'selected' : ''}>Other times</option></select></div></div>
+      ${sh ? `<div class="row2"><div><label class="f" for="rq-st">Start</label><input type="time" id="rq-st" value="${esc(REQ.st)}" onchange="rq('st',this.value);renderReq()"></div><div><label class="f" for="rq-en">End</label><input type="time" id="rq-en" value="${esc(REQ.en)}" onchange="rq('en',this.value);renderReq()"></div></div><div class="note" style="margin-top:4px">12:00 AM is midnight and 12:00 PM is noon.</div>${longMin > 720 ? `<div class="warn">That shift is ${Math.round(longMin / 6) / 10} hours long. Check AM or PM.</div>` : ''}` : ''}` : ''}
+    <label class="f" for="rq-reason">Reason</label><textarea id="rq-reason" maxlength="200" placeholder="For example: sick, family event, swapping with Ben" oninput="REQ.reason=this.value">${esc(REQ.reason)}</textarea>
+    <button class="btn full" id="rq-send" onclick="sendReq()" ${REQ.busy ? 'disabled' : ''}>${REQ.busy ? 'Sending…' : 'Send request'}</button>`;
+}
+async function sendReq() {
+  const q = REQ; if (!q || q.busy) return;
+  if (!q.date) { toast('Pick the date.', true); return; } if (!q.reason.trim()) { toast('Tell us the reason.', true); return; }
+  if (q.kind === 'work' && q.shift === 'c' && (toMin(q.st) == null || toMin(q.en) == null)) { toast('Enter the start and end times.', true); return; }
+  q.busy = true; renderReq();
+  const o = await call('portal_request', { date: q.date, kind: q.kind, duty: q.kind === 'work' ? q.duty : '', shift: q.kind === 'work' ? q.shift : '', st: q.shift === 'c' ? q.st : '', en: q.shift === 'c' ? q.en : '', reason: q.reason.trim() });
+  if (!o.ok) { q.busy = false; renderReq(); toast(o.error || 'Could not send the request.', true); return; }
+  closeReq(); toast('Request sent. The office will answer it.'); TEAM = null; await load(); render(); tab('req');
+}
+async function cancelReq(id) {
+  if (!confirm('Cancel this request?')) return;
+  const o = await call('portal_cancel', { id }); if (!o.ok) { toast(o.error || 'Could not cancel.', true); } else toast('Request cancelled.');
+  TEAM = null; await load(); render();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && REQ) closeReq(); });
+(async function start() {
+  API = ls.get('eyns_portal_api') || DEFAULT_API; TOKEN = ss.get('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_name');
+  if (TOKEN) await enter(); else show('v-login');
+})();
+</script>
+</body>
+</html>
