@@ -421,9 +421,17 @@
             <span class="text-[10px] font-mono font-semibold text-amber-800 bg-amber-200/60 px-1.5 py-0.5 rounded">BIR Rule</span>
           </div>
 
-          <div id="sc-pwd-id-box" class="hidden grid-cols-2 gap-2">
-            <input type="text" id="sc-pwd-name" placeholder="SC/PWD Cardholder Name" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700" />
-            <input type="text" id="sc-pwd-id" placeholder="OSCA / PWD ID #" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700 font-mono" />
+          <div id="sc-pwd-id-box" class="hidden flex-col gap-2">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[10px] font-bold text-slate-600">Senior / PWD cardholders
+                <input type="number" id="sc-holders" min="1" max="20" value="1" inputmode="numeric" oninput="scCountsChanged('holders')" class="mt-0.5 w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700 font-mono" />
+              </label>
+              <label class="text-[10px] font-bold text-slate-600">People sharing this bill
+                <input type="number" id="sc-diners" min="1" max="60" value="1" inputmode="numeric" oninput="scCountsChanged('diners')" class="mt-0.5 w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700 font-mono" />
+              </label>
+            </div>
+            <div id="sc-people" class="flex flex-col gap-1.5"></div>
+            <p id="sc-share-note" class="text-[10px] leading-snug text-amber-900 bg-amber-50 border border-amber-200/80 rounded-lg px-2 py-1.5"></p>
           </div>
 
           <div class="space-y-1 text-xs pt-1">
@@ -464,6 +472,28 @@
               <button type="button" onclick="setPaymentMethod('Employee Charge')" id="pm-Employee Charge" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
                 Staff Chg
               </button>
+            </div>
+            <button type="button" onclick="setPaymentMethod('Split')" id="pm-Split" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
+              Split: part Cash, part GCash
+            </button>
+
+            <div id="split-box" class="hidden grid grid-cols-2 gap-2 items-end bg-white p-2.5 rounded-xl border border-stone-200">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Cash part (₱)</label>
+                <input type="number" id="split-cash" oninput="splitChanged()" placeholder="0.00" inputmode="decimal" class="w-full font-mono text-sm font-bold text-slate-900 border border-stone-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-700" />
+              </div>
+              <div class="text-right">
+                <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">GCash part (rest)</span>
+                <span id="split-gcash" class="font-mono text-base font-extrabold text-sky-700">₱0.00</span>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Cash handed over (₱, optional)</label>
+                <input type="number" id="split-handed" oninput="splitChanged()" placeholder="0.00" inputmode="decimal" class="w-full font-mono text-sm font-bold text-slate-900 border border-stone-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-700" />
+              </div>
+              <div class="text-right">
+                <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Change Due</span>
+                <span id="split-change" class="font-mono text-base font-extrabold text-emerald-700">₱0.00</span>
+              </div>
             </div>
 
             <div id="cash-tender-box" class="grid grid-cols-2 gap-2 items-center bg-white p-2.5 rounded-xl border border-stone-200">
@@ -2269,6 +2299,7 @@
       isScPwd: false,
       scPwdName: '',
       scPwdId: '',
+      sc: { holders: 1, diners: 1, dinersTouched: false, people: [{ name: '', id: '' }] },
       paymentMethod: 'Cash'
     };
 
@@ -2400,11 +2431,14 @@
               vatLess: Number(t.vat_exempt_deduction) || 0,
               scDiscount: Number(t.sc_pwd_discount) || 0,
               discountAmount: (Number(t.vat_exempt_deduction) || 0) + (Number(t.sc_pwd_discount) || 0),
+              scPwdName: String(t.sc_pwd_names || ''), scPwdId: String(t.sc_pwd_ids || ''), scHolders: Number(t.sc_holders) || 0, scDiners: Number(t.sc_diners) || 0, scEligible: Number(t.sc_eligible_amount) || 0, scVatExempt: Number(t.sc_vat_exempt_sale) || 0,
+              scPeople: String(t.sc_pwd_names || '').split(';').map((n, k) => ({ name: n.trim(), id: String(t.sc_pwd_ids || '').split(';')[k] ? String(t.sc_pwd_ids).split(';')[k].trim() : '' })).filter(p => p.name || p.id),
               netAmount: Number(t.net_amount) || 0,
               depositPaid: Number(t.deposit_applied) || 0,
               foodSettled: Number(t.food_settled) || 0,
               roomNumber: (String(t.customer_name || '').match(/^Room\s+(\S+)/i) || [])[1] || '',
               paymentMethod: String(t.payment_method || 'Cash'),
+              payments: String(t.payment_split || '').split(';').map(x => x.split(':')).filter(x => x[0] && Number(x[1]) > 0).map(x => ({ method: x[0], amount: Number(x[1]) })),
               cashTendered: Number(t.cash_tendered) || 0,
               cashChange: Number(t.change_given) || 0,
               refNumber: String(t.reference_no || ''),
@@ -3340,7 +3374,7 @@
       // ---- Finances ----
       const sales = restoTot + hotelTot;
       const how = { cash: 0, digital: 0, ar: 0, emp: 0 };
-      tx.forEach(t => { const v = Number(t.netAmount) || 0; if (t.paymentMethod === 'Cash') how.cash += v; else if (t.paymentMethod === 'Charge / A/R') how.ar += v; else if (t.paymentMethod === 'Employee Charge') how.emp += v; else how.digital += v; });
+      tx.forEach(t => { const v = Number(t.netAmount) || 0; if (isSplitTx(t)) { const c = payAmt(t, 'Cash', x => Number(x.netAmount) || 0); how.cash += c; how.digital += v - c; } else if (t.paymentMethod === 'Cash') how.cash += v; else if (t.paymentMethod === 'Charge / A/R') how.ar += v; else if (t.paymentMethod === 'Employee Charge') how.emp += v; else how.digital += v; });
       const arPaid = (appState.transactions || []).filter(t => !t.voided && t.source === 'A/R Collection' && inP(t.date)).reduce((x, t) => x + (Number(t.netAmount) || 0), 0);
       const paidOut = (appState.cashOuts || []).filter(c => !c.voided && inP(c.date)).reduce((x, c) => x + purParts(c).filter(q => !isRemit(q.cat) && !isNonBiz(q.cat)).reduce((y, q) => y + q.amt, 0), 0);
       const adv = (appState.staffDeductions || []).filter(d => inP(d.date) && String(d.type || '').includes('Cash Advance')).reduce((x, d) => x + (Number(d.amount) || 0), 0);
@@ -3504,6 +3538,7 @@
           currentOrder.items = [];
           currentOrder.isScPwd = false;
           document.getElementById('sc-pwd-toggle').checked = false;
+          scReset();
           refreshAllViews();
           syncFromGoogleSheets(true);
         }
@@ -3922,8 +3957,10 @@
       currentOrder.items = [];
       currentOrder.isScPwd = false;
       document.getElementById('sc-pwd-toggle').checked = false;
+      scReset();
       document.getElementById('cash-tendered').value = '';
       document.getElementById('payment-ref-input').value = '';
+      { const a = document.getElementById('split-cash'), b = document.getElementById('split-handed'); if (a) a.value = ''; if (b) b.value = ''; }
       const arSel = document.getElementById('ar-account-select');
       if (arSel && arSel.options.length > 0) arSel.selectedIndex = 0;
       const empInput = document.getElementById('emp-charge-name');
@@ -4311,33 +4348,78 @@
       recalculateCart();
     }
 
+    // ---- Senior Citizen / PWD discount (RA 9994 and RA 10754) ----
+    // Only the cardholder's own share is discounted: VAT is taken out of that share first (÷ 1.12), then 20% comes off what is left.
+    // The others at the table pay in full. Alcohol and tobacco are never discounted. Every amount is rounded to the centavo at each step.
+    const SC_VAT = 1.12, SC_RATE = 0.20;
+    const scR2 = n => Math.round((Number(n) || 0) * 100) / 100;
+    const SC_NO_CAT_RE = /liquor|beer|wine|spirit|alcohol|cocktail|tobacco|cigar|yosi|\bbar\b/i;
+    const SC_NO_NAME_RE = /\b(beer|pilsen|red horse|tanduay|gin|rum|vodka|whisk(e)?y|brandy|tequila|soju|wine|cigarette|tobacco)\b/i;
+    function scExcludedItem(it) {
+      if (!it) return false; if (it.noScPwd) return true;
+      const m = (typeof MENU_ITEMS !== 'undefined' ? MENU_ITEMS : []).find(x => (it.id && x.id === it.id) || x.name === it.name);
+      return SC_NO_CAT_RE.test(String((m && m.category) || it.category || '')) || SC_NO_NAME_RE.test(String(it.name || ''));
+    }
+    /** The whole computation in one place, so the cart, the receipt and the edit screen always agree. */
+    function scCompute(items, holders, diners) {
+      const gross = scR2((items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0));
+      const excluded = scR2((items || []).filter(scExcludedItem).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0));
+      const h = Math.max(1, Math.floor(Number(holders) || 1)), d = Math.max(h, Math.floor(Number(diners) || h));
+      const base = Math.max(0, scR2(gross - excluded)), eligible = scR2(base * h / d);
+      const vatExempt = scR2(eligible / SC_VAT), vatLess = scR2(eligible - vatExempt), discount = scR2(vatExempt * SC_RATE);
+      return { gross, excluded, base, holders: h, diners: d, eligible, vatExempt, vatLess, discount, due: scR2(gross - vatLess - discount) };
+    }
+    function scBlank() { return { holders: 1, diners: 1, dinersTouched: false, people: [{ name: '', id: '' }] }; }
+    function scReset() { currentOrder.sc = scBlank(); const a = document.getElementById('sc-holders'), b = document.getElementById('sc-diners'); if (a) a.value = 1; if (b) b.value = 1; scRenderPeople(); }
+    function scCountsChanged(which) {
+      const sc = currentOrder.sc || (currentOrder.sc = scBlank());
+      let h = Math.floor(Number(document.getElementById('sc-holders').value) || 1), d = Math.floor(Number(document.getElementById('sc-diners').value) || 1);
+      h = Math.min(20, Math.max(1, h)); d = Math.min(60, Math.max(1, d));
+      if (which === 'diners') sc.dinersTouched = true;
+      if (which === 'holders' && !sc.dinersTouched) d = h;   // until you set the table size, the whole bill is the cardholder's
+      if (d < h) d = h;
+      sc.holders = h; sc.diners = d;
+      if (document.activeElement && document.activeElement.id !== 'sc-holders') document.getElementById('sc-holders').value = h;
+      if (document.activeElement && document.activeElement.id !== 'sc-diners') document.getElementById('sc-diners').value = d;
+      while (sc.people.length < h) sc.people.push({ name: '', id: '' });
+      sc.people.length = h;
+      scRenderPeople(); recalculateCart();
+    }
+    function scPersonChanged(k, field, v) { const sc = currentOrder.sc; if (sc && sc.people[k]) sc.people[k][field] = v; }
+    function scRenderPeople() {
+      const box = document.getElementById('sc-people'); if (!box) return; const sc = currentOrder.sc || (currentOrder.sc = scBlank());
+      const esc2 = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      box.innerHTML = sc.people.map((p, k) => `<div class="grid grid-cols-2 gap-2">
+        <input type="text" value="${esc2(p.name)}" oninput="scPersonChanged(${k},'name',this.value)" placeholder="${sc.people.length > 1 ? 'Cardholder ' + (k + 1) + ' name' : 'SC/PWD Cardholder Name'}" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700" />
+        <input type="text" value="${esc2(p.id)}" oninput="scPersonChanged(${k},'id',this.value)" placeholder="OSCA / PWD ID #" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-emerald-700 font-mono" /></div>`).join('');
+    }
+    /** Every cardholder's name and ID number must be written down before the bill is settled. */
+    function scValidate() {
+      if (!currentOrder.isScPwd) return true; const sc = currentOrder.sc || scBlank();
+      if (sc.people.some(p => !String(p.name || '').trim() || !String(p.id || '').trim())) { showToast('Type the name and ID number of every senior / PWD cardholder first.', 'warning'); return false; }
+      return true;
+    }
+    /** The record that is saved with the sale and printed on the receipt. */
+    function scMeta(totals) {
+      if (!currentOrder.isScPwd) return {};
+      const sc = currentOrder.sc || scBlank(), people = sc.people.map(p => ({ name: String(p.name || '').trim(), id: String(p.id || '').trim() }));
+      return { scPeople: people, scPwdName: people.map(p => p.name).join('; '), scPwdId: people.map(p => p.id).join('; '), scHolders: totals.holders, scDiners: totals.diners, scEligible: totals.eligible, scVatExempt: totals.vatExempt };
+    }
+
     function getCartTotals() {
-      const gross = currentOrder.items.reduce((sum, i) => sum + i.price * i.qty, 0);
       const isScPwd = document.getElementById('sc-pwd-toggle').checked;
       currentOrder.isScPwd = isScPwd;
-
-      let vatLess = 0;
-      let scDiscount = 0;
-      let totalDue = gross;
-
+      const sc = currentOrder.sc || (currentOrder.sc = scBlank());
+      const gross = scR2(currentOrder.items.reduce((sum, i) => sum + i.price * i.qty, 0));
       if (isScPwd && gross > 0) {
-        const vatExemptSales = gross / 1.12;
-        vatLess = gross - vatExemptSales;
-        scDiscount = vatExemptSales * 0.20;
-        totalDue = vatExemptSales - scDiscount;
+        const c = scCompute(currentOrder.items, sc.holders, sc.diners);
+        return { gross, vatLess: c.vatLess, scDiscount: c.discount, totalDiscount: scR2(c.vatLess + c.discount), totalDue: c.due, eligible: c.eligible, vatExempt: c.vatExempt, excluded: c.excluded, holders: c.holders, diners: c.diners };
       }
-
-      return {
-        gross,
-        vatLess,
-        scDiscount,
-        totalDiscount: vatLess + scDiscount,
-        totalDue
-      };
+      return { gross, vatLess: 0, scDiscount: 0, totalDiscount: 0, totalDue: gross, eligible: 0, vatExempt: 0, excluded: 0, holders: 1, diners: 1 };
     }
 
     function recalculateCart() {
-      const { gross, vatLess, scDiscount, totalDue } = getCartTotals();
+      const { gross, vatLess, scDiscount, totalDue, eligible, excluded, holders, diners } = getCartTotals();
 
       const idBox = document.getElementById('sc-pwd-id-box');
       const vatRow = document.getElementById('vat-exempt-row');
@@ -4345,20 +4427,22 @@
 
       if (currentOrder.isScPwd) {
         idBox.classList.remove('hidden');
-        idBox.classList.add('grid');
+        idBox.classList.add('flex');
+        if (!document.getElementById('sc-people').children.length) scRenderPeople();
         vatRow.classList.remove('hidden');
         vatRow.classList.add('flex');
         scRow.classList.remove('hidden');
         scRow.classList.add('flex');
       } else {
         idBox.classList.add('hidden');
-        idBox.classList.remove('grid');
+        idBox.classList.remove('flex');
         vatRow.classList.add('hidden');
         vatRow.classList.remove('flex');
         scRow.classList.add('hidden');
         scRow.classList.remove('flex');
       }
 
+      { const n = document.getElementById('sc-share-note'); if (n) n.textContent = !currentOrder.isScPwd ? '' : (diners > holders ? `The discount covers ${holders} of ${diners} shares: ${formatPHP(eligible)} of ${formatPHP(gross - excluded)}. The others pay in full.` : `The discount covers the whole bill: ${formatPHP(eligible)}.`) + (excluded > 0 ? ` Alcohol and tobacco (${formatPHP(excluded)}) get no discount.` : ''); }
       document.getElementById('cart-subtotal').textContent = formatPHP(gross);
       document.getElementById('cart-vat-less').textContent = `-${formatPHP(vatLess)}`;
       document.getElementById('cart-discount').textContent = `-${formatPHP(scDiscount)}`;
@@ -4407,6 +4491,7 @@
 
       cashBox.classList.add('hidden');
       refBox.classList.add('hidden');
+      { const sb = document.getElementById('split-box'); if (sb) { sb.classList.add('hidden'); sb.classList.remove('grid'); } }
       if (roomBox) roomBox.classList.add('hidden');
       arBox.classList.add('hidden');
       empBox.classList.add('hidden');
@@ -4415,6 +4500,10 @@
         cashBox.classList.remove('hidden');
       } else if (method === 'GCash') {
         refBox.classList.remove('hidden');
+      } else if (method === 'Split') {
+        refBox.classList.remove('hidden');
+        const sb = document.getElementById('split-box'); if (sb) { sb.classList.remove('hidden'); sb.classList.add('grid'); }
+        splitChanged();
       } else if (method === 'Room Charge') {
         renderBillOutRoomDropdown();
         if (roomBox) roomBox.classList.remove('hidden');
@@ -4445,6 +4534,20 @@
       const tendered = parseFloat(document.getElementById('cash-tendered').value) || 0;
       const change = Math.max(0, tendered - totalDue);
       document.getElementById('cash-change').textContent = formatPHP(change);
+      if (currentOrder.paymentMethod === 'Split') splitChanged();
+    }
+
+    /** Split payment: the cash part is typed, the GCash part is the rest. */
+    function splitParts() {
+      const due = getCartTotals().totalDue;
+      const cash = Math.min(due, Math.max(0, scR2(parseFloat(document.getElementById('split-cash').value) || 0)));
+      return { due, cash, gcash: scR2(due - cash) };
+    }
+    function splitChanged() {
+      const sb = document.getElementById('split-box'); if (!sb) return;
+      const p = splitParts(), handed = parseFloat(document.getElementById('split-handed').value) || 0;
+      document.getElementById('split-gcash').textContent = formatPHP(p.gcash);
+      document.getElementById('split-change').textContent = formatPHP(Math.max(0, scR2(handed - p.cash)));
     }
 
     async function finalizeOrderSlip() {
@@ -4455,6 +4558,7 @@
         showToast('Please add at least one item to the order slip.', 'warning');
         return;
       }
+      getCartTotals(); if (!scValidate()) return;
       currentOrder.salesClassification = autoClass();
       {
         const tabNow = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
@@ -4525,6 +4629,7 @@
           items: [...currentOrder.items],
           grossAmount: totals.gross,
           discountAmount: totals.totalDiscount,
+          ...scMeta(totals),
           netAmount: totals.totalDue,
           paymentMethod: 'Room Charge',
           arStatus: 'Charged to Room',
@@ -4553,6 +4658,7 @@
       let refNumber = '';
       let cashTendered = 0;
       let cashChange = 0;
+      let splitPays = null;
 
       if (currentOrder.paymentMethod === 'Cash') {
         cashTendered = parseFloat(document.getElementById('cash-tendered').value) || totals.totalDue;
@@ -4562,6 +4668,14 @@
         }
         cashChange = Math.max(0, cashTendered - totals.totalDue);
       } else if (currentOrder.paymentMethod === 'GCash') {
+        refNumber = (document.getElementById('payment-ref-input').value || '').trim();
+      } else if (currentOrder.paymentMethod === 'Split') {
+        const sp = splitParts();
+        if (sp.cash < 0.01 || sp.gcash < 0.01) { showToast('Type a cash part that is more than 0 and less than the total. The rest goes to GCash.', 'warning'); document.getElementById('split-cash').focus(); return; }
+        const handed = parseFloat(document.getElementById('split-handed').value) || 0;
+        if (handed && handed < sp.cash - 0.01) { showToast('Cash handed over is less than the cash part.', 'error'); return; }
+        splitPays = [{ method: 'Cash', amount: sp.cash }, { method: 'GCash', amount: sp.gcash }];
+        cashTendered = handed || sp.cash; cashChange = Math.max(0, scR2(cashTendered - sp.cash));
         refNumber = (document.getElementById('payment-ref-input').value || '').trim();
       } else if (currentOrder.paymentMethod === 'Charge / A/R') {
         arAccount = (document.getElementById('ar-account-select')?.value || '').trim();
@@ -4597,8 +4711,10 @@
         vatLess: totals.vatLess,
         scDiscount: totals.scDiscount,
         discountAmount: totals.totalDiscount,
+        ...scMeta(totals),
         netAmount: totals.totalDue,
-        paymentMethod: currentOrder.paymentMethod,
+        paymentMethod: splitPays ? 'Cash + GCash' : currentOrder.paymentMethod,
+        ...(splitPays ? { payments: splitPays, paymentSplit: splitPays.map(x => `${x.method}:${x.amount}`).join(';') } : {}),
         cashTendered,
         cashChange,
         refNumber,
@@ -4666,6 +4782,17 @@
       return Math.min(folio, Math.max(0, Number(t.depositPaid) || 0));
     }
     // Money received (or owed on A/R) at the moment of this sale. A hotel check-out also settles room-charge food sold earlier.
+    /** How much of a sale was received by one kind of payment (split sales are shared out, scaled to the sale's current total). */
+    function payAmt(t, match, base) {
+      const b = (base || receivedNow)(t), isM = typeof match === 'function' ? match : (m => m === match);
+      if (t && Array.isArray(t.payments) && t.payments.length > 1) {
+        const tot = t.payments.reduce((s, x) => s + (Number(x.amount) || 0), 0) || 1; let left = b, out = 0;
+        t.payments.forEach((x, k) => { const part = k === t.payments.length - 1 ? left : Math.round(b * (Number(x.amount) || 0) / tot * 100) / 100; left = Math.round((left - part) * 100) / 100; if (isM(x.method)) out += part; });
+        return Math.round(out * 100) / 100;
+      }
+      return t && isM(t.paymentMethod) ? b : 0;
+    }
+    function isSplitTx(t) { return !!(t && Array.isArray(t.payments) && t.payments.length > 1); }
     function receivedNow(t) { return Math.max(0, (Number(t.netAmount) || 0) + ((t && t.source === 'Hotel') ? (Number(t.foodSettled) || 0) : 0) - depositCredit(t)); }
 
     // Food charged to a room was sold earlier, so paying it at check-out is a COLLECTION (like an A/R payment), not a new sale.
@@ -7541,7 +7668,7 @@
       let osOnly = 0, withSI = 0, arPay = 0;
       tx.forEach(t => {
         if (t.source === 'A/R Collection') arPay += t.netAmount;
-        else if (t.paymentMethod === 'Cash') { if (t.siNumber) withSI += receivedNow(t); else osOnly += receivedNow(t); }
+        else if (payAmt(t, 'Cash') > 0) { if (t.siNumber) withSI += payAmt(t, 'Cash'); else osOnly += payAmt(t, 'Cash'); }
       });
       const sum = (arr, f) => (arr || []).filter(f).reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const b = {
@@ -7688,6 +7815,8 @@
       activeDayTx.forEach(t => {
         if (t.source === 'A/R Collection') {
           arPaymentsToday += t.netAmount;
+        } else if (isSplitTx(t)) {
+          cashSales += payAmt(t, 'Cash'); digitalSales += payAmt(t, m => m === 'GCash' || m === 'Card');
         } else if (t.paymentMethod === 'Cash') {
           cashSales += receivedNow(t);
         } else if (t.paymentMethod === 'GCash' || t.paymentMethod === 'Card') {
@@ -7907,7 +8036,8 @@
         items: (tx.items || []).map(i => ({ ...i })),
         originalGross: Number(tx.grossAmount) || 0,
         originalDiscount: Number(tx.discountAmount) || 0,
-        hasScPwdRatio: (Number(tx.discountAmount) || 0) > 0 && (Number(tx.grossAmount) || 0) > 0
+        hasScPwdRatio: (Number(tx.discountAmount) || 0) > 0 && (Number(tx.grossAmount) || 0) > 0,
+        sc: Number(tx.scHolders) > 0 ? { holders: Number(tx.scHolders), diners: Number(tx.scDiners) || Number(tx.scHolders) } : null
       };
 
       document.getElementById('edit-tx-id').value = tx.id;
@@ -7955,7 +8085,9 @@
 
       const newGross = editingTxDraft.items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
       let newDiscount = 0;
-      if (editingTxDraft.hasScPwdRatio && newGross > 0) {
+      if (editingTxDraft.sc && newGross > 0) {   // a shared bill: only the cardholder's share, worked out the same way as at the till
+        const c = scCompute(editingTxDraft.items, editingTxDraft.sc.holders, editingTxDraft.sc.diners); newDiscount = scR2(c.vatLess + c.discount);
+      } else if (editingTxDraft.hasScPwdRatio && newGross > 0) {
         const vatExempt = newGross / 1.12;
         newDiscount = (newGross - vatExempt) + (vatExempt * 0.20);
       }
@@ -7989,7 +8121,11 @@
       const newGross = editingTxDraft.items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
       let newVatLess = 0;
       let newScDisc = 0;
-      if (editingTxDraft.hasScPwdRatio && newGross > 0) {
+      let newEligible = 0, newVatExempt = 0;
+      if (editingTxDraft.sc && newGross > 0) {
+        const c = scCompute(editingTxDraft.items, editingTxDraft.sc.holders, editingTxDraft.sc.diners);
+        newVatLess = c.vatLess; newScDisc = c.discount; newEligible = c.eligible; newVatExempt = c.vatExempt;
+      } else if (editingTxDraft.hasScPwdRatio && newGross > 0) {
         const vatExempt = newGross / 1.12;
         newVatLess = newGross - vatExempt;
         newScDisc = vatExempt * 0.20;
@@ -8001,6 +8137,7 @@
       tx.grossAmount = newGross;
       tx.vatLess = newVatLess;
       tx.scDiscount = newScDisc;
+      if (editingTxDraft.sc) { tx.scEligible = newEligible; tx.scVatExempt = newVatExempt; }
       tx.discountAmount = newDiscount;
       tx.netAmount = newNet;
       tx.voidReason = `Edited (${getCurrentTimeStr()}): ${reason}`;
@@ -8018,6 +8155,8 @@
         grossAmount: newGross,
         vatLess: newVatLess,
         scDiscount: newScDisc,
+        scEligible: newEligible,
+        scVatExempt: newVatExempt,
         netAmount: newNet,
         status: tx.arStatus || 'Paid',
         reason: tx.voidReason
@@ -8181,7 +8320,8 @@
           else if (t.salesClassification === 'Takeouts (OS Only)') takeouts += t.netAmount;
           else restoSI += t.netAmount;
 
-          if (t.paymentMethod === 'Cash') cashSales += receivedNow(t);
+          if (isSplitTx(t)) { cashSales += payAmt(t, 'Cash'); gcash += payAmt(t, 'GCash'); card += payAmt(t, 'Card'); }
+          else if (t.paymentMethod === 'Cash') cashSales += receivedNow(t);
           else if (t.paymentMethod === 'GCash') gcash += receivedNow(t);
           else if (t.paymentMethod === 'Card') card += receivedNow(t);
           else if (t.paymentMethod === 'Charge / A/R' || t.paymentMethod === 'Room Charge') newAr += receivedNow(t);
@@ -8278,11 +8418,20 @@
                 ? `<div class="flex justify-between"><span>Less SC/PWD Disc & VAT Ex.:</span><span>-${formatPHP(tx.discountAmount)}</span></div>`
                 : ''
             }
+            ${Number(tx.scEligible) > 0 ? `<div class="border border-dashed border-slate-400 rounded p-1.5 mt-1 text-[10px] space-y-0.5">
+              <div class="font-bold">SC / PWD DISCOUNT (RA 9994 / RA 10754)</div>
+              ${(tx.scPeople || []).map(p => `<div>${escHtml(p.name)}, ID ${escHtml(p.id)}</div>`).join('')}
+              <div class="flex justify-between"><span>Discounted share${Number(tx.scDiners) > Number(tx.scHolders) ? ` (${tx.scHolders} of ${tx.scDiners})` : ''}:</span><span>${formatPHP(tx.scEligible)}</span></div>
+              <div class="flex justify-between"><span>Less 12% VAT:</span><span>-${formatPHP(tx.vatLess)}</span></div>
+              <div class="flex justify-between"><span>VAT-exempt sale:</span><span>${formatPHP(tx.scVatExempt)}</span></div>
+              <div class="flex justify-between"><span>Less 20% discount:</span><span>-${formatPHP(tx.scDiscount)}</span></div>
+              <div class="pt-3">Signature: ____________________</div></div>` : ''}
             <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-300">
               <span>TOTAL DUE:</span>
               <span>${formatPHP(tx.netAmount)}</span>
             </div>
             <div class="flex justify-between pt-1"><span>Settlement:</span><span class="font-bold">${tx.paymentMethod}</span></div>
+            ${isSplitTx(tx) ? tx.payments.map(x => `<div class="flex justify-between"><span>&nbsp;&nbsp;${escHtml(x.method)}:</span><span>${formatPHP(x.amount)}</span></div>`).join('') : ''}
             ${tx.cashTendered ? `<div class="flex justify-between"><span>Cash Tendered:</span><span>${formatPHP(tx.cashTendered)}</span></div>` : ''}
             ${tx.cashChange ? `<div class="flex justify-between"><span>Change:</span><span>${formatPHP(tx.cashChange)}</span></div>` : ''}
             ${tx.arAccount ? `<div class="flex justify-between"><span>Charged To:</span><span>${tx.arAccount}</span></div>` : ''}
@@ -8527,12 +8676,12 @@
       const regular = sales.filter(t => !takeouts.includes(t));
       const amt = (t, kind) => {
         if (t.voided) return '';
-        if (kind === 'cash') return P(t.paymentMethod === 'Cash' ? roomReceivedNow(t) : 0);
-        if (kind === 'dig') return P(isDigital(t.paymentMethod) ? roomReceivedNow(t) : 0);
+        if (kind === 'cash') return P(payAmt(t, 'Cash', roomReceivedNow));
+        if (kind === 'dig') return P(payAmt(t, isDigital, roomReceivedNow));
         return P(isChargedMethod(t.paymentMethod) ? receivedNow(t) : 0);
       };
       const strike = t => t.voided ? 'text-decoration:line-through;color:#666;' : '';
-      const tot = (arr, kind) => T(sum(arr.filter(t => !t.voided), t => kind === 'cash' ? (t.paymentMethod === 'Cash' ? roomReceivedNow(t) : 0) : kind === 'dig' ? (isDigital(t.paymentMethod) ? roomReceivedNow(t) : 0) : (isChargedMethod(t.paymentMethod) ? receivedNow(t) : 0)));
+      const tot = (arr, kind) => T(sum(arr.filter(t => !t.voided), t => kind === 'cash' ? payAmt(t, 'Cash', roomReceivedNow) : kind === 'dig' ? payAmt(t, isDigital, roomReceivedNow) : (isChargedMethod(t.paymentMethod) ? receivedNow(t) : 0)));
       const take = block('Take Outs', ['Items', 'Cash', 'Gcash', 'A/R / Room'],
         takeouts.map(t => `<tr>${cell(escHtml(t.id) + ' ' + escHtml(t.detail), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
         ['Total', tot(takeouts, 'cash'), tot(takeouts, 'dig'), tot(takeouts, 'ar')], 12);
@@ -8655,7 +8804,7 @@
 
       // 3. Payment method summary
       const tender = {};
-      live.forEach(t => { if (t.source === 'A/R Collection') return; tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
+      live.forEach(t => { if (t.source === 'A/R Collection') return; if (isSplitTx(t)) { const c = payAmt(t, 'Cash', x => x.netAmount); tender.Cash = (tender.Cash || 0) + c; tender.GCash = (tender.GCash || 0) + (t.netAmount - c); return; } tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
       const arPay = live.filter(t => t.source === 'A/R Collection').reduce((s, t) => s + t.netAmount, 0);
       const dayCol = (appState.collections || []).filter(c => c.date === targetDate);
       const colTotal = dayCol.reduce((s, c) => s + (Number(c.amount) || 0), 0);
