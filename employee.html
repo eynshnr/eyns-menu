@@ -56,9 +56,14 @@
   @keyframes slide { 0% { left:-35%; } 100% { left:100%; } }
   #busy { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:90; background:#064e3b; color:#fff; padding:9px 16px; border-radius:12px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.25); max-width:90vw; }
   #busy.write { background:#92400e; }
+  #busy-scrim { position:fixed; inset:0; z-index:95; background:rgba(15,23,42,.45); display:flex; align-items:center; justify-content:center; padding:16px; cursor:progress; opacity:0; animation:bsIn .15s ease-out .25s forwards; }   /* it blocks every press at once, and only shows if the wait is longer than a quarter of a second */
+  #busy-scrim .bs-card { background:#fff; border-radius:16px; padding:22px 26px; text-align:center; width:min(340px,100%); box-shadow:0 12px 40px rgba(0,0,0,.3); }
+  #busy-scrim .spin.big { width:38px; height:38px; border-width:5px; border-color:#fde7c8; border-top-color:#d9731a; margin:0 auto 12px; display:block; }
+  #bs-txt { font-weight:800; font-size:16px; } #bs-sub { margin-top:4px; font-size:13px; color:#64748b; }
+  @keyframes bsIn { to { opacity:1; } }
   .spin { width:16px; height:16px; border:3px solid rgba(255,255,255,.45); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; flex:none; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation:none; border-top-color:rgba(255,255,255,.45); } #progress::after { animation:none; width:100%; left:0; } }
+  @media (prefers-reduced-motion: reduce) { #busy-scrim { animation:none; opacity:1; } #busy-scrim .spin.big { animation:none; } .spin { animation:none; border-top-color:rgba(255,255,255,.45); } #progress::after { animation:none; width:100%; left:0; } }
   body.is-busy .btn, body.is-busy .tab { pointer-events:none; opacity:.55; }
   body.is-busy { cursor:progress; }
   body { font-variant-numeric: tabular-nums; }
@@ -158,6 +163,7 @@
 </head>
 <body>
 <div id="progress" class="hidden"></div>
+<div id="busy-scrim" class="hidden" role="alertdialog" aria-live="assertive" aria-label="Working"><div class="bs-card"><span class="spin big"></span><div id="bs-txt">Working…</div><div id="bs-sub">Please wait. Do not press anything.</div></div></div>
 <div id="busy" class="hidden" role="status" aria-live="polite"><span class="spin"></span><span id="busy-txt">Working…</span></div>
 
 <div id="screen-setup" class="login hidden">
@@ -190,6 +196,7 @@
     </div>
     <div class="sp"></div>
     <span class="sub" id="who"></span>
+    <a class="btn" href="apps.html" style="text-decoration:none;color:inherit" title="Back to the list of apps">All apps</a>
     <button class="btn" onclick="signOut()">Sign out</button>
   </div>
 
@@ -227,6 +234,8 @@
   </div>
 
   <div class="wrap hidden" id="v-ros">
+    <div id="req-box"></div>
+    <div id="note-box"></div>
     <div class="card">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Who is on duty</b>
         <button class="btn" onclick="rosMove(-1)">Previous week</button><b id="ros-range"></b><button class="btn" onclick="rosMove(1)">Next week</button><button class="btn" onclick="rosToday()">This week</button>
@@ -284,6 +293,8 @@
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="dy-modal" class="tm-back hidden"><div class="tm-box" style="width:min(1040px,100%)"><div id="dy-body"></div></div></div>
 <div id="ot-modal" class="tm-back hidden" style="z-index:80"><div class="tm-box" style="width:min(720px,100%)"><div id="ot-body"></div></div></div>
+<div id="rq-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(480px,100%)"><div id="rq-body"></div></div></div>
+<div id="pin-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(440px,100%)"><div id="pin-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -308,20 +319,24 @@ function ssSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionSt
 // Screens you have already opened stay filled in. Switching back to them is instant; they refresh in the background only when the data is older than 90 seconds or something was saved.
 let TAB_AT = {}, BUSY = 0;
 function tabFresh(k) { return TAB_AT[k] && Date.now() - TAB_AT[k] < 90000; }
-let BUSY_WRITE = 0, BUSY_T = null, BUSY_LBL = '', BUSY_SHOWN = false, SHOW_T = null;
+let BUSY_WRITE = 0, BUSY_T = null, BUSY_T2 = null, BUSY_LBL = '', BUSY_SHOWN = false, SHOW_T = null;
 /** Shows that something is happening. A write (saving, finalizing, sending) also blocks the buttons so nothing is pressed twice. */
 function busy(on, label, write) {
-  const was = BUSY;
   BUSY += on ? 1 : -1; if (BUSY < 0) BUSY = 0; if (write) BUSY_WRITE += on ? 1 : -1; if (BUSY_WRITE < 0) BUSY_WRITE = 0;
-  const b = $('busy'), pr = $('progress'), tx = $('busy-txt');
+  const b = $('busy'), pr = $('progress'), tx = $('busy-txt'), sc = $('busy-scrim');
   if (on && label) BUSY_LBL = label;
-  // The message box shows only while saving, finalizing or sending. Reading never shows it. The thin green line shows only for the few reads started by a button.
-  if (b) { b.classList.toggle('hidden', BUSY_WRITE <= 0); b.classList.toggle('write', BUSY_WRITE > 0); if (tx) tx.textContent = (BUSY_LBL || 'Working…') + (BUSY_WRITE > 0 ? ' Please wait.' : ''); }
+  // Saving, finalizing and sending put up a centered box that blocks every press until the answer comes. Reads show the small bar and message at the top, which never blocks.
+  if (sc) { sc.classList.toggle('hidden', BUSY_WRITE <= 0); if ($('bs-txt')) $('bs-txt').textContent = BUSY_LBL || 'Working…'; if ($('bs-sub') && BUSY_WRITE <= 0) $('bs-sub').textContent = 'Please wait. Do not press anything.'; }
+  if (b) { b.classList.toggle('hidden', BUSY <= 0 || BUSY_WRITE > 0); b.classList.remove('write'); if (tx) tx.textContent = BUSY_LBL || 'Working…'; }
   if (pr) pr.classList.toggle('hidden', BUSY <= 0);
   document.body.classList.toggle('is-busy', BUSY_WRITE > 0);
-  clearTimeout(BUSY_T); if (BUSY > 0) BUSY_T = setTimeout(() => { const t = $('busy-txt'); if (t && BUSY > 0) t.textContent = (BUSY_LBL || 'Working…') + ' Still working. Please keep this page open.'; }, 5000); else BUSY_LBL = '';
+  clearTimeout(BUSY_T); clearTimeout(BUSY_T2);
+  if (BUSY > 0) {
+    BUSY_T = setTimeout(() => { if (BUSY <= 0) return; const m = 'Still working. Please keep this page open.'; if (BUSY_WRITE > 0) { if ($('bs-sub')) $('bs-sub').textContent = m; } else if ($('busy-txt')) $('busy-txt').textContent = (BUSY_LBL || 'Working…') + ' ' + m; }, 5000);
+    BUSY_T2 = setTimeout(() => { if (BUSY <= 0) return; const m = 'This is taking longer than usual. Check your internet. Nothing you typed is lost.'; if (BUSY_WRITE > 0) { if ($('bs-sub')) $('bs-sub').textContent = m; } else if ($('busy-txt')) $('busy-txt').textContent = m; }, 20000);
+  } else BUSY_LBL = '';
 }
-const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
+const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', emp_pin_set: 'Saving the PIN…', emp_pin_clear: 'Removing access…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data, bg) {
   let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
@@ -336,7 +351,10 @@ async function api0(action, data) {
 }
 /** Reads are silent: the screen keeps showing what it has and updates when the answer arrives. Pass bar = true only for a read the person asked for with a button. */
 async function apiGet(action, params, bar) {
-  if (bar) busy(true, BUSY_TEXT[action] || 'Loading…'); try { return await apiGet0(action, params); } finally { if (bar) busy(false); }
+  // bar = true: show the message at once. bar = false: stay silent (background refresh). Otherwise show it only if the wait passes a second, so quick reads do not flicker.
+  let on = false, t = null; const start = () => { if (!on) { on = true; busy(true, BUSY_TEXT[action] || 'Loading…'); } };
+  if (bar === true) start(); else if (bar !== false) t = setTimeout(start, 1000);
+  try { return await apiGet0(action, params); } finally { clearTimeout(t); if (on) busy(false); }
 }
 async function apiGet0(action, params) {
   const q = new URLSearchParams(Object.assign({ action, token: TOKEN, _t: Date.now() }, params || {}));
@@ -366,11 +384,12 @@ async function doLogin(ev) {
 function signOut(expired) { TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); if (expired) toast('Please sign in again.', true); start(); }
 async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
-  await loadEmployees(); await loadRuns(); renderEmployees();
+  await loadEmployees(); await loadRuns(); renderEmployees(); await loadSchedChanges();
   renderRun();   // no week opens by itself: the list of weeks is shown, and you press Open
   { const ob = outGet(); let any = false; Object.keys(ob).forEach(k => { if (ob[k].err) { delete ob[k].err; any = true; } }); if (any) outPut(ob); }   // anything the sheet refused earlier is sent once more
   offerDraft(); syncKick();
   showTab('pay');
+  setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
 function showTab(t) {
   ['pay', 'ros', 'emp', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
@@ -378,9 +397,96 @@ function showTab(t) {
   if (t === 'pay' && cur) schedCatchUpAll(false, false);   // a schedule edited on another tab shows up here
   if (t === 'mon') loadMonths();
   if (t === 'rec') loadRecords();
-  if (t === 'ros') loadRoster();
+  if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
 }
 window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || outCount()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ============================================================ employee portal: requests from employees, and portal PINs
+const REQ_DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event', s: 'Styling' };
+let REQS = { pending: [], done: [] }, RQM = null, PINM = null;
+const reqNow = x => x.absent ? 'Day off (approved)' : x.c ? (REQ_DUTY[x.c] || '') + ', ' + shiftLabel(x) : 'Day off';
+const reqWhat = r => r.kind === 'absent' ? 'Day off' : (REQ_DUTY[r.duty] || '') + ', ' + shiftLabel({ s: r.shift, st: r.st, en: r.en });
+async function loadRequests(quiet) {
+  const o = await apiGet('requests', null, quiet === true ? false : undefined); if (!o || !o.ok) { return; }
+  REQS = { pending: o.pending || [], done: o.done || [] }; renderRequests();
+}
+function renderRequests() {
+  const n = REQS.pending.length, tb = $('tab-ros'); if (tb) tb.textContent = n ? 'Schedule (' + n + ')' : 'Schedule';
+  const box = $('req-box'); if (!box) return;
+  if (!n && !REQS.done.length) { box.innerHTML = ''; return; }
+  const row = r => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${esc(r.name)}</b><span>${esc(fmtDay(r.date))}</span><span class="sp"></span>
+      <button class="btn pri" onclick="openDecide('${esc(r.id)}','approve')" ${r.locked ? 'disabled title="That pay week is finalized"' : ''}>Approve</button><button class="btn" onclick="openDecide('${esc(r.id)}','decline')">Decline</button></div>
+    <div style="margin-top:4px">Now: <b>${esc(reqNow(r.now || { c: '' }))}</b> &nbsp;Wants: <b>${esc(reqWhat(r))}</b></div>
+    <div class="note">Reason: ${esc(r.reason)}</div>${r.locked ? '<div class="note" style="color:#b4232c;font-weight:700">That pay week is finalized. Decline it, or reopen the week first.</div>' : ''}</div>`;
+  const done = d => `<div class="note" style="margin-top:4px"><b>${esc(d.name)}</b> ${esc(fmtDay(d.date))}: ${esc(reqWhat(d))}. <b>${esc(d.status)}</b> by ${esc(d.decidedBy || 'the employee')}${d.note ? ' (' + esc(d.note) + ')' : ''}</div>`;
+  box.innerHTML = `<div class="card" style="margin-bottom:10px;border-color:${n ? '#F5A524' : 'var(--line)'}"><b>Employee requests</b> <span class="note">${n ? n + ' waiting for you' : 'Nothing waiting'}</span>
+    ${REQS.pending.map(row).join('')}${REQS.done.length ? `<details style="margin-top:10px"><summary class="note" style="cursor:pointer">Recent answers (${REQS.done.length})</summary>${REQS.done.map(done).join('')}</details>` : ''}</div>`;
+}
+/** Labels for busy or special dates (Valentine's Day, Mother's Day, a big event). Employees see them in the portal. */
+let DAYNOTES = {};
+async function loadNotes() { const o = await apiGet('daynotes'); if (!o || !o.ok) return; setNotes(o.notes); }
+function setNotes(list) { DAYNOTES = {}; (list || []).forEach(n => { DAYNOTES[n.date] = n.label; }); renderNotes(); renderRoster(); }
+function renderNotes() {
+  const box = $('note-box'); if (!box) return; const today = localToday(), list = Object.keys(DAYNOTES).sort().filter(d => d >= today);
+  box.innerHTML = `<div class="card" style="margin-bottom:10px"><b>Busy days and notices</b> <span class="note">Label a date so employees see it on their schedule and the Team tab (for example Valentine's Day: full house). Then change the schedule for that day as you need.</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center"><input type="date" id="nt-date" min="${today}" style="padding:7px;border:1px solid var(--line);border-radius:9px"><input id="nt-label" maxlength="60" placeholder="Label, for example Valentine's Day: full house" onkeydown="if(event.key==='Enter')addNote()" style="flex:1;min-width:220px;padding:8px;border:1px solid var(--line);border-radius:9px"><button class="btn pri" onclick="addNote()">Add label</button></div>
+    ${list.length ? '<div style="margin-top:8px">' + list.map(d => `<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)"><b style="min-width:110px">${esc(fmtDay(d))}</b><span style="flex:1">${esc(DAYNOTES[d])}</span><button class="btn" onclick="removeNote('${d}')">Remove</button></div>`).join('') + '</div>' : ''}</div>`;
+}
+async function addNote() {
+  const d = $('nt-date').value, l = $('nt-label').value.trim(); if (!d) { toast('Pick the date.', true); return; } if (!l) { toast('Type the label.', true); return; }
+  const o = await api('daynote_save', { date: d, label: l }); if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); return; }
+  setNotes(o.notes); toast('Label saved. Employees can see it now.');
+}
+async function removeNote(d) { const o = await api('daynote_save', { date: d, label: '' }); if (!o.ok) { toast(o.error || 'Could not remove.', true); return; } setNotes(o.notes); }
+function fmtDay(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+function openDecide(id, decision) {
+  const r = REQS.pending.find(x => x.id === id); if (!r) return;
+  RQM = { r, decision, name: lsGet('eyns_emp_apprname'), pin: '', note: '' }; $('rq-modal').classList.remove('hidden'); renderDecide();
+  setTimeout(() => { const f = $(RQM && RQM.name ? 'rq-pin' : 'rq-name'); if (f) f.focus(); }, 50);
+}
+function closeDecide() { $('rq-modal').classList.add('hidden'); RQM = null; }
+function renderDecide() {
+  const q = RQM, r = q.r, ap = q.decision === 'approve';
+  $('rq-body').innerHTML = `<h3 style="margin:0 0 4px">${ap ? 'Approve' : 'Decline'} request</h3>
+    <div><b>${esc(r.name)}</b>, ${esc(fmtDay(r.date))}</div><div class="note">Now: ${esc(reqNow(r.now || { c: '' }))}. Wants: ${esc(reqWhat(r))}. Reason: ${esc(r.reason)}</div>
+    ${ap ? '<div class="note" style="margin-top:6px">This becomes an approved change on the Schedule. Any open draft week follows it.</div>' : `<label style="display:block;margin-top:10px"><b>Message to the employee</b> <span class="note">(optional)</span><input id="rq-note" value="${esc(q.note)}" maxlength="200" oninput="RQM.note=this.value" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>`}
+    <label style="display:block;margin-top:10px"><b>Admin name</b><input id="rq-name" value="${esc(q.name)}" autocomplete="username" oninput="RQM.name=this.value" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
+    <label style="display:block;margin-top:8px"><b>Admin PIN</b><input id="rq-pin" type="password" inputmode="numeric" autocomplete="current-password" value="${esc(q.pin)}" oninput="RQM.pin=this.value" onkeydown="if(event.key==='Enter')confirmDecide()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
+    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeDecide()">Close</button><button class="btn ${ap ? 'pri' : 'danger'}" id="rq-go" onclick="confirmDecide()">${ap ? 'Approve' : 'Decline'}</button></p>`;
+}
+async function confirmDecide() {
+  const q = RQM; if (!q) return; if (!q.name.trim() || !q.pin) { toast('Enter the admin name and PIN.', true); return; }
+  const o = await api('req_decide', { id: q.r.id, decision: q.decision, name: q.name.trim(), pin: q.pin, note: q.note });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); if (RQM) { RQM.pin = ''; renderDecide(); } return; }
+  lsSet('eyns_emp_apprname', q.name.trim()); closeDecide(); toast(o.status === 'Approved' ? 'Approved. The Schedule is updated.' : 'Declined.');
+  schedChanges = []; await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); await loadRequests();
+}
+function openPin(i) {
+  const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
+  PINM = { i, pin: '' }; $('pin-modal').classList.remove('hidden'); renderPin(); setTimeout(() => { const f = $('pn-pin'); if (f) f.focus(); }, 50);
+}
+function closePin() { $('pin-modal').classList.add('hidden'); PINM = null; }
+function renderPin() {
+  const e = employees[PINM.i];
+  $('pin-body').innerHTML = `<h3 style="margin:0 0 4px">Portal PIN for ${esc(e.name)}</h3>
+    <div class="note">${e.hasPin ? 'This person can sign in to the portal. Type a new PIN to replace the old one, or remove access.' : 'Choose a PIN so this person can sign in to the portal and request schedule changes.'} The PIN is 4 to 8 digits. They sign in with their name as written on the Employees tab.</div>
+    ${e.posLogin ? '<div class="note" style="margin-top:6px;color:#1f7a4d;font-weight:700">This person also has a POS account (matched by name or "Name in POS"). Their POS name and PIN already work on the portal. Removing the portal PIN does not stop that. To stop it, turn the account off in the POS staff list.</div>' : '<div class="note" style="margin-top:6px">No POS account matches this name. If they are a cashier, check the POS name is typed under "Name in POS" (More details).</div>'}
+    <label style="display:block;margin-top:10px"><b>${e.hasPin ? 'New PIN' : 'PIN'}</b><input id="pn-pin" inputmode="numeric" maxlength="8" autocomplete="off" oninput="PINM.pin=this.value.replace(/\\D/g,'');this.value=PINM.pin" onkeydown="if(event.key==='Enter')savePin()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
+    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${e.hasPin ? '<button class="btn danger" onclick="clearPin()">Remove access</button><span class="sp"></span>' : ''}<button class="btn" onclick="closePin()">Close</button><button class="btn pri" onclick="savePin()">Save PIN</button></p>`;
+}
+async function savePin() {
+  const m = PINM; if (!m) return; if (!/^\d{4,8}$/.test(m.pin)) { toast('The PIN must be 4 to 8 digits.', true); return; }
+  const e = employees[m.i], o = await api('emp_pin_set', { empId: e.id, pin: m.pin });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); return; }
+  e.hasPin = true; closePin(); renderEmployees(); toast('Portal PIN saved for ' + e.name + '.');
+}
+async function clearPin() {
+  const m = PINM; if (!m) return; const e = employees[m.i]; if (!confirm('Remove portal access for ' + e.name + '?')) return;
+  const o = await api('emp_pin_clear', { empId: e.id }); if (!o.ok) { toast(o.error || 'Could not remove.', true); return; }
+  e.hasPin = false; closePin(); renderEmployees(); toast('Portal access removed.');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (RQM) closeDecide(); else if (PINM) closePin(); } });
 
 // ============================================================ employees
 async function loadEmployees() {
@@ -414,7 +520,7 @@ function empRow(e, i) {
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
     <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
-    <td><button class="btn pri" onclick="saveEmp(${i})">Save</button></td></tr>`;
+    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openPin(${i})" title="PIN for the employee portal">${e.hasPin ? 'Portal PIN: on' : e.posLogin ? 'Portal: POS login' : 'Portal PIN'}</button>` : ''}</td></tr>`;
 }
 const EVENT_MULT = 1.5;
 const r2c = x => Math.round((+x || 0) * 100) / 100;
@@ -487,7 +593,7 @@ function blankLine(e, carry, start) {
   const last = (carry.last || {})[e.id] || {};
   const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], sty: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateSty: e.rateStyling || 0, rateEv: evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }), bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
-    prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [], otRule: 2 } };
+    prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [], otRule: 3 } };
   const eff = start ? Array.from({ length: 7 }, (_, k) => effDay(e, addDays(start, k))) : [];
   if (eff.some(t => t.c)) {   // follow the usual schedule, and any approved change, until it is changed
     line.inputs.days = eff.map(t => ({ c: t.c || '', s: t.c ? (t.s || e.shift || '') : '', st: t.st || '', en: t.en || '', v: t.v || '', c2: '', s2: '', i: '', o: '', n: t.ch ? changeNote(t.ch) : '' }));
@@ -519,19 +625,23 @@ async function openRun(id) {
   cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
+  if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
   const fixed = cur.status === 'Finalized' ? 0 : schedCatchUpAll(false, false); if (fixed) $('pay-msg').innerHTML = `<div class="ok">${fixed} missing shift(s) or rate(s) were filled in from the Schedule and the Employees tab.</div>`;
 }
-const OT_MIN = 3, OT_DIV = 9, OT_MULT = 1.3;   // overtime: from 3 hours after the shift; hourly pay = day rate / 9 x 1.3 (a shift is 9 hours)
+const OT_MIN = 3, OT_DIV = 9, OT_MULT = 1.25, OT_MULT_OLD = 1.3, OT_HRS = 9, OT_PREM = 1.25;   // overtime: from 3 hours after the shift; hourly pay = day rate / 9, x1.25 only after 12 midnight (weeks finalized before this rule keep x1.3 on every hour)
 /** Overtime needs the admin: each day with 3 or more overtime hours is approved or declined in the approval window, with the admin's PIN.
  *  'ok' approved, 'no' declined (not paid), 'pending' waiting. An approval counts only for the hours it was given for. Weeks approved the old way (a typed name for the whole week) still count as approved. */
 function otDays(i) { const a = []; (i.ot || []).forEach((h, j) => { if ((+h || 0) >= OT_MIN) a.push(j); }); return a; }
 function otState(i, j) {
   if ((+(i.ot || [])[j] || 0) < OT_MIN) return 'none';
   const a = (i.otAppr || [])[j]; if (a && a.by && (a.st === 'ok' || a.st === 'no') && +a.h === +i.ot[j]) return a.st;
-  return String(i.otBy || '').trim() ? 'ok' : 'pending';
+  return String(i.otBy || '').trim() && !(+i.otRule >= 2) ? 'ok' : 'pending';   // a typed name counts only for weeks finalized the old way
 }
 function otPending(i) { return otDays(i).filter(j => otState(i, j) === 'pending'); }
-function otNames(i) { const n = [...new Set(otDays(i).filter(j => otState(i, j) === 'ok').map(j => ((i.otAppr || [])[j] || {}).by).filter(Boolean))]; if (!n.length && String(i.otBy || '').trim()) n.push(String(i.otBy).trim()); return n.join(', '); }
+function otNames(i) { const n = [...new Set(otDays(i).filter(j => otState(i, j) === 'ok').map(j => ((i.otAppr || [])[j] || {}).by).filter(Boolean))]; if (!n.length && String(i.otBy || '').trim() && !(+i.otRule >= 2)) n.push(String(i.otBy).trim()); return n.join(', '); }
+/** A shift longer than 12 hours almost always means AM and PM were mixed up on the start or end time (for example 5:30pm to 12pm instead of 12am). */
+function longShift(x) { const o = []; ['', '2'].forEach(n => { const sh = x && x.c && shiftOf(x, n); if (sh && sh.e - sh.s > 720) o.push(sh); }); return o[0] || null; }
+const longShiftMsg = sh => `<b style="color:#be123c">This shift is ${r2((sh.e - sh.s) / 60)} hours long (${t12(sh.s)} to ${t12(sh.e)} the next day). Check AM or PM of the end time: press Change in Schedule.</b>`;
 /** Days worked (a duty and a shift) that have no Time in or no Time out. A day off or an approved absence has no duty, so it is not listed. */
 function missingTimes(i) { if (!isTimed(i)) return []; const o = []; (i.days || []).slice(0, 7).forEach((x, j) => { if (x && x.c && segs(x).length && (toMin(x.i) == null || toMin(x.o) == null)) o.push(j); }); return o; }
 
@@ -623,12 +733,13 @@ const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIF
 const DUTY_BG = { r: '#dcfce7', p: '#fef3c7', e: '#ede9fe', s: '#fce7f3' }, DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
 function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
 async function loadSchedChanges() {
-  if (tabFresh('sch') && schedChanges.length) return true;
-  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes; TAB_AT.sch = Date.now();
+  if (tabFresh('sch') && schedChanges.length) { SCHED_OK = true; return true; }
+  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes; TAB_AT.sch = Date.now(); SCHED_OK = true;
   Object.values(outGet()).forEach(it => {   // changes still waiting on this device count right away
     if (it.action === 'sched_save') { const d = it.data; if (!schedChanges.some(z => z.id === d.id)) { schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) z.status = 'Replaced'; }); schedChanges.push(Object.assign({}, d, { status: 'Active', name: (employees.find(e => e.id === d.empId) || {}).name || '' })); } }
     else if (it.action === 'sched_cancel') { const z = schedChanges.find(x => x.id === it.data.id); if (z) z.status = 'Cancelled'; }
   });
+  if (cur && cur.status !== 'Finalized' && followSchedule()) { dirty = true; stashDraft(); renderRun(); }   // an open week follows the Schedule
   return true;
 }
 function activeChange(empId, date) { return schedChanges.filter(x => x.status === 'Active' && x.empId === empId && x.date === date).pop() || null; }
@@ -683,7 +794,7 @@ function renderRoster() {
   const act = everyone.filter(e => !rosRole || roleOf(e) === rosRole), grouped = hasRoles && rosGrp === 'role';
   const roleList = ROLES.filter(r => act.some(e => roleOf(e) === r));
   const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.v && x.v !== 1 ? ' (' + x.v + ' day)' : '');
-  const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div></th>`;
+  const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div>${DAYNOTES[d] ? `<div class="rsub" style="color:#C84A16;font-weight:700">${esc(DAYNOTES[d])}</div>` : ''}</th>`;
   const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
   const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
   // a chip takes its color from the person's role; the duty is a small tag (restaurant has none)
@@ -782,6 +893,7 @@ function saveChange() {
   if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
   const e = employees.find(z => z.id === CHG.empId); if (!e) return;
   if (CHG.kind === 'work' && !shiftOf(CHG, '')) { toast('Choose the shift, or enter the start and end times.', true); return; }
+  { const sh = CHG.kind === 'work' ? shiftOf(CHG, '') : null; if (sh && sh.e - sh.s > 720 && !confirm('This shift is ' + r2((sh.e - sh.s) / 60) + ' hours long (' + t12(sh.s) + ' to ' + t12(sh.e) + ' the next day).\n\nIs the end time AM or PM correct? 12:00 AM is midnight, 12:00 PM is noon.\n\nPress OK to keep it, or Cancel to fix it.')) return; }
   const id = 'SC-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, '0');
   const work = CHG.kind === 'work';
   if (work) {   // the Reason is free text: catch a reason that names a different duty than the Duty box
@@ -820,6 +932,7 @@ function dayBits(x, f) {
   else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: no overtime`);
   if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
   { const mi = toMin(x.i) == null, mo = toMin(x.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
+  { const ls = longShift(x); if (ls) bits.unshift(longShiftMsg(ls)); }
   return bits.length ? bits.join('<br>') : '<span style="color:#047857">On time</span>';
 }
 function openDay(k) {
@@ -865,11 +978,11 @@ function renderOtApproval() {
     const pay = otDayPay(x, j), a = (x.otAppr || [])[j], st = otState(x, j), pk = OTM.pick[j];
     const was = (st === 'ok' || st === 'no') && a && a.by ? `<div class="note">${st === 'ok' ? 'Approved' : 'Declined'} by ${esc(a.by)}</div>` : (st === 'ok' ? `<div class="note">Approved by ${esc(x.otBy)}</div>` : '');
     const btn = (v, t, on, col) => `<button class="btn" ${fin ? 'disabled' : ''} style="${on ? 'background:' + col + ';color:#fff;border-color:' + col + ';font-weight:700' : ''}" onclick="otPick(${j},'${v}')">${t}</button>`;
-    return `<tr><td style="white-space:nowrap"><b>${dow(date)}</b> ${fmtD(date)}</td><td>${DUTY[(x.otDuty || [])[j]] || ''}</td><td>${b0 != null ? 'Out ' + t12(b0) : ''}${end != null ? '<div class="note">shift ended ' + t12(end) + '</div>' : ''}</td><td style="text-align:right"><b>${x.ot[j]} hr</b>${+x.otRule >= 2 && +(x.otN || [])[j] > 0 ? '<div class="note">' + x.otN[j] + ' hr after 12am (x' + OT_MULT + ')</div>' : ''}</td><td style="text-align:right">${P(pay)}</td><td style="white-space:nowrap">${btn('ok', 'Approve', pk === 'ok', '#047857')} ${btn('no', 'Decline', pk === 'no', '#be123c')}${was}</td></tr>`;
+    return `<tr><td style="white-space:nowrap"><b>${dow(date)}</b> ${fmtD(date)}</td><td>${DUTY[(x.otDuty || [])[j]] || ''}</td><td>${b0 != null ? 'Out ' + t12(b0) : ''}${end != null ? '<div class="note">shift ended ' + t12(end) + '</div>' : ''}</td><td style="text-align:right"><b>${x.ot[j]} hr</b></td><td style="text-align:right">${P(pay)}</td><td style="white-space:nowrap">${btn('ok', 'Approve', pk === 'ok', '#047857')} ${btn('no', 'Decline', pk === 'no', '#be123c')}${was}</td></tr>`;
   }).join('');
   const total = r2(js.filter(j => OTM.pick[j] === 'ok' || (!OTM.pick[j] && otState(x, j) === 'ok')).reduce((a, j) => a + otDayPay(x, j), 0));
   $('ot-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Overtime approval: ${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><span class="sp"></span><button class="btn" onclick="closeOtApproval()">Close</button></div>
-    <p class="note" style="margin:6px 0">Overtime is paid on the person's regular day rate (${P(rate)} ÷ ${OT_DIV} = ${P(r2(rate / OT_DIV))} per hour), also on event and styling days. Only the hours after 12 midnight are paid x${OT_MULT} (${P(r2(rate / OT_DIV * OT_MULT))} per hour). A declined day is not paid.</p>
+    <p class="note" style="margin:6px 0">Overtime is paid per hour at the person's regular day rate ÷ ${OT_HRS} × ${OT_PREM}: ${P(rate)} ÷ ${OT_HRS} × ${OT_PREM} = <b>${P(r2(rate / OT_HRS * OT_PREM))}</b> an hour, also on event and styling days. It counts only from 3 full hours after the shift ends. A declined day is not paid.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Time out</th><th>Overtime</th><th>Pay</th><th>Decision</th></tr>${rows}</table></div>
     <p style="margin:8px 0 0">Approved overtime pay: <b>${P(total)}</b></p>
     ${fin ? '' : `<div style="margin-top:10px;padding:10px;border:1px solid #cbd5d1;border-radius:10px;background:#f8faf9"><b>Admin approval</b><br><span class="note">Only an owner account can approve. The admin types their own name and PIN (the same ones used to sign in).</span>
@@ -934,9 +1047,32 @@ function schedCatchUpAll(emptyToo, show, forceRates) {
   return d + r;
 }
 function updateRates() { if (!cur || cur.status === 'Finalized') return; if (!confirm('Bring every rate in this week up to date with the Employees tab?\n\nA rate you typed by hand for this week will be replaced.')) return; schedCatchUpAll(false, true, true); }
+/** A week keeps the duty and shift it was made with. If the Schedule was changed after that, the day still shows the old shift. These are the days where the two differ. */
+const schedDiff = (x, t) => !!(x && t && x.c && t.c && (x.c !== t.c || (x.s || '') !== (t.s || '') || (t.s === 'c' && ((x.st || '') !== (t.st || '') || (x.en || '') !== (t.en || '')))));
+function schedMismatch(l) { const e = employees.find(z => z.id === l.empId); if (!e || !Array.isArray(l.inputs.days)) return []; const o = []; l.inputs.days.forEach((x, k) => { const t = effDay(e, addDays(cur.start, k)); if (schedDiff(x, t)) o.push({ k, x, t }); }); return o; }
+function useSched(m) { const { x, t } = m; Object.assign(x, { c: t.c, s: t.s || '', st: t.st || '', en: t.en || '', v: t.v || '' }); x.n = t.ch ? changeNote(t.ch) : ''; }
+function tmSyncDay(j) { const l = cur.lines[TM], m = schedMismatch(l).find(z => z.k === j); if (!m) return; useSched(m); syncDays(l); dirty = true; stashDraft(); renderTimes(); toast('Now follows the Schedule: ' + shiftLabel(m.t) + '.'); }
+/** An open (draft) week follows the Schedule: when the usual schedule or an approved change is different from what a day shows, the day is brought in line. Time in and Time out are never touched, and
+ *  neither is a day that already has times when the Schedule now says off. A finalized week is never changed. A person whose schedule is being edited and not yet saved is skipped. */
+let SCHED_OK = false;
+function followSchedule() {
+  if (!cur || cur.status === 'Finalized' || !SCHED_OK) return 0; let n = 0;
+  cur.lines.forEach(l => {
+    const e = employees.find(z => z.id === l.empId); if (!e || e._dirty || !isTimed(l.inputs)) return; let ch = 0;
+    l.inputs.days.forEach((x, k) => {
+      const t = effDay(e, addDays(cur.start, k));
+      if (t.c) { if (!x.c || schedDiff(x, t)) { useSched({ x, t }); ch++; } }
+      else if (x.c && !x.c2 && !x.i && !x.o) { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', n: '' }); ch++; }
+    });
+    if (ch) { syncDays(l); n += ch; }
+  });
+  return n;
+}
 function tmFillSched() {
   const l = cur.lines[TM], e = employees.find(z => z.id === l.empId); if (!e || (!empSched(e).some(x => x.c) && !schedChanges.some(z => z.empId === e.id && z.status === 'Active'))) { toast('No usual schedule is set for ' + l.empName + '. Set it in the Employees tab.', true); return; }
-  const n = schedCatchUp(l, true); if (n) { dirty = true; stashDraft(); renderTimes(); toast('Filled in ' + n + ' day(s) from the Schedule.'); } else toast('Nothing to update. Every day already follows the Schedule.');
+  let n = schedCatchUp(l, true), d = 0; const mm = schedMismatch(l);
+  if (mm.length && confirm('The Schedule has changed since this week was made. Update these days to the Schedule? Time in and Time out stay.\n\n' + mm.map(m => dow(addDays(cur.start, m.k)) + ' ' + fmtD(addDays(cur.start, m.k)) + ': ' + DUTY[m.x.c] + ' ' + shiftLabel(m.x) + '  ->  ' + DUTY[m.t.c] + ' ' + shiftLabel(m.t)).join('\n'))) { mm.forEach(useSched); d = mm.length; syncDays(l); }
+  if (n || d) { dirty = true; stashDraft(); renderTimes(); toast('Updated ' + (n + d) + ' day(s) from the Schedule.'); } else toast('Nothing to update. Every day already follows the Schedule.');
 }
 function tmClear() { if (!confirm('Clear this person\'s time sheet for the week?')) return; const l = cur.lines[TM]; l.inputs.days = l.inputs.days.map(() => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })); dirty = true; stashDraft(); renderTimes(); }
 /** soft = true while someone is typing a time: only the result cells and totals are refreshed, so the box being typed in is never replaced. */
@@ -956,14 +1092,16 @@ function renderTimes(soft) {
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
       if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
       { const mi = toMin(d.i) == null, mo = toMin(d.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
+      { const ls = longShift(d); if (ls) bits.unshift(longShiftMsg(ls)); }
       res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : 'On time');
     }
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event'], ['s', 'Styling']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
     const two = !!d.c2;
     const e0 = employees.find(z => z.id === l.empId), t0 = e0 ? effDay(e0, days[j]) : { c: '' };
+    const diffNote = !fin && d.c && t0.c && schedDiff(d, t0) ? `<div class="note" style="color:#b45309;white-space:normal;max-width:210px">The Schedule now says <b>${DUTY[t0.c]} ${esc(shiftLabel(t0))}</b>. <button class="btn" style="padding:1px 6px" onclick="tmSyncDay(${j})">Use the Schedule</button></div>` : '';
     const src = t0.ch ? `<div class="note" style="color:#b45309;max-width:170px">${esc(changeNote(t0.ch))}</div>` : '';
-    const dutyCell = d.c ? `<b>${DUTY[d.c]}</b> <span style="color:#334155">${shiftLabel(d)}</span>${src}${two ? '<div style="margin-top:3px">' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) + ' ' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}` : `<span class="note">Off${t0.absent ? ': approved absence' : ''}</span>${t0.ch ? `<div class="note" style="color:#b45309;max-width:200px;white-space:normal">${esc(changeNote(t0.ch))}</div>` : ''}`;
+    const dutyCell = d.c ? `<b>${DUTY[d.c]}</b> <span style="color:#334155">${shiftLabel(d)}</span>${src}${diffNote}${two ? '<div style="margin-top:3px">' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) + ' ' + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}` : `<span class="note">Off${t0.absent ? ': approved absence' : ''}</span>${t0.ch ? `<div class="note" style="color:#b45309;max-width:200px;white-space:normal">${esc(changeNote(t0.ch))}</div>` : ''}`;
     return `<tr><td style="white-space:nowrap"><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n && !t0.ch ? '<div class="note" style="color:#b45309;max-width:150px;white-space:normal">' + esc(d.n) + '</div>' : ''}</td><td style="white-space:nowrap">${dutyCell}</td>
       <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.i) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.o) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'o',this.value)"></td>
       <td id="tm-res-${j}" style="min-width:200px">${res}</td><td style="white-space:nowrap">${d.c && !d.c2 && !fin ? '<button class="btn" style="padding:2px 8px;margin-right:4px" title="Use only when this person really worked a second shift that day, for example event prep and then the event" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : ''}${!fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Absent, a different shift, or an extra day: approved by a manager in the Schedule" onclick="openChange('${esc(l.empId)}','${days[j]}')">Change in Schedule</button>` : ''}</td></tr>`;
@@ -972,7 +1110,7 @@ function renderTimes(soft) {
   const full = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
     <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span></p>
     <div id="tm-flags">${!fin && missingTimes(x).length ? `<div class="warn"><b>${missingTimes(x).length} day(s) still need Time in and Time out:</b> ${missingTimes(x).map(j => dow(days[j])).join(', ')}. The week cannot be finalized until they are filled in. If the person did not work, press <b>Change in Schedule</b> on that day.</div>` : ''}${!fin && otPending(x).length ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>Overtime is waiting for the admin's approval</b> (${otPending(x).map(j => dow(days[j])).join(', ')}).</span><button class="btn" onclick="openOtApproval(TM)">Approve OT</button></div>` : ''}</div>
-    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It is always paid on the person's regular day rate (÷ 9 per hour), also on event and styling days. Only the overtime hours after 12 midnight are paid × 1.3. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
+    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours, and only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). It is always paid at the person's regular day rate ÷ 9 × 1.25 per hour, also on event and styling days. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
     <div id="tm-tot" style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div>${sum(x.sty) ? `<div><b>${sum(x.sty)}</b> styling day(s)</div>` : ''}<div><b>${otCalc(x).hrs}</b> overtime hr(s) = ${P(c.ot)}${otCalc(x).declined ? ' (' + otCalc(x).declined + ' declined)' : ''}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr${grace ? ' (weekly grace used)' : ''}</div><div><b>${hm(underMin)}</b> undertime = ${underHrs} hr</div><div>Deducted for late and undertime: <b>${P(x.late)}</b></div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill in any day or shift that is missing, from the Schedule. Time in and out stay.">Update from Schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
   if (soft && $('tm-tot')) {   // keep the boxes being typed in; refresh only what depends on them
@@ -980,10 +1118,13 @@ function renderTimes(soft) {
     ['tm-tot', 'tm-flags'].concat(x.days.map((d, k) => 'tm-res-' + k)).forEach(id => { const a = t.querySelector('#' + id), b = document.getElementById(id); if (a && b) b.innerHTML = a.innerHTML; });
   } else $('tm-body').innerHTML = full;
 }
-/** Pay for one overtime day: the regular day rate / 9 for each hour, and x1.3 only for the hours after 12 midnight. Weeks finalized before this rule (no otRule) keep the old x1.3 on every hour. */
+/** Pay for one overtime day. Current rule (otRule 3): every approved overtime hour = regular day rate / 9 x 1.25, from a minimum of 3 hours after the shift.
+ *  Weeks finalized under an earlier rule keep it: no otRule = day rate / 9 x 1.3 on every hour; otRule 2 = day rate / 9, x1.25 only after 12 midnight. */
 function otDayPay(i, j) {
-  const h = +(i.ot || [])[j] || 0, rate = +i.rateRest || 0, n = +i.otRule >= 2 ? Math.min(+(i.otN || [])[j] || 0, h) : h;
-  return r2(((h - n) + n * OT_MULT) * rate / OT_DIV);
+  const h = +(i.ot || [])[j] || 0, rate = +i.rateRest || 0, rule = +i.otRule || 1;
+  if (rule >= 3) return r2(h * rate / OT_HRS * OT_PREM);
+  const n = rule === 2 ? Math.min(+(i.otN || [])[j] || 0, h) : h;
+  return r2(((h - n) + n * (rule === 2 ? OT_MULT : OT_MULT_OLD)) * rate / OT_DIV);
 }
 function otCalc(i) {
   let ot = 0, otRest = 0, otEvent = 0, otSty = 0, below = 0, declined = 0, hrs = 0;
@@ -1020,7 +1161,7 @@ function renderRun() {
     const sorted = cur.lines.slice().sort((x, y) => String(x.empName || '').localeCompare(String(y.empName || ''), undefined, { sensitivity: 'base' }));
     if (sorted.some((l, k) => l !== cur.lines[k])) { const was = TM >= 0 ? cur.lines[TM] : null; cur.lines = sorted; if (was) TM = cur.lines.indexOf(was); }
   }
-  if (cur && cur.status !== 'Finalized') cur.lines.forEach(l => { l.inputs.otRule = 2; });   // weeks still open use the current overtime rule (x1.3 only after 12 midnight); finalized weeks keep the rule they were finalized with
+  if (cur && cur.status !== 'Finalized') { cur.lines.forEach(l => { l.inputs.otRule = 3; l.inputs.otBy = ''; }); if (followSchedule()) { dirty = true; stashDraft(); } }   // weeks still open use the current overtime rule (x1.3 only after 12 midnight); finalized weeks keep the rule they were finalized with
   const has = !!cur; $('run-chip').classList.toggle('hidden', !has); $('b-day').disabled = !has; $('b-close').classList.toggle('hidden', !has); $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
   const fin = has && cur.status === 'Finalized';
   $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-del').disabled = !has || fin || !cur.id;
@@ -1036,7 +1177,7 @@ function renderRun() {
   const d1 = d => d.slice(8).replace(/^0/, '');
   const head = `<thead><tr class="r1"><th class="nm" rowspan="2">${esc(fmtRange(cur.start, cur.end))}</th>
     ${GROUPS.filter(grpOn).map(g => `<th colspan="${GRID_CMP ? 2 : 9}" style="background:${g.bg}">${g.t}</th>`).join('')}
-    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends. Paid from 3 hours, once the admin approves it. Pay per hour = regular day rate / 9, also on event and styling days. Only hours after 12 midnight are x1.3">OVERTIME (hours after shift, 3 hrs minimum)</th>
+    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends. Paid from 3 hours, once the admin approves it. Pay per hour = regular day rate / 9 x 1.25, also on event and styling days">OVERTIME (hours after shift, 3 hrs minimum)</th>
     <th rowspan="2" style="background:#cfe6d6">Performance<br>bonus</th><th rowspan="2" style="background:#bfdcc8">SUBTOTAL<br>(gross)</th>
     <th colspan="7" class="c-pink" style="background:#f6d3d6">CASH ADVANCE</th><th colspan="6" style="background:#f6d3d6">DEDUCTIONS</th><th rowspan="2" style="background:#f6d3d6">SUBTOTAL</th><th rowspan="2" style="background:#f6d3d6">PREVIOUS<br>BALANCE</th>
     <th rowspan="2" style="background:#fff08a">NET<br>SALARY</th><th rowspan="2" style="background:#fff08a">DEFERRAL</th><th rowspan="2" style="background:#fff08a">ADJUSTED<br>SALARY</th><th rowspan="2" style="background:#fff08a">Paid</th></tr>
