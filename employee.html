@@ -216,7 +216,8 @@
         <button class="btn" id="b-day" onclick="openDay()" title="Record everyone's time in and time out for one day">Record times by day</button>
         <button class="btn pri" id="b-save" onclick="saveRun()">Save draft</button>
         <button class="btn gold" id="b-fin" onclick="finalizeRun()">Finalize week</button>
-        <button class="btn" id="b-reopen" onclick="reopenRun()">Reopen</button></div>
+        <button class="btn" id="b-reopen" onclick="reopenRun()">Reopen</button>
+        <button class="btn" id="b-bk" onclick="openBackups()" title="Bring back an earlier save of this week">Earlier saves</button></div>
       <div class="actions"><button class="btn" id="b-print1" onclick="printSheet()">Print payroll sheet</button>
         <button class="btn" id="b-print2" onclick="printSlips()">Print payslips</button><span class="div"></span>
         <button class="btn danger" id="b-del" onclick="deleteRun()">Delete draft</button></div>
@@ -293,6 +294,7 @@
 <div id="tm-modal" class="tm-back hidden"><div class="tm-box"><div id="tm-body"></div></div></div>
 <div id="dy-modal" class="tm-back hidden"><div class="tm-box" style="width:min(1040px,100%)"><div id="dy-body"></div></div></div>
 <div id="ot-modal" class="tm-back hidden" style="z-index:80"><div class="tm-box" style="width:min(720px,100%)"><div id="ot-body"></div></div></div>
+<div id="bk-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(640px,100%)"><div id="bk-body"></div></div></div>
 <div id="rq-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(480px,100%)"><div id="rq-body"></div></div></div>
 <div id="pin-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(440px,100%)"><div id="pin-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
@@ -336,7 +338,7 @@ function busy(on, label, write) {
     BUSY_T2 = setTimeout(() => { if (BUSY <= 0) return; const m = 'This is taking longer than usual. Check your internet. Nothing you typed is lost.'; if (BUSY_WRITE > 0) { if ($('bs-sub')) $('bs-sub').textContent = m; } else if ($('busy-txt')) $('busy-txt').textContent = m; }, 20000);
   } else BUSY_LBL = '';
 }
-const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', emp_pin_set: 'Saving the PIN…', emp_pin_clear: 'Removing access…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
+const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', run_restore: 'Bringing back the earlier save…', run_backups: 'Looking for earlier saves…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', emp_pin_set: 'Saving the PIN…', emp_pin_clear: 'Removing access…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data, bg) {
   let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
@@ -401,6 +403,35 @@ function showTab(t) {
 }
 window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || outCount()) { e.preventDefault(); e.returnValue = ''; } });
 
+// ============================================================ earlier saves of a draft week
+/** Every save replaces the whole week on the sheet, so the script keeps the copy it replaces. Here the owner can see those copies and bring one back. */
+let BKS = null;
+async function openBackups() {
+  if (!cur || !cur.id || cur.status === 'Finalized') return;
+  $('bk-modal').classList.remove('hidden'); $('bk-body').innerHTML = '<p class="note">Looking for earlier saves…</p>';
+  if (dirty) await saveRun(true); if (outCount()) await syncNow();   // what is on this screen goes to the sheet first, so the list is complete
+  const o = await apiGet('run_backups', { run_id: cur.id }, true);
+  if (!o.ok) { $('bk-body').innerHTML = `<h3 style="margin:0 0 6px">Earlier saves</h3><p class="note" style="color:#be123c">${esc(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not load.'))}</p><p style="text-align:right"><button class="btn" onclick="closeBackups()">Close</button></p>`; return; }
+  BKS = o.backups; renderBackups();
+}
+function closeBackups() { $('bk-modal').classList.add('hidden'); BKS = null; }
+function renderBackups() {
+  const now = BKS.length ? Math.max(...BKS.map(b => b.filled)) : 0;
+  $('bk-body').innerHTML = `<h3 style="margin:0 0 4px">Earlier saves of this week</h3>
+    <p class="note" style="margin:0 0 8px">The sheet keeps a copy before it is replaced: at most one every 10 minutes, and always one when a save has fewer Time in and Time out entries than before. The newest 40 are kept. Pick the one with the most entries, or the time just before things went wrong.</p>
+    ${BKS.length ? `<div style="max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:10px">${BKS.map((b, i) => `<div style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-top:${i ? '1px solid var(--line)' : '0'}">
+      <div style="flex:1;min-width:0"><b>${esc(bkWhen(b.at))}</b> <span class="note">by ${esc(b.by || 'unknown')}</span><div class="note">${b.filled} day(s) with Time in and Time out${b.filled === now && now ? ' (most)' : ''}, ${b.lines} people. ${esc(b.reason)}</div></div>
+      <button class="btn" onclick="restoreBackup(${i})">Bring back</button></div>`).join('')}</div>` : '<p class="note">No earlier saves yet. They start from the next save after the new script is deployed.</p>'}
+    <p style="text-align:right;margin-top:10px"><button class="btn" onclick="closeBackups()">Close</button></p>`;
+}
+function bkWhen(at) { const d = new Date(at); return isNaN(d) ? at : d.toLocaleString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+async function restoreBackup(i) {
+  const b = BKS[i]; if (!b || !cur) return;
+  if (!confirm('Bring back the save from ' + bkWhen(b.at) + '?\n\nWhat is on the screen now is replaced by that copy. The current version is kept too, so you can come back to it.')) return;
+  const id = cur.id; clearTimeout(AUTO_T); dirty = false; clearDraft(); { const ob = outGet(); delete ob['run:' + id]; outPut(ob); }
+  const o = await api('run_restore', { id, at: b.at }); if (!o.ok) { toast(o.error || 'Could not bring it back.', true); return; }
+  closeBackups(); cur = null; await openRun(id); toast('The earlier save is back.');
+}
 // ============================================================ employee portal: requests from employees, and portal PINs
 const REQ_DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event', s: 'Styling' };
 let REQS = { pending: [], done: [] }, RQM = null, PINM = null;
@@ -1004,24 +1035,33 @@ function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRu
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
 function tmSet(j, k, v) {
   const l = cur.lines[TM], x = l.inputs.days[j]; x[k] = v;
-  if (k === 'c') { if (v && !x.s) { const e = employees.find(z => z.id === l.empId); if (e && e.shift) x.s = e.shift; } if (!v) { x.i = ''; x.o = ''; x.c2 = ''; x.s2 = ''; } }
+  if (k === 'c') { if (v && !x.s) { const e = employees.find(z => z.id === l.empId); if (e && e.shift) x.s = e.shift; } if (!v) { keepTimes(x); x.i = ''; x.o = ''; x.c2 = ''; x.s2 = ''; } }
   if (k === 'c2' && !v) x.s2 = '';
   syncDays(l); dirty = true; stashDraft(); renderTimes(['i', 'o', 'st', 'en', 'st2', 'en2', 'v'].includes(k));
 }
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
+/** Time in and Time out that were typed for a day are never thrown away. When the day stops being a worked day (an absence is recorded, a change is cancelled, the duty is cleared) they are set aside on the day
+ *  (bi, bo) with the shift they belonged to (bs). They come back by themselves when the same shift is worked again, or with the "Use them" button. */
+const daySig = x => [x.c || '', x.s || '', x.st || '', x.en || ''].join('|');
+function keepTimes(x) { if (x && (x.i || x.o)) { x.bi = x.i || ''; x.bo = x.o || ''; x.bs = daySig(x); return true; } return false; }
+function takeBack(x) { if (x && !x.i && !x.o && (x.bi || x.bo)) { x.i = x.bi || ''; x.o = x.bo || ''; delete x.bi; delete x.bo; delete x.bs; return true; } return false; }
+function tmUseKept(j) { const l = cur.lines[TM], x = l.inputs.days[j]; if (!takeBack(x)) return; syncDays(l); dirty = true; stashDraft(); renderTimes(); toast('The earlier Time in and Time out are back. Check them against this shift.'); }
 /** After a Schedule change: bring that day's duty and shift on the open week's time sheets back in line with the Schedule. Time in and out stay. */
 /** After a schedule change, update only that one employee's day. Everyone else's recorded times stay exactly as they are. */
+let RESYNC_KEPT = '';
 function tmResync(date, empId) {
-  if (!cur || cur.status === 'Finalized') return; const k = (cur.days || Array.from({ length: 7 }, (_, n) => addDays(cur.start, n))).indexOf(date); if (k < 0) return;
+  RESYNC_KEPT = ''; if (!cur || cur.status === 'Finalized') return; const k = (cur.days || Array.from({ length: 7 }, (_, n) => addDays(cur.start, n))).indexOf(date); if (k < 0) return;
   cur.lines.forEach(l => {
     if (empId && l.empId !== empId) return;
     const e = employees.find(z => z.id === l.empId); if (!e || !Array.isArray(l.inputs.days)) return; if (!isTimed(l.inputs) && (sum(l.inputs.rest) + sum(l.inputs.prep) + sum(l.inputs.sty) + sum(l.inputs.ev)) > 0) return; const x = l.inputs.days[k], t = effDay(e, date);
-    if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; x.c2 = x.c2 || ''; } else { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', c2: '', s2: '', st2: '', en2: '', i: '', o: '' }); }
+    if (t.c) { x.c = t.c; x.s = t.s || e.shift || ''; x.st = t.st || ''; x.en = t.en || ''; x.v = t.v || ''; x.c2 = x.c2 || ''; if (x.bs && x.bs === daySig(x)) { if (takeBack(x)) { RESYNC_KEPT = 'back'; } } }
+    else { if (keepTimes(x)) RESYNC_KEPT = 'kept'; Object.assign(x, { c: '', s: '', st: '', en: '', v: '', c2: '', s2: '', st2: '', en2: '', i: '', o: '' }); }
     x.n = t.ch ? changeNote(t.ch) : ''; syncDays(l);
   });
   dirty = true; stashDraft(); if (TM >= 0) renderTimes(); else renderRun();
   if (!$('dy-modal').classList.contains('hidden')) renderDay();
+  if (RESYNC_KEPT === 'kept') toast('Saved. The Time in and Time out already typed for that day were set aside, not deleted. They come back if the day is worked again.'); else if (RESYNC_KEPT === 'back') toast('Saved. The Time in and Time out typed earlier for that day are back.');
 }
 /** Bring a time sheet in line with the Schedule. A day that has a duty but no shift gets the shift from the Schedule; with emptyToo, a day with no duty is filled in too. Times in and out are never touched. */
 function schedCatchUp(l, emptyToo) {
@@ -1094,6 +1134,7 @@ function renderTimes(soft) {
       { const mi = toMin(d.i) == null, mo = toMin(d.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
       { const ls = longShift(d); if (ls) bits.unshift(longShiftMsg(ls)); }
       res = (d.c2 ? '<span class="note">2 shifts: ' + DUTY[d.c] + ' + ' + DUTY[d.c2] + '</span><br>' : '') + (bits.length ? bits.join('<br>') : 'On time');
+      if (!fin && !d.i && !d.o && (d.bi || d.bo)) res += `<div class="note" style="color:#0f766e;white-space:normal">Earlier times kept: ${esc(d.bi || '?')} to ${esc(d.bo || '?')}. <button class="btn" style="padding:1px 6px" onclick="tmUseKept(${j})">Use them</button></div>`;
     }
     const sel = (k, opts, v) => `<select ${dis} onchange="tmSet(${j},'${k}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
     const duties = [['r', 'Restaurant'], ['p', 'Event prep'], ['e', 'Event'], ['s', 'Styling']], shifts = [['', 'Pick…']].concat(Object.keys(SHIFTS).map(k => [k, SHIFTS[k].n]));
@@ -1164,7 +1205,7 @@ function renderRun() {
   if (cur && cur.status !== 'Finalized') { cur.lines.forEach(l => { l.inputs.otRule = 3; l.inputs.otBy = ''; }); if (followSchedule()) { dirty = true; stashDraft(); } }   // weeks still open use the current overtime rule (x1.3 only after 12 midnight); finalized weeks keep the rule they were finalized with
   const has = !!cur; $('run-chip').classList.toggle('hidden', !has); $('b-day').disabled = !has; $('b-close').classList.toggle('hidden', !has); $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
   const fin = has && cur.status === 'Finalized';
-  $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-del').disabled = !has || fin || !cur.id;
+  $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-bk').classList.toggle('hidden', fin || !has || !cur.id); $('b-del').disabled = !has || fin || !cur.id;
   $('b-fin').classList.toggle('hidden', fin);
   ['b-print1', 'b-print2'].forEach(id => { const b = $(id); b.disabled = !fin; b.title = fin ? '' : 'Finalize the week first. Payroll can be printed only after it is approved and finalized.'; });
   if (!has) { renderWeekList(); fillRunSel(); $('run-chip').textContent = ''; $('run-chip').classList.remove('fin'); return; }
@@ -1296,7 +1337,7 @@ async function syncAll() {
       SYNC.offline = false;
       const now = outGet();
       if (r.ok) {
-        if (now[key] && now[key].at === it.at) delete now[key]; outPut(now); sent++;
+        if (now[key] && now[key].at === it.at) delete now[key]; outPut(now); sent++; if (r.warn) toast(r.warn, true);
         if (key.startsWith('emp:')) { const e = employees.find(z => z.id === it.data.id); if (e && !e._dirty) e._pending = false; }
       } else {
         if (now[key] && now[key].at === it.at) { now[key].err = r.error || 'Not saved.'; outPut(now); }
