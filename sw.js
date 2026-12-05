@@ -1,7 +1,7 @@
-/* EYNS offline cache (POS and Employee app).
+/* EYNS offline cache (POS, Employee app and the Apps home page).
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v4';
+const CACHE = 'eyns-pos-cache-v5';
 const CORE = [
   './pos.html',
   './manifest.webmanifest',
@@ -9,6 +9,10 @@ const CORE = [
   './assets/logo.png',
   './icon-512.png',
   './employee.html',
+  './apps.html',
+  './apps.webmanifest',
+  './icon-home-192.png',
+  './icon-home-512.png',
   './employee.webmanifest',
   './icon-hr-192.png',
   './icon-hr-512.png',
@@ -49,7 +53,7 @@ self.addEventListener('fetch', e => {
 
   if (sameOrigin) {
     // This repository also holds other pages (menu, rooms, catering, employee). Leave those alone: only the POS and its own files are handled here.
-    if (!/\/(pos\.html|employee\.html|manifest\.webmanifest|employee\.webmanifest|icon-(192|512)\.png|icon-hr-(192|512)\.png)$/.test(url.pathname)) return;
+    if (!/\/(pos\.html|employee\.html|apps\.html|manifest\.webmanifest|employee\.webmanifest|apps\.webmanifest|icon-(192|512)\.png|icon-hr-(192|512)\.png|icon-home-(192|512)\.png)$/.test(url.pathname)) return;
     // The page and its files: try the network first so updates arrive, fall back to the saved copy when offline.
     e.respondWith((async () => {
       try {
@@ -58,7 +62,7 @@ self.addEventListener('fetch', e => {
         return res;
       } catch (err) {
         const c = await caches.open(CACHE);
-        return (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(/employee\.html$/.test(url.pathname) ? './employee.html' : './pos.html') : undefined) || Response.error();
+        return (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(/employee\.html$/.test(url.pathname) ? './employee.html' : /apps\.html$/.test(url.pathname) ? './apps.html' : './pos.html') : undefined) || Response.error();
       }
     })());
     return;
