@@ -2694,12 +2694,33 @@
       }
     }
 
+    // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+    const eynsSso = (() => {
+      const K = 'eyns_sso_v1';
+      const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
+      const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+      return {
+        read,
+        get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
+        put(who, role, parts) {
+          who = String(who || '').trim().toLowerCase(); if (!who) return;
+          let b = read(); if (!b || b.who !== who) b = { who: who };
+          if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+          Object.assign(b, parts); const s = JSON.stringify(b);
+          try { sessionStorage.setItem(K, s); } catch (e) {}
+          try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+        },
+        clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
+      };
+    })();
+
     // ---- Sign-in session (kept for this browser tab only) ----
     // A cashier's sign-in is kept on this tablet (it survives closing and reopening the app) until it expires or the day changes, so nobody signs in again and again.
     // The owner's sign-in stays for this browser tab only, and signs itself out after 5 minutes without use.
     const authSession = {
       key: 'eyns_pos_session_v1',
       get() {
+        try { const s = eynsSso.get('pos'); if (s && s.user && s.user.role !== 'sales') return s; } catch (e) {}   // signed in from the Apps page
         try { const v = JSON.parse(sessionStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {}
         try { const v = JSON.parse(localStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now() && v.day === getTodayDateStr() && !(v.user && v.user.role === 'owner')) return v; } catch (e) {}
         return null;
@@ -2708,7 +2729,7 @@
         try { sessionStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {}
         try { if (v && v.user && v.user.role === 'owner') localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(Object.assign({}, v, { day: getTodayDateStr() }))); } catch (e) {}
       },
-      clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} try { localStorage.removeItem(this.key); } catch (e) {} }
+      clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} try { localStorage.removeItem(this.key); } catch (e) {} try { eynsSso.clear(); } catch (e) {} }
     };
     function bootLoading(on, text) {
       const el = document.getElementById('boot-loading'); if (!el) return;
@@ -2924,7 +2945,8 @@
             if (!out.ok) { note = out.error || 'Could not sign in.'; continue; }
             if (out.user.role === 'sales') { note = 'Sales accounts use the Quotation Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
             try { localStorage.setItem('eyns_pos_last_user', out.user.name); localStorage.setItem('eyns_pos_last_username', v.name); } catch (e) {}
-            authSession.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
+            const _s = { token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 };
+            authSession.set(_s); try { eynsSso.put(v.name, out.user.role, { name: out.user.name, pos: _s }); } catch (e) {}
             applySignedInUser(out.user);
             bootLoading(false);
             showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
