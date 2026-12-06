@@ -46,13 +46,18 @@
     @media (max-width: 1023px) {
       #order-bar { display: flex; }
       #view-pos { padding-bottom: 4.5rem; }
-      #order-pane { position: fixed; left: 0; right: 0; bottom: 0; top: 3rem; z-index: 45; border-radius: 1rem 1rem 0 0; overflow-y: auto; transform: translateY(105%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+      #order-pane { position: fixed; left: 0; right: 0; bottom: 0; top: 3rem; z-index: 45; border-radius: 1rem 1rem 0 0; overflow: hidden; display: flex; flex-direction: column; transform: translateY(105%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
       #order-pane.open { transform: none; visibility: visible; transition: transform .22s ease; }
     }
     @media (min-width: 1024px) {
       #order-close { display: none; }
-      #order-pane { max-height: calc(100vh - 1.5rem); overflow-y: auto; }
+      #order-pane { max-height: calc(100vh - 1.5rem); overflow: hidden; display: flex; flex-direction: column; }
     }
+    /* The order panel never scrolls as a whole: header and the pay area stay in view, only the dishes list scrolls in the middle. */
+    #order-pane > * { flex: none; }
+    #order-pane > #order-scroll { flex: 1 1 auto; min-height: 90px; overflow-y: auto; }
+    #order-pane > #order-bottom { max-height: 66vh; overflow-y: auto; box-shadow: 0 -6px 14px -8px rgba(15, 23, 42, .25); }
+    #cart-items-container { max-height: none !important; min-height: 0 !important; }
     @media (prefers-reduced-motion: reduce) { #order-pane, #order-bar.pulse { transition: none; animation: none; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
@@ -84,6 +89,9 @@
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
+  <div id="boot-loading" class="hidden fixed inset-0 z-[290] bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-3 text-sm font-bold text-emerald-950"><i class="fa-solid fa-circle-notch fa-spin text-emerald-700 text-lg"></i><span id="boot-loading-text">Signing you in…</span></div>
+  </div>
   <div id="auth-overlay" class="hidden fixed inset-0 z-[300] bg-emerald-950/90 backdrop-blur-sm flex items-center justify-center p-4">
     <form id="auth-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3" autocomplete="off">
       <h2 id="auth-title" class="text-lg font-extrabold text-emerald-950">Sign in</h2>
@@ -412,6 +420,7 @@
           </div>
         </div>
 
+        <div id="order-scroll">
         <!-- Order Channel & 2-Tier Sales Classification -->
         <div class="p-3.5 bg-stone-50 border-b border-stone-200 flex flex-col gap-2.5">
           <div class="grid grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
@@ -443,10 +452,11 @@
         </div>
 
         <!-- Itemized Cart List -->
-        <div id="cart-items-container" class="p-3.5 shrink-0 min-h-[170px] max-h-[300px] overflow-y-auto divide-y divide-stone-100"></div>
+        <div id="cart-items-container" class="p-3.5 divide-y divide-stone-100"></div>
+        </div>
 
         <!-- Totals, Discounts & Settlement -->
-        <div class="p-3.5 bg-stone-50 border-t border-stone-200 flex flex-col gap-2.5">
+        <div id="order-bottom" class="p-3 bg-stone-50 border-t border-stone-200 flex flex-col gap-2">
           <div class="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 px-3 py-2 rounded-xl">
             <div class="flex items-center gap-2">
               <input type="checkbox" id="sc-pwd-toggle" onchange="recalculateCart()" class="w-4 h-4 accent-emerald-800 rounded cursor-pointer" />
@@ -528,14 +538,23 @@
               </div>
             </div>
 
-            <div id="cash-tender-box" class="grid grid-cols-2 gap-2 items-center bg-white p-2.5 rounded-xl border border-stone-200">
-              <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Cash Tendered (₱)</label>
-                <input type="number" id="cash-tendered" oninput="calculateChange()" placeholder="0.00" class="w-full font-mono text-sm font-bold text-slate-900 border border-stone-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-700" />
+            <div id="cash-tender-box" class="bg-white p-2.5 rounded-xl border-2 border-emerald-700/70">
+              <div class="grid grid-cols-2 gap-2 items-center">
+                <div>
+                  <label class="block text-[11px] font-extrabold uppercase text-emerald-900 mb-0.5">Cash Tendered (₱)</label>
+                  <input type="number" id="cash-tendered" oninput="calculateChange()" placeholder="0.00" inputmode="decimal" class="w-full font-mono text-xl font-extrabold text-slate-900 border border-stone-300 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-700" />
+                </div>
+                <div class="text-right">
+                  <span class="block text-[11px] font-extrabold uppercase text-slate-500 mb-0.5">Change Due</span>
+                  <span id="cash-change" class="font-mono text-2xl font-extrabold text-emerald-700">₱0.00</span>
+                </div>
               </div>
-              <div class="text-right">
-                <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Change Due</span>
-                <span id="cash-change" class="font-mono text-base font-extrabold text-emerald-700">₱0.00</span>
+              <div class="grid grid-cols-5 gap-1 mt-1.5">
+                <button type="button" onclick="quickCash('exact')" class="py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[11px] font-extrabold">Exact</button>
+                <button type="button" onclick="quickCash(100)" class="py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-[11px] font-bold">₱100</button>
+                <button type="button" onclick="quickCash(200)" class="py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-[11px] font-bold">₱200</button>
+                <button type="button" onclick="quickCash(500)" class="py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-[11px] font-bold">₱500</button>
+                <button type="button" onclick="quickCash(1000)" class="py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-[11px] font-bold">₱1,000</button>
               </div>
             </div>
 
@@ -1684,7 +1703,7 @@
         <button id="print-pic-btn" onclick="printReceiptPicture()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold shadow-sm flex items-center gap-2" title="Prints exactly what you see in the preview, as a picture. Use this if the normal print comes out cut off or tiny.">
           <i class="fa-solid fa-image"></i> Print as picture
         </button>
-        <span class="text-[10px] text-slate-400" title="If you do not see this, the old page is still loaded">build pr-10</span>
+        <span class="text-[10px] text-slate-400" title="If you do not see this, the old page is still loaded">build pr-14</span>
         
         
         <button onclick="triggerBrowserPrint()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
@@ -2723,12 +2742,26 @@
     }
 
     // ---- Sign-in session (kept for this browser tab only) ----
+    // A cashier's sign-in is kept on this tablet (it survives closing and reopening the app) until it expires or the day changes, so nobody signs in again and again.
+    // The owner's sign-in stays for this browser tab only, and signs itself out after 5 minutes without use.
     const authSession = {
       key: 'eyns_pos_session_v1',
-      get() { try { const v = JSON.parse(sessionStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {} return null; },
-      set(v) { try { sessionStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {} },
-      clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} }
+      get() {
+        try { const v = JSON.parse(sessionStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {}
+        try { const v = JSON.parse(localStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now() && v.day === getTodayDateStr() && !(v.user && v.user.role === 'owner')) return v; } catch (e) {}
+        return null;
+      },
+      set(v) {
+        try { sessionStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {}
+        try { if (v && v.user && v.user.role === 'owner') localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(Object.assign({}, v, { day: getTodayDateStr() }))); } catch (e) {}
+      },
+      clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} try { localStorage.removeItem(this.key); } catch (e) {} }
     };
+    function bootLoading(on, text) {
+      const el = document.getElementById('boot-loading'); if (!el) return;
+      if (text) { const t = document.getElementById('boot-loading-text'); if (t) t.textContent = text; }
+      el.classList.toggle('hidden', !on);
+    }
     function authTokenParam() { const v = authSession.get(); return v ? `&token=${encodeURIComponent(v.token)}` : ''; }
 
     // Generic name/PIN prompt. Resolves with {name, pin} or null when cancelled.
@@ -2859,18 +2892,28 @@
     async function requireSignIn() {
       if (authFlow) return authFlow;
       authFlow = (async () => {
+        // Already signed in on this tablet: open straight away. The server check runs quietly behind the screen.
+        const saved = authSession.get();
+        if (saved) {
+          applySignedInUser(saved.user);
+          fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`).then(r => r.json()).then(i => { if (i && i.epoch) checkEpoch(i.epoch); }).catch(() => {});
+          return true;
+        }
         let info;
+        bootLoading(true, 'Signing you in…');
         try {
-          const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`);
+          const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 10000);
+          const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`, { signal: ctl.signal });
+          clearTimeout(tm);
           info = await r.json();
           if (info && info.epoch) checkEpoch(info.epoch);
-        } catch (e) { return true; } // offline: work locally, the outbox will retry
-        if (!info || !info.authRequired) return true;
-        const have = authSession.get();
-        if (have) { applySignedInUser(have.user); return true; }
+        } catch (e) { bootLoading(false); return true; } // offline: work locally, the outbox will retry
+        if (!info || !info.authRequired) { bootLoading(false); return true; }
         let note = 'Choose your name and enter your PIN to open the POS.';
         for (;;) {
+          bootLoading(false);
           const v = await askCredentials({ title: 'Sign in', note, names: (info && info.cashiers) || null });
+          bootLoading(true, 'Checking your PIN…');
           try {
             const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
             const out = await r.json();
@@ -2879,12 +2922,13 @@
             try { localStorage.setItem('eyns_pos_last_user', out.user.name); } catch (e) {}
             authSession.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
             applySignedInUser(out.user);
+            bootLoading(false);
             showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
             return true;
           } catch (e) { note = 'Cannot reach the server. Check the connection.'; }
         }
       })();
-      try { return await authFlow; } finally { authFlow = null; }
+      try { return await authFlow; } finally { authFlow = null; bootLoading(false); }
     }
 
     // ---- Outbox: every write is saved on this device first, then sent. Nothing is lost if the connection drops. ----
@@ -4372,6 +4416,27 @@
       showPrintPreviewModal(`Running Pre-Bill — ${tab.targetLabel}`, html, 'max-w-[360px]');
     }
 
+    // On wide screens the pane is sticky, so before the page scrolls it starts below the header and used to run off the bottom.
+    // Fit its height to what is actually visible so the Bill Out / cash tendered area is always on screen.
+    function fitOrderPane() {
+      const pane = document.getElementById('order-pane');
+      if (!pane) return;
+      if (window.innerWidth < 1024) { pane.style.maxHeight = ''; pane.style.height = ''; return; }
+      const top = Math.max(pane.getBoundingClientRect().top, 12);
+      const h = Math.max(320, Math.floor(window.innerHeight - top - 12));
+      pane.style.maxHeight = h + 'px';
+    }
+    (function () {
+      let raf = 0;
+      const sched = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; try { fitOrderPane(); } catch (e) {} }); };
+      window.addEventListener('scroll', sched, { passive: true });
+      window.addEventListener('resize', sched);
+      window.addEventListener('orientationchange', sched);
+      window.addEventListener('load', sched);
+      document.addEventListener('DOMContentLoaded', sched);
+      setInterval(sched, 1500); // header/banner height can change after sign-in or sync
+      window.fitOrderPane = fitOrderPane;
+    })();
     function toggleOrderPane(open) {
       const pane = document.getElementById('order-pane');
       if (pane) pane.classList.toggle('open', !!open);
@@ -4600,6 +4665,11 @@
       }
     }
 
+    function quickCash(v) {
+      const due = getCartTotals().totalDue, el = document.getElementById('cash-tendered');
+      el.value = v === 'exact' ? due.toFixed(2) : String(v);
+      calculateChange();
+    }
     function calculateChange() {
       const { totalDue } = getCartTotals();
       const tendered = parseFloat(document.getElementById('cash-tendered').value) || 0;
@@ -9321,10 +9391,69 @@
         return (_fontCss = out.join('\n'));
       } catch (e) { return (_fontCss = ''); }
     }
+    /** Draws the slip onto a canvas straight from where the browser itself placed every letter, line and border in the preview.
+     *  Nothing is laid out a second time, so the picture cannot wrap, overlap or change font differently from what is on screen. */
+    async function domPictureBlob(paper, type, quality, opts) {
+      opts = opts || {};
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+      const root = paper.getBoundingClientRect(), W = Math.ceil(root.width), H = Math.ceil(Math.max(root.height, paper.scrollHeight));
+      const sx = opts.outW ? Math.round(opts.outW) / W : 2, cv = document.createElement('canvas');
+      cv.width = Math.round(W * sx); cv.height = Math.round(H * sx);
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.scale(sx, sx);
+      const ox = root.left, oy = root.top;
+      const clear = c => !c || c === 'transparent' || /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(\.0+)?\s*\)$/.test(c);
+      const side = (wd, st, col, x1, y1, x2, y2) => {
+        wd = parseFloat(wd); if (!(wd > 0) || st === 'none' || st === 'hidden' || clear(col)) return;
+        ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.setLineDash(st === 'dashed' ? [wd * 3, wd * 2] : st === 'dotted' ? [wd, wd] : []);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+      };
+      const text = tn => {
+        const p = tn.parentElement; if (!p || !/\S/.test(tn.data)) return;
+        const cs = getComputedStyle(p); if (cs.visibility === 'hidden') return;
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; ctx.fillStyle = cs.color; ctx.textBaseline = 'alphabetic';
+        const up = cs.textTransform === 'uppercase', low = cs.textTransform === 'lowercase', asc = ctx.measureText('Hg').fontBoundingBoxAscent;
+        const rng = document.createRange(), d = tn.data;
+        for (let i = 0; i < d.length;) {
+          const n = (d.charCodeAt(i) >= 0xd800 && d.charCodeAt(i) < 0xdc00 && i + 1 < d.length) ? 2 : 1, ch = d.substr(i, n); i += n;
+          if (/\s/.test(ch)) continue;
+          rng.setStart(tn, i - n); rng.setEnd(tn, i); const rc = rng.getClientRects()[0]; if (!rc || rc.width === 0) continue;
+          ctx.fillText(up ? ch.toUpperCase() : low ? ch.toLowerCase() : ch, rc.left - ox, rc.top - oy + asc);
+        }
+        const dec = cs.textDecorationLine || '';
+        if (/underline|line-through/.test(dec)) {
+          rng.selectNodeContents(tn); ctx.strokeStyle = cs.color; ctx.lineWidth = Math.max(1, parseFloat(cs.fontSize) / 14); ctx.setLineDash([]);
+          for (const rc of rng.getClientRects()) { const yy = (/line-through/.test(dec) ? rc.top + rc.height * 0.55 : rc.bottom - 1) - oy; ctx.beginPath(); ctx.moveTo(rc.left - ox, yy); ctx.lineTo(rc.right - ox, yy); ctx.stroke(); }
+        }
+      };
+      const walk = node => {
+        if (node.nodeType === 3) { text(node); return; }
+        if (node.nodeType !== 1) return;
+        const cs = getComputedStyle(node); if (cs.display === 'none' || cs.visibility === 'hidden') return;
+        const r = node.getBoundingClientRect(), x = r.left - ox, y = r.top - oy, w = r.width, h = r.height;
+        if (!clear(cs.backgroundColor)) { ctx.fillStyle = cs.backgroundColor; ctx.fillRect(x, y, w, h); }
+        side(cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, x, y + parseFloat(cs.borderTopWidth) / 2, x + w, y + parseFloat(cs.borderTopWidth) / 2);
+        side(cs.borderBottomWidth, cs.borderBottomStyle, cs.borderBottomColor, x, y + h - parseFloat(cs.borderBottomWidth) / 2, x + w, y + h - parseFloat(cs.borderBottomWidth) / 2);
+        side(cs.borderLeftWidth, cs.borderLeftStyle, cs.borderLeftColor, x + parseFloat(cs.borderLeftWidth) / 2, y, x + parseFloat(cs.borderLeftWidth) / 2, y + h);
+        side(cs.borderRightWidth, cs.borderRightStyle, cs.borderRightColor, x + w - parseFloat(cs.borderRightWidth) / 2, y, x + w - parseFloat(cs.borderRightWidth) / 2, y + h);
+        if (node.tagName === 'IMG' && node.complete && node.naturalWidth) { try { ctx.drawImage(node, x, y, w, h); } catch (e) {} }
+        for (const c of node.childNodes) walk(c);
+      };
+      for (const c of paper.childNodes) walk(c);
+      if (opts.bw) { // pure black and white, so the thermal head prints crisp letters instead of grey dots
+        const im = ctx.getImageData(0, 0, cv.width, cv.height), px = im.data;
+        for (let i = 0; i < px.length; i += 4) { const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) < 215 ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(im, 0, 0);
+      }
+      const blob = await new Promise(res => cv.toBlob(res, type, quality));
+      if (!blob) throw new Error('blob');
+      return blob;
+    }
     async function receiptPictureBlob(type, quality, opts) {
       opts = opts || {};
       const paper = opts.el || document.getElementById('receipt-preview-paper');
       if (!paper || !paper.innerHTML.trim()) throw new Error('empty');
+      try { return await domPictureBlob(paper, type, quality, opts); } catch (e) { /* fall back to the older way below */ }
       {
         const w = Math.ceil(paper.offsetWidth), hgt = Math.ceil(paper.scrollHeight);
         const clone = paper.cloneNode(true);
@@ -9368,7 +9497,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-10' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-14' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
@@ -9380,11 +9509,11 @@
       const el = src.cloneNode(true); el.removeAttribute('id');
       el.style.cssText = `width:${bw}px;max-width:none;padding:6px;border:0;box-shadow:none;margin:0;background:#fff;`;
       wrap.appendChild(el); document.body.appendChild(wrap);
-      try { return await receiptPictureBlob('image/png', 1, { el, outW: 576 }); } finally { wrap.remove(); }
+      try { return await receiptPictureBlob('image/png', 1, { el, outW: 576, bw: true }); } finally { wrap.remove(); }
     }
     async function printReceiptPicture() {
       try {
-        const blob = (paperMode === '80' && _lastPrintKind === 'receipt') ? await rollPictureBlob(300) : await receiptPictureBlob('image/png'), url = URL.createObjectURL(blob), pa = document.getElementById('print-area');
+        const blob = (paperMode === '80' && _lastPrintKind === 'receipt') ? await rollPictureBlob(320) : await receiptPictureBlob('image/png'), url = URL.createObjectURL(blob), pa = document.getElementById('print-area');
         pa.innerHTML = '<img id="print-pic" alt="" style="display:block;width:100%;height:auto;max-width:' + (paperMode === '80' ? 'none' : '380px') + '">';
         const img = document.getElementById('print-pic'); img.src = url; await img.decode();
         applyPaperStyle(true); window.print(); setTimeout(() => URL.revokeObjectURL(url), 60000);
