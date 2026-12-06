@@ -60,7 +60,7 @@
   .acc-out { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   .acc-out > div { flex:1; min-width:200px; } .acc-out b { display:block; font-size:17px; } .acc-out span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
   @media (max-width:560px) { .acc-f { grid-template-columns:1fr; } }
-  .hidden { display:none !important; }
+  .hidden, .tile.noacc, body.edit .tile.noacc { display:none !important; }
 </style>
 </head>
 <body>
@@ -112,7 +112,7 @@
   const tiles = [...document.querySelectorAll('a.tile')];
   function paint() {
     const h = get(); let shown = 0;
-    tiles.forEach(t => { const off = h.indexOf(t.dataset.id) >= 0; t.classList.toggle('hide', off); const c = t.querySelector('.pick'); c.checked = !off; if (!off) shown++; });
+    tiles.forEach(t => { const off = h.indexOf(t.dataset.id) >= 0; t.classList.toggle('hide', off); const c = t.querySelector('.pick'); c.checked = !off; if (!off && !t.classList.contains('noacc')) shown++; });
     $('empty').classList.toggle('on', shown === 0 && !document.body.classList.contains('edit'));
   }
   window.toggleEdit = function () {
@@ -166,17 +166,22 @@
     ['eyns_emp_tok', 'eyns_emp_who', 'eyns_portal_tok', 'eyns_pos_session_v1'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
     try { localStorage.removeItem('eyns_pos_session_v1'); } catch (e) {}
   }
+  // What each position may open. Owner (admin): everything. Cashier: POS and the employee portal. Sales: quotation builder and the portal.
+  // Everyone else (all-around, cook and so on, who have no POS account): the employee portal only.
+  const ACCESS = { owner: ['pos', 'quote', 'hr', 'portal'], cashier: ['pos', 'portal'], sales: ['quote', 'portal'] };
+  const NAMES = { pos: 'POS', quote: 'Quotation builder', hr: 'Employee management', portal: 'Employee portal' };
   function paintAcct() {
     const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
     const on = !!(live && live.length);
+    const allowed = on ? (ACCESS[s.role] || ['portal']) : null;
+    tiles.forEach(t => t.classList.toggle('noacc', !!allowed && allowed.indexOf(t.dataset.id) < 0));
     $('acct').classList.toggle('on', on); $('in').classList.toggle('hidden', on); $('outbox').classList.toggle('hidden', !on);
     if (on) {
-      const apps = [];
-      const pos = eynsSso.get('pos'); if (pos && pos.user && pos.user.role !== 'sales') apps.push('POS'); if (pos) apps.push('Quotation builder');
-      if (eynsSso.get('emp')) apps.push('Employee management'); if (eynsSso.get('portal')) apps.push('Employee portal');
-      $('who').textContent = 'Signed in as ' + (s.name || s.who);
-      $('ready').textContent = 'Open without signing in again: ' + apps.join(', ') + '.';
+      const ROLE = { owner: 'Owner', cashier: 'Cashier', sales: 'Sales' };
+      $('who').textContent = 'Signed in as ' + (s.name || s.who) + (ROLE[s.role] ? ' (' + ROLE[s.role] + ')' : '');
+      $('ready').textContent = 'You can open: ' + allowed.map(k => NAMES[k]).join(', ') + '.';
     } else { $('u').value = $('u').value || lsg('eyns_sso_username'); }
+    paint();
   }
   $('in').addEventListener('submit', async ev => {
     ev.preventDefault();
