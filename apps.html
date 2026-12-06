@@ -48,6 +48,19 @@
   .note { color:var(--mute); font-size:13.5px; }
   .empty { background:#fff; border:1.5px dashed #D9CBB4; border-radius:16px; padding:22px; text-align:center; color:var(--mute); display:none; }
   .empty.on { display:block; }
+  .acct { background:#fff; border:1.5px solid var(--line); border-radius:20px; padding:16px 18px; margin:0 0 18px; }
+  .acct.on { border-color:#BFE3CF; background:#F4FBF7; }
+  .acc-t b { display:block; font-size:17px; } .acc-t span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  .acc-f { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; margin-top:12px; }
+  .acc-f label { display:block; font-size:13px; font-weight:700; color:var(--cacao2); }
+  .acc-f input { display:block; width:100%; margin-top:4px; min-height:46px; border:1.5px solid #D9CBB4; border-radius:12px; padding:8px 12px; font:inherit; background:#fff; color:var(--cacao); }
+  .acc-f input:focus { outline:3px solid rgba(245,165,36,.55); border-color:var(--saffron); }
+  .acc-f .btn { min-width:110px; }
+  .err { margin:8px 0 0; min-height:1.2em; color:#B3261E; font-size:14px; font-weight:600; }
+  .acc-out { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .acc-out > div { flex:1; min-width:200px; } .acc-out b { display:block; font-size:17px; } .acc-out span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  @media (max-width:560px) { .acc-f { grid-template-columns:1fr; } }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
@@ -58,7 +71,22 @@
 </div></header>
 <main>
   <h2 id="hi">Which app do you need?</h2>
-  <p class="lead" id="lead">Tap one to open it. You sign in inside each app.</p>
+  <p class="lead" id="lead">Tap one to open it.</p>
+  <section class="acct" id="acct">
+    <form id="in" class="hidden" autocomplete="on">
+      <div class="acc-t"><b>Sign in once</b><span>The POS, quotation builder, employee and portal apps then open without asking again.</span></div>
+      <div class="acc-f">
+        <label>Username<input id="u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label>PIN<input id="p" name="password" type="password" inputmode="numeric" autocomplete="current-password"></label>
+        <button class="btn pri" id="go" type="submit">Sign in</button>
+      </div>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+    <div class="acc-out hidden" id="outbox">
+      <div><b id="who"></b><span id="ready"></span></div>
+      <button class="btn" id="so" type="button">Sign out</button>
+    </div>
+  </section>
   <div class="grid" id="grid">
     <a class="tile" data-id="pos" href="pos.html">
       <span class="ic" style="background:linear-gradient(135deg,#F5A524,#E8761A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
@@ -100,9 +128,83 @@
   tiles.forEach(t => t.addEventListener('click', e => { if (!document.body.classList.contains('edit')) return; e.preventDefault(); const c = t.querySelector('.pick'); if (e.target !== c) { c.checked = !c.checked; c.dispatchEvent(new Event('change')); } }));
   function net() {
     const on = navigator.onLine !== false, p = $('net'); p.textContent = on ? 'Online' : 'No internet'; p.classList.toggle('off', !on);
-    $('lead').textContent = on ? 'Tap one to open it. You sign in inside each app.' : 'No internet right now. The POS still works. The other apps need internet.';
+    $('lead').textContent = on ? 'Tap one to open it.' : 'No internet right now. The POS still works. The other apps need internet.';
   }
-  addEventListener('online', net); addEventListener('offline', net); net(); paint();
+  // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+  const eynsSso = (() => {
+    const K = 'eyns_sso_v1';
+    const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
+    const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+    return {
+      read,
+      get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
+      put(who, role, parts) {
+        who = String(who || '').trim().toLowerCase(); if (!who) return;
+        let b = read(); if (!b || b.who !== who) b = { who: who };
+        if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+        Object.assign(b, parts); const s = JSON.stringify(b);
+        try { sessionStorage.setItem(K, s); } catch (e) {}
+        try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      },
+      clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
+    };
+  })();
+
+  // ---- sign in once ----
+  const POS_URL = 'https://script.google.com/macros/s/AKfycbxbI-kLMfQlt3r4SsRVdZfa3GoPKPKTWCiV96IOhBxro0-05GXaQeoFQbAt_8K3tg5K/exec';
+  const EMP_DEFAULT = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
+  const lsg = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const lss = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  async function post(url, body) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000);
+    try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal }); return await r.json(); }
+    catch (e) { return { ok: false, net: true, error: 'Cannot reach the server. Check the internet connection.' }; }
+    finally { clearTimeout(tm); }
+  }
+  const exp = o => Date.now() + (o.hours || 12) * 3600 * 1000 - 60000;
+  function forgetAppSessions() {
+    ['eyns_emp_tok', 'eyns_emp_who', 'eyns_portal_tok', 'eyns_pos_session_v1'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
+    try { localStorage.removeItem('eyns_pos_session_v1'); } catch (e) {}
+  }
+  function paintAcct() {
+    const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
+    const on = !!(live && live.length);
+    $('acct').classList.toggle('on', on); $('in').classList.toggle('hidden', on); $('outbox').classList.toggle('hidden', !on);
+    if (on) {
+      const apps = [];
+      const pos = eynsSso.get('pos'); if (pos && pos.user && pos.user.role !== 'sales') apps.push('POS'); if (pos) apps.push('Quotation builder');
+      if (eynsSso.get('emp')) apps.push('Employee management'); if (eynsSso.get('portal')) apps.push('Employee portal');
+      $('who').textContent = 'Signed in as ' + (s.name || s.who);
+      $('ready').textContent = 'Open without signing in again: ' + apps.join(', ') + '.';
+    } else { $('u').value = $('u').value || lsg('eyns_sso_username'); }
+  }
+  $('in').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const name = $('u').value.trim(), pin = $('p').value, err = $('err'); err.textContent = '';
+    if (!name || !pin) { err.textContent = 'Enter your username and PIN.'; return; }
+    if (navigator.onLine === false) { err.textContent = 'No internet right now. Sign in inside the POS instead, or try again later.'; return; }
+    $('go').disabled = true; $('go').textContent = 'Signing in…';
+    const [a, c] = await Promise.all([
+      post(POS_URL, { sheet: 'Auth_Login', data: { name, pin }, timestamp: new Date().toISOString() }),
+      post(lsg('eyns_portal_api') || EMP_DEFAULT, { action: 'portal_login', data: { name, pin } })
+    ]);
+    let e = { ok: false };
+    if (a.ok && a.user && a.user.role === 'owner') e = await post(lsg('eyns_emp_api_v1') || EMP_DEFAULT, { action: 'login', data: { name, pin } });
+    $('go').disabled = false; $('go').textContent = 'Sign in'; $('p').value = '';
+    if (!a.ok && !c.ok) { err.textContent = a.net ? a.error : (a.code === 'LOCKED' ? a.error : (c.code === 'LOCKED' ? c.error : (a.error || c.error || 'Could not sign in.'))); return; }
+    forgetAppSessions();
+    const parts = { name: (a.ok && a.user.name) || (c.ok && c.name) || name };
+    if (a.ok) parts.pos = { token: a.token, user: a.user, exp: exp(a) };
+    if (e.ok) parts.emp = { token: e.token, name: e.user.name, exp: exp(e) };
+    if (c.ok) parts.portal = { token: c.token, name: c.name, exp: exp(c) };
+    eynsSso.put(name, a.ok ? a.user.role : 'staff', parts);
+    lss('eyns_sso_username', name.toLowerCase()); lss('eyns_pos_last_username', name); lss('eyns_portal_username', name);
+    paintAcct();
+  });
+  $('so').addEventListener('click', () => { eynsSso.clear(); forgetAppSessions(); paintAcct(); });
+  addEventListener('pageshow', paintAcct); addEventListener('storage', paintAcct);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') paintAcct(); });
+  addEventListener('online', net); addEventListener('offline', net); net(); paint(); paintAcct();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
