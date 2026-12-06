@@ -1684,28 +1684,20 @@
         </button>
       </div>
 
-      <div class="p-6 bg-stone-200/80 overflow-y-auto flex-1 flex justify-center">
-        <div id="receipt-preview-paper" class="bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full max-w-[380px]"></div>
+      <div class="p-6 bg-stone-200/80 overflow-y-auto flex-1 flex justify-center items-start">
+        <div id="receipt-preview-paper" class="bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full max-w-[380px] shrink-0"></div>
       </div>
 
       <div class="p-4 bg-white border-t border-stone-200 flex justify-end gap-3 shrink-0">
         <button onclick="closeModal('receipt-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 text-xs font-bold">
           Close Preview
         </button>
-        <button type="button" onclick="printAsText()" class="px-2 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-600 text-[11px] font-bold" title="Old way: prints the slip as text instead of a picture">Print as text</button>
-        <button type="button" onclick="printTestSheet()" class="px-2 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-600 text-[11px] font-bold" title="Prints a ruler page to find out how the printer scales">Test print</button>
         <label class="mr-auto flex items-center gap-2 text-xs font-bold text-slate-600">Paper
           <select id="paper-select" onchange="setPaper(this.value)" class="px-2 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold"><option value="A4">A4 page</option><option value="80">80 mm receipt printer</option></select>
         </label>
         <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
           <i class="fa-solid fa-image"></i> Share as JPEG
         </button>
-        <button id="print-pic-btn" onclick="printReceiptPicture()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold shadow-sm flex items-center gap-2" title="Prints exactly what you see in the preview, as a picture. Use this if the normal print comes out cut off or tiny.">
-          <i class="fa-solid fa-image"></i> Print as picture
-        </button>
-        <span class="text-[10px] text-slate-400" title="If you do not see this, the old page is still loaded">build pr-14</span>
-        
-        
         <button onclick="triggerBrowserPrint()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
           <i class="fa-solid fa-print"></i> Print Now
         </button>
@@ -1721,7 +1713,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-16</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -9330,7 +9322,7 @@
     // Paper: 'A4' (reports, statements) or '80' (80 mm thermal receipt printer). Set per device, because each till has its own printer.
     let paperMode = 'A4'; try { paperMode = localStorage.getItem('eyns_paper') === '80' ? '80' : 'A4'; } catch (e) {}
     let _lastPrintKind = 'receipt';
-    function applyPaperStyle(asReceipt) {
+    function applyPaperStyle(asReceipt, picRatio) {
       let el = document.getElementById('paper-style'); if (!el) { el = document.createElement('style'); el.id = 'paper-style'; document.head.appendChild(el); }
       document.documentElement.classList.remove('rcpt80');
       if (!(asReceipt && paperMode === '80')) { el.textContent = ''; return; }
@@ -9340,6 +9332,8 @@
         const keep = pa.getAttribute('style') || '';
         pa.setAttribute('style', 'display:block;position:absolute;left:-9999px;top:0;width:64mm;font-size:11px;');
         mm = Math.min(1000, Math.max(40, Math.ceil(pa.scrollHeight * 25.4 / 96) + 8));
+        // A picture is printed exactly 72 mm wide, so its height is known exactly. Page = picture + the 2 mm top and bottom margins + 3 mm spare, so it never spills onto a second page.
+        if (picRatio) mm = Math.min(1000, Math.max(40, Math.ceil(72 * picRatio) + 4 + 3));
         if (keep) pa.setAttribute('style', keep); else pa.removeAttribute('style');
       }
       // The rest of the app is taken out of the page completely (not just hidden). Otherwise the page is still as wide as the screen, and tablet print services (Samsung, ESCPrint)
@@ -9348,7 +9342,8 @@
       el.textContent = `@media print { @page { size: 80mm ${mm}mm; margin: 2mm 4mm; }
         html.rcpt80, html.rcpt80 body { width: 100% !important; min-width: 0 !important; max-width: none !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; display: block !important; overflow: visible !important; background: #fff !important; }
         html.rcpt80 body > *:not(#print-area) { display: none !important; }
-        html.rcpt80 #print-area { display: block !important; position: static !important; width: 100% !important; max-width: none !important; font-size: 11px !important; overflow: hidden !important; }
+        html.rcpt80 #print-area { display: block !important; position: static !important; width: 100% !important; max-width: none !important; font-size: 11px !important; overflow: hidden !important; break-after: avoid !important; }
+        html.rcpt80 #print-area #print-pic { max-width: none !important; }
         #print-area * { max-width: 100% !important; } #print-area table { width: 100% !important; } }`;
     }
     function setPaper(v) {
@@ -9361,7 +9356,7 @@
       const paper = document.getElementById('receipt-preview-paper');
       _lastPrintKind = /max-w-\[(3\d\d|4[0-4]\d)px\]/.test(widthClass) ? 'receipt' : 'report';
       { const sel = document.getElementById('paper-select'); if (sel) { sel.value = paperMode; sel.parentElement.classList.toggle('hidden', _lastPrintKind !== 'receipt'); } const pb = document.getElementById('print-pic-btn'); if (pb) pb.classList.toggle('hidden', _lastPrintKind !== 'receipt'); }
-      paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full ${widthClass}${_lastPrintKind === 'receipt' && paperMode === '80' ? ' thermal-preview' : ''}`;
+      paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full shrink-0 ${widthClass}${_lastPrintKind === 'receipt' && paperMode === '80' ? ' thermal-preview' : ''}`;
       { const bs = document.getElementById('bt-size'); if (bs) { let v = ''; try { v = localStorage.getItem('eyns_bt_w') || ''; } catch (e) {} if (v) bs.value = v; } }
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
@@ -9497,7 +9492,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-14' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-16' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
@@ -9514,9 +9509,9 @@
     async function printReceiptPicture() {
       try {
         const blob = (paperMode === '80' && _lastPrintKind === 'receipt') ? await rollPictureBlob(320) : await receiptPictureBlob('image/png'), url = URL.createObjectURL(blob), pa = document.getElementById('print-area');
-        pa.innerHTML = '<img id="print-pic" alt="" style="display:block;width:100%;height:auto;max-width:' + (paperMode === '80' ? 'none' : '380px') + '">';
+        pa.innerHTML = '<img id="print-pic" alt="" style="display:block;' + (paperMode === '80' ? 'width:72mm;max-width:none;' : 'width:100%;max-width:380px;') + 'height:auto;break-inside:avoid;page-break-inside:avoid;break-after:avoid">';
         const img = document.getElementById('print-pic'); img.src = url; await img.decode();
-        applyPaperStyle(true); window.print(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        applyPaperStyle(true, img.naturalHeight / img.naturalWidth); window.print(); setTimeout(() => URL.revokeObjectURL(url), 60000);
       } catch (e) { showToast('Could not make the picture here. Use Print Now.', 'warning'); }
     }
 
