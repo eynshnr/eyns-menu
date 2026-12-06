@@ -124,6 +124,26 @@
 const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+const eynsSso = (() => {
+  const K = 'eyns_sso_v1';
+  const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
+  const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+  return {
+    read,
+    get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
+    put(who, role, parts) {
+      who = String(who || '').trim().toLowerCase(); if (!who) return;
+      let b = read(); if (!b || b.who !== who) b = { who: who };
+      if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+      Object.assign(b, parts); const s = JSON.stringify(b);
+      try { sessionStorage.setItem(K, s); } catch (e) {}
+      try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+    },
+    clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
+  };
+})();
+
 const ls = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const ss = { get: k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch (e) {} } };
 let API = DEFAULT_API, TOKEN = '', ME = null, REQ = null;
@@ -174,10 +194,11 @@ async function signIn() {
   const o = await call('portal_login', { name, pin });
   $('lg-btn').disabled = false; $('lg-btn').textContent = 'Sign in';
   if (!o.ok) { $('lg-err').textContent = o.error || 'Could not sign in.'; $('lg-pin').value = ''; return; }
-  TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_username', name); $('lg-pin').value = '';
+  TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_username', name);
+  try { eynsSso.put(name, 'staff', { name: o.name, portal: { token: o.token, name: o.name, exp: Date.now() + (o.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {} $('lg-pin').value = '';
   await enter();
 }
-function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
+function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); try { eynsSso.clear(); } catch (e) {} $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
 async function enter() { if (await load()) { show('v-app'); render(); } else if (!TOKEN) show('v-login'); }
 function tab(t) { ['sch', 'team', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); }
 
@@ -281,7 +302,9 @@ async function cancelReq(id) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && REQ) closeReq(); });
 (async function start() {
-  API = ls.get('eyns_portal_api') || DEFAULT_API; TOKEN = ss.get('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_username');
+  API = ls.get('eyns_portal_api') || DEFAULT_API; TOKEN = ss.get('eyns_portal_tok');
+  if (!TOKEN) { const s = eynsSso.get('portal'); if (s) { TOKEN = s.token; ss.set('eyns_portal_tok', TOKEN); } }   // signed in from the Apps page
+  $('lg-name').value = ls.get('eyns_portal_username');
   if (TOKEN) await enter(); else show('v-login');
 })();
 </script>
