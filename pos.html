@@ -58,6 +58,14 @@
     #order-pane > #order-scroll { flex: 1 1 auto; min-height: 90px; overflow-y: auto; }
     #order-pane > #order-bottom { max-height: 66vh; overflow-y: auto; box-shadow: 0 -6px 14px -8px rgba(15, 23, 42, .25); }
     #cart-items-container { max-height: none !important; min-height: 0 !important; }
+    #more-menu:not(.hidden) { display: flex; }
+    #more-badge:not(.hidden) { display: flex; }
+    #pay-badge:not(.hidden) { display: flex; }
+    .more-item { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .55rem .7rem; border-radius: .7rem; font-size: .8rem; font-weight: 700; color: #3b2a1a; text-align: left; }
+    .more-item:hover { background: #fdf3df; }
+    .more-item i { width: 1.1rem; text-align: center; color: #b8741a; }
+    .more-item.hidden { display: none; }
+    .more-danger, .more-danger i { color: #9f1239; }
     @media (prefers-reduced-motion: reduce) { #order-pane, #order-bar.pulse { transition: none; animation: none; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
@@ -222,119 +230,74 @@
 
   <!-- Persistent Top Navigation Bar -->
   <header style="border-bottom:3px solid;border-image:linear-gradient(90deg,#FFC24D,#F26A21,#E8452C) 1" class="bg-white text-espresso-900 shadow-sm sticky lg:static top-0 z-40 border-b border-cream-200 no-print">
-    <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <img src="assets/logo.png" alt="EYNS logo" class="w-10 h-10 rounded-xl object-contain bg-white p-1 shadow shrink-0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
-        <div style="display:none" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 items-center justify-center font-extrabold text-xl shadow-inner shrink-0">
-          E
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-espresso-900 leading-none">
-              Eyns' Hotel & Restaurant
-            </h1>
-            <span class="hidden md:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-300/40 text-gold-600 border border-gold-400/50">
-              Est. 1988
-            </span>
-          </div>
-          <p class="text-[11px] text-espresso-700/70 mt-0.5">Catanauan, Quezon • POS, Front-Desk & Cash Accounting</p>
-        </div>
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="assets/logo.png" alt="EYNS logo" class="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow shrink-0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+        <div style="display:none" class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 items-center justify-center font-extrabold text-lg shadow-inner shrink-0">E</div>
+        <h1 class="font-extrabold text-base tracking-tight text-espresso-900 leading-tight truncate">Eyns' Hotel & Restaurant</h1>
       </div>
 
-      <!-- 4 Main Module Tabs -->
-      <nav class="flex items-center gap-1.5 bg-cream-100 p-1 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-start">
-        <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
-          <i class="fa-solid fa-utensils"></i>
-          <span>POS & Sales</span>
+      <!-- Main Module Tabs -->
+      <nav class="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-start">
+        <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
+          <i class="fa-solid fa-utensils"></i><span>POS & Sales</span>
         </button>
-        <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200">
-          <i class="fa-solid fa-bed"></i>
-          <span>Hotel & Collections</span>
+        <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
+          <i class="fa-solid fa-bed"></i><span>Hotel</span>
           <span id="badge-occupied-rooms" class="px-1.5 py-0.2 rounded-full text-[10px] bg-gold-300/60 text-espresso-900 font-mono">0</span>
         </button>
-        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200">
-          <i class="fa-solid fa-vault"></i>
-          <span>Cash Box, Purchases & Staff</span>
+        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Purchases & Staff">
+          <i class="fa-solid fa-vault"></i><span>Cash Box</span>
         </button>
-        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200">
-          <i class="fa-solid fa-file-invoice-dollar"></i>
-          <span>Daily Reconciliation</span>
+        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Daily Reconciliation">
+          <i class="fa-solid fa-file-invoice-dollar"></i><span>Reconciliation</span>
         </button>
       </nav>
 
       <!-- Right Status Controls -->
-      <div class="flex items-center gap-2 order-2 lg:order-3">
-        <div class="hidden xl:flex flex-col items-end text-right pr-2 border-r border-cream-200">
+      <div class="flex items-center gap-1.5 order-2 lg:order-3">
+        <div class="hidden 2xl:flex flex-col items-end text-right pr-2 border-r border-cream-200 leading-tight">
           <span id="live-clock" class="font-mono text-xs font-bold text-gold-600">--:--:-- --</span>
-          <span id="live-date" class="text-[11px] text-espresso-700/70">Loading date...</span>
+          <span id="live-date" class="text-[10px] text-espresso-700/70">Loading date...</span>
         </div>
 
-        <div class="hidden sm:flex items-center gap-1.5 bg-cream-100 border border-cream-200 px-2.5 py-1.5 rounded-xl text-xs">
+        <div class="flex items-center gap-1.5 bg-cream-100 border border-cream-200 px-2 py-1 rounded-xl text-xs">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span class="text-espresso-700">Shift:</span>
-          <select id="cashier-select" onchange="updateCashier(this.value)" class="bg-transparent font-semibold text-espresso-900 focus:outline-none cursor-pointer">
+          <select id="cashier-select" onchange="updateCashier(this.value)" class="bg-transparent font-semibold text-espresso-900 focus:outline-none cursor-pointer max-w-[11rem]" title="Who is on shift">
             <option value="Maria Clara (AM)" class="text-slate-900">Maria Clara (AM)</option>
             <option value="Jose Rizalino (PM)" class="text-slate-900">Jose Rizalino (PM)</option>
             <option value="Admin / Manager" class="text-slate-900">Admin / Manager</option>
           </select>
-          <button onclick="openShiftCount()" class="ml-1 px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold" title="Count the drawer by bills and coins and see if it tallies">End shift</button>
-          <button onclick="openRoyalty()" class="ml-1 px-2 py-0.5 rounded-lg bg-sky-200 hover:bg-sky-300 text-sky-950 font-bold" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale.">Royalty bill</button>
-          <button onclick="switchUser()" class="ml-1 px-2 py-0.5 rounded-lg bg-emerald-800 hover:bg-espresso-700 text-white font-bold" title="Sign out and let the next person sign in">Switch user</button>
+          <button onclick="openShiftCount()" class="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold" title="Count the drawer by bills and coins and see if it tallies">End shift</button>
+          <button onclick="switchUser()" class="px-2 py-0.5 rounded-lg bg-emerald-800 hover:bg-espresso-700 text-white font-bold" title="Sign out and let the next person sign in">Switch user</button>
         </div>
 
-        <button id="approval-btn" onclick="openApprovalCode()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold transition" title="Owner: one-time code to approve a void or refund on a till">
-          <i class="fa-solid fa-key"></i>
-          <span class="hidden md:inline">Approval code</span>
-        </button>
-
-        <button onclick="openClientAccountsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Client Accounts & Consolidated A/R">
-          <i class="fa-solid fa-building-user"></i>
-          <span class="hidden md:inline">Client A/R</span>
-        </button>
-
-        <button id="insights-btn" onclick="openInsights()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold transition" title="Owner: occupancy, best sellers, busy hours">
-          <i class="fa-solid fa-chart-line"></i>
-          <span class="hidden md:inline">Insights</span>
-        </button>
-        <button id="fin-btn" onclick="openFinancials()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold transition" title="Owner: monthly income statement">
-          <i class="fa-solid fa-scale-balanced"></i>
-          <span class="hidden md:inline">Financials</span>
-        </button>
-
-        <button id="control-btn" onclick="openControlModal()" class="hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Owner control: devices, till, start fresh">
-          <i class="fa-solid fa-sliders"></i>
-          <span class="hidden md:inline">Control</span>
-        </button>
-
-        <button onclick="openPayablesModal()" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Payables: what we owe suppliers">
-          <i class="fa-solid fa-file-invoice-dollar"></i>
-          <span class="hidden md:inline">Payables</span>
-          <span id="pay-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
-        </button>
-
-        <button onclick="openInventory()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Products bought, stock on hand, counts">
-          <i class="fa-solid fa-boxes-stacked"></i>
-          <span class="hidden md:inline">Inventory</span>
-        </button>
-
-        <button onclick="openSuppliersModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold transition shadow-xs" title="Supplier's List">
-          <i class="fa-solid fa-truck-field"></i>
-          <span class="hidden md:inline">Suppliers</span>
-        </button>
-
-        <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-xs font-semibold text-cream-100 transition" title="Pull latest data from Google Sheets">
-          <i id="sheets-refresh-icon" class="fa-solid fa-arrows-rotate text-cream-200"></i>
-          <span class="hidden md:inline">Sync</span>
-        </button>
-
-        <button onclick="openSheetsModal()" id="sheets-sync-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-xs font-semibold text-cream-100 transition" title="Google Sheets Web App Bridge">
+        <button onclick="openSheetsModal()" id="sheets-sync-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-xs font-semibold text-cream-100 transition" title="Google Sheets connection">
           <i class="fa-solid fa-cloud-arrow-up text-amber-400"></i>
           <span class="hidden md:inline" id="sheets-status-label">Sheets: Live</span>
         </button>
 
-        <button onclick="confirmResetDemoData()" class="p-2 rounded-xl bg-emerald-900 hover:bg-rose-900/80 border border-emerald-700 hover:border-rose-700 text-espresso-700 hover:text-white text-xs transition" title="Reset Local Cache & Re-Sync">
-          <i class="fa-solid fa-rotate-right"></i>
-        </button>
+        <div class="relative">
+          <button id="more-btn" type="button" onclick="toggleMoreMenu(event)" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-200 text-espresso-900 text-xs font-bold transition" title="Client A/R, payables, inventory, suppliers and more">
+            <i class="fa-solid fa-bars"></i><span class="hidden md:inline">More</span>
+            <span id="more-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span>
+          </button>
+          <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
+            <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
+            <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
+              <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
+            <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
+            <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
+            <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
+            <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
+            <button id="control-btn" onclick="openControlModal()" class="hidden more-item" title="Owner control: devices, till, start fresh"><i class="fa-solid fa-sliders"></i><span>Control</span></button>
+            <button id="approval-btn" onclick="openApprovalCode()" class="hidden more-item" title="Owner: one-time code to approve a void or refund on a till"><i class="fa-solid fa-key"></i><span>Approval code</span></button>
+            <div class="border-t border-stone-200 my-1"></div>
+            <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="more-item" title="Pull latest data from Google Sheets"><i id="sheets-refresh-icon" class="fa-solid fa-arrows-rotate"></i><span>Sync now</span></button>
+            <button onclick="confirmResetDemoData()" class="more-item more-danger" title="Reset Local Cache & Re-Sync"><i class="fa-solid fa-rotate-right"></i><span>Reset local cache</span></button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -422,7 +385,7 @@
 
         <div id="order-scroll">
         <!-- Order Channel & 2-Tier Sales Classification -->
-        <div class="p-3.5 bg-stone-50 border-b border-stone-200 flex flex-col gap-2.5">
+        <div class="p-2.5 bg-stone-50 border-b border-stone-200 flex flex-col gap-2">
           <div class="grid grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
             <button type="button" onclick="setOrderType('Dine-In')" id="otype-Dine-In" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
               <i class="fa-solid fa-chair mr-1 text-amber-600"></i>Dine-In
@@ -436,15 +399,14 @@
           </div>
 
           <!-- 2-Tier Sales Classification -->
-          <div id="sales-classification-box" class="bg-white p-2 rounded-xl border border-stone-200">
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Documents</label>
-            <div id="si-number-preview-row" class="mt-1.5 flex items-center justify-between text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
+          <div id="sales-classification-box" class="bg-white p-1.5 rounded-xl border border-stone-200">
+            <div id="si-number-preview-row" class="flex items-center justify-between text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
               <span id="si-label" class="font-semibold">Service Invoice #:</span>
               <span id="active-si-preview" class="font-mono font-extrabold">SI-0501</span>
             </div>
             <label id="si-toggle-wrap" class="mt-1.5 flex items-center gap-2 text-[11px] font-bold text-slate-700 bg-stone-50 border border-stone-200 px-2.5 py-1.5 rounded-lg cursor-pointer">
               <input type="checkbox" id="si-toggle" checked onchange="setIssueSI(this.checked)" class="w-4 h-4 accent-emerald-800" />
-              <span>Issue a Service Invoice with this sale <span class="font-normal text-slate-500">(leave off to keep it as an Order Slip)</span></span>
+              <span title="Leave off to keep this sale as an Order Slip only">Issue a Service Invoice with this sale</span>
             </label>
           </div>
 
@@ -1713,7 +1675,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-16</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-17</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2972,8 +2934,8 @@
       const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
       if (!el) return;
       if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
-      el.className = 'no-print bg-slate-800 text-white text-xs font-bold px-4 py-2 text-center';
-      el.innerHTML = `ADMIN MODE: this is not the POS tablet${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off on this device. You can still manage suppliers, payables, voids, reports and Control.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold">Use this device as the till</button>' : ''}`;
+      el.className = 'no-print bg-slate-800 text-white text-[11px] font-bold px-4 py-1 text-center';
+      el.innerHTML = `ADMIN MODE: this is not the POS tablet${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off here.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold">Use this device as the till</button>' : ''}`;
     }
     async function directPost(sheet, data) {
       const sess = authSession.get();
@@ -4429,6 +4391,16 @@
       setInterval(sched, 1500); // header/banner height can change after sign-in or sync
       window.fitOrderPane = fitOrderPane;
     })();
+    function toggleMoreMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const m = document.getElementById('more-menu'); if (m) m.classList.toggle('hidden');
+    }
+    document.addEventListener('click', ev => {
+      const m = document.getElementById('more-menu'); if (!m || m.classList.contains('hidden')) return;
+      if (ev.target.closest('#more-btn')) return;
+      m.classList.add('hidden');
+    });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const m = document.getElementById('more-menu'); if (m) m.classList.add('hidden'); } });
     function toggleOrderPane(open) {
       const pane = document.getElementById('order-pane');
       if (pane) pane.classList.toggle('open', !!open);
@@ -5519,6 +5491,7 @@
       if (!el) return;
       const s = payablesSummary(), n = s.overdueN + s.dueSoonN;
       if (badge) { badge.textContent = n; badge.classList.toggle('hidden', n === 0); }
+      { const mb = document.getElementById('more-badge'); if (mb) { mb.textContent = n; mb.classList.toggle('hidden', n === 0); } }
       if (!n) { el.className = 'hidden'; el.textContent = ''; return; }
       el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${s.overdueN ? 'bg-rose-700' : 'bg-amber-600'}`;
       const parts = [];
@@ -9492,7 +9465,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-16' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-17' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
