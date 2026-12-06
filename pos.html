@@ -98,7 +98,10 @@
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
   <div id="boot-loading" class="hidden fixed inset-0 z-[290] bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-3 text-sm font-bold text-emerald-950"><i class="fa-solid fa-circle-notch fa-spin text-emerald-700 text-lg"></i><span id="boot-loading-text">Signing you in…</span></div>
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex flex-col items-center gap-3 text-sm font-bold text-emerald-950 max-w-xs text-center">
+      <div class="flex items-center gap-3"><i class="fa-solid fa-circle-notch fa-spin text-emerald-700 text-lg"></i><span id="boot-loading-text">Signing you in…</span></div>
+      <button id="boot-skip" type="button" onclick="skipPostSignInSync()" class="hidden px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-300 text-xs font-bold text-slate-700">Taking long? Continue anyway</button>
+    </div>
   </div>
   <div id="auth-overlay" class="hidden fixed inset-0 z-[300] bg-emerald-950/90 backdrop-blur-sm flex items-center justify-center p-4">
     <form id="auth-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3" autocomplete="off">
@@ -386,28 +389,25 @@
         <div id="order-scroll">
         <!-- Order Channel & 2-Tier Sales Classification -->
         <div class="p-2.5 bg-stone-50 border-b border-stone-200 flex flex-col gap-2">
-          <div class="grid grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
+          <div class="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
             <button type="button" onclick="setOrderType('Dine-In')" id="otype-Dine-In" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
               <i class="fa-solid fa-chair mr-1 text-amber-600"></i>Dine-In
             </button>
             <button type="button" onclick="setOrderType('Take-Out')" id="otype-Take-Out" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
               <i class="fa-solid fa-bag-shopping mr-1"></i>Take-Out
             </button>
-            <button type="button" onclick="setOrderType('Room Charge')" id="otype-Room Charge" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
-              <i class="fa-solid fa-key mr-1"></i>Room Chg
-            </button>
           </div>
 
           <!-- 2-Tier Sales Classification -->
-          <div id="sales-classification-box" class="bg-white p-1.5 rounded-xl border border-stone-200">
-            <div id="si-number-preview-row" class="flex items-center justify-between text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
-              <span id="si-label" class="font-semibold">Service Invoice #:</span>
-              <span id="active-si-preview" class="font-mono font-extrabold">SI-0501</span>
-            </div>
-            <label id="si-toggle-wrap" class="mt-1.5 flex items-center gap-2 text-[11px] font-bold text-slate-700 bg-stone-50 border border-stone-200 px-2.5 py-1.5 rounded-lg cursor-pointer">
+          <div id="sales-classification-box" class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-stone-200">
+            <label id="si-toggle-wrap" class="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer select-none" title="Leave off to keep this sale as an Order Slip only">
               <input type="checkbox" id="si-toggle" checked onchange="setIssueSI(this.checked)" class="w-4 h-4 accent-emerald-800" />
-              <span title="Leave off to keep this sale as an Order Slip only">Issue a Service Invoice with this sale</span>
+              <span>Issue Service Invoice</span>
             </label>
+            <div id="si-number-preview-row" class="ml-auto flex items-center gap-1.5 text-[11px] text-emerald-800 min-w-0">
+              <span id="si-label" class="font-semibold truncate"></span>
+              <span id="active-si-preview" class="font-mono font-extrabold whitespace-nowrap">SI-0501</span>
+            </div>
           </div>
 
           <div id="order-type-detail-container"></div>
@@ -418,16 +418,11 @@
         </div>
 
         <!-- Totals, Discounts & Settlement -->
-        <div id="order-bottom" class="p-3 bg-stone-50 border-t border-stone-200 flex flex-col gap-2">
-          <div class="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 px-3 py-2 rounded-xl">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" id="sc-pwd-toggle" onchange="recalculateCart()" class="w-4 h-4 accent-emerald-800 rounded cursor-pointer" />
-              <label for="sc-pwd-toggle" class="text-xs font-semibold text-amber-950 cursor-pointer select-none">
-                Senior / PWD Discount (20%)
-              </label>
-            </div>
-            <span class="text-[10px] font-mono font-semibold text-amber-800 bg-amber-200/60 px-1.5 py-0.5 rounded">BIR Rule</span>
-          </div>
+        <div id="order-bottom" class="p-2.5 bg-stone-50 border-t border-stone-200 flex flex-col gap-1.5">
+          <label for="sc-pwd-toggle" class="flex items-center gap-2 bg-amber-50/80 border border-amber-200/80 px-2.5 py-1.5 rounded-lg cursor-pointer select-none" title="BIR rule: 20% Senior / PWD discount, VAT-exempt">
+            <input type="checkbox" id="sc-pwd-toggle" onchange="recalculateCart()" class="w-4 h-4 accent-emerald-800 rounded cursor-pointer" />
+            <span class="text-xs font-semibold text-amber-950">Senior / PWD discount (20%)</span>
+          </label>
 
           <div id="sc-pwd-id-box" class="hidden flex-col gap-2">
             <div class="grid grid-cols-2 gap-2">
@@ -1677,7 +1672,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-19</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-21</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2718,6 +2713,33 @@
       if (text) { const t = document.getElementById('boot-loading-text'); if (t) t.textContent = text; }
       el.classList.toggle('hidden', !on);
     }
+    // Right after signing in the screen is locked until the first sync has loaded the latest menu, rooms and unsent changes,
+    // so nobody taps on half-loaded data. It lets go by itself when the sync ends, fails (offline), or after 25 seconds.
+    let _postSync = null, _postSyncSkip = null;
+    function skipPostSignInSync() { if (_postSyncSkip) _postSyncSkip(); }
+    function syncAfterSignIn() {
+      if (_postSync) return _postSync;
+      _postSync = (async () => {
+        const u = (authSession.get() || {}).user, skipBtn = document.getElementById('boot-skip');
+        bootLoading(true, (u && u.name ? 'Welcome, ' + u.name.split(' ')[0] + '. ' : '') + 'Loading the latest menu, rooms and sales…');
+        if (skipBtn) skipBtn.classList.add('hidden');
+        const t1 = setTimeout(() => { if (skipBtn) skipBtn.classList.remove('hidden'); }, 8000);
+        let timedOut = false;
+        try {
+          await Promise.race([
+            syncFromGoogleSheets(false),
+            new Promise(res => setTimeout(() => { timedOut = true; res(); }, 25000)),
+            new Promise(res => { _postSyncSkip = () => { timedOut = true; res(); }; })
+          ]);
+        } catch (e) {}
+        clearTimeout(t1); _postSyncSkip = null;
+        if (skipBtn) skipBtn.classList.add('hidden');
+        bootLoading(false);
+        if (timedOut) showToast('Still syncing in the background. The menu and rooms will update in a moment.', 'warning');
+        _postSync = null;
+      })();
+      return _postSync;
+    }
     function authTokenParam() { const v = authSession.get(); return v ? `&token=${encodeURIComponent(v.token)}` : ''; }
 
     // Generic name/PIN prompt. Resolves with {name, pin} or null when cancelled.
@@ -2776,6 +2798,7 @@
       try { renderTillState(); } catch (e) {}
       const sel = document.getElementById('cashier-select'); if (sel) sel.innerHTML = '';
       await requireSignIn();
+      flushOutbox(false); await syncAfterSignIn();
     }
     // ---- Staff & access (owner) ----
     let _staff = [];
@@ -3856,13 +3879,13 @@
 
       if (classification === 'Sales (OS + Service Invoice)') {
         if (siRow) siRow.classList.remove('hidden');
-        const sl = document.getElementById('si-label'); if (sl) sl.textContent = 'Paid now: OS + Service Invoice #:';
+        const sl = document.getElementById('si-label'); if (sl) sl.textContent = 'OS + SI:';
         if (siPreview) siPreview.textContent = appState.siHeld ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : 'SI (on save)';
       } else {
         if (siRow) siRow.classList.remove('hidden');
         const sl = document.getElementById('si-label');
-        if (isChargedMethod()) { if (sl) sl.textContent = 'Charged: Order Slip only'; if (siPreview) siPreview.textContent = 'SI when paid'; }
-        else { if (sl) sl.textContent = 'Paid now: Order Slip only'; if (siPreview) siPreview.textContent = 'No invoice'; }
+        if (isChargedMethod()) { if (sl) sl.textContent = ''; if (siPreview) siPreview.textContent = 'Charged: Order Slip, SI when paid'; }
+        else { if (sl) sl.textContent = ''; if (siPreview) siPreview.textContent = 'Order Slip only'; }
       }
       { const tw = document.getElementById('si-toggle-wrap'), tg = document.getElementById('si-toggle');
         if (tw) tw.classList.toggle('hidden', isChargedMethod()); if (tg) tg.checked = issueSI; }
@@ -3935,7 +3958,7 @@
           options += `<option value="${val}" ${currentOrder.tableNumber === val ? 'selected' : ''}>${val}</option>`;
         }
         container.innerHTML = `
-          <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-stone-200">
+          <div class="flex items-center justify-between gap-2 bg-white px-3 py-1 rounded-xl border border-stone-200">
             <label class="text-xs font-bold text-slate-600">Select Table:</label>
             <select onchange="currentOrder.tableNumber = this.value" class="text-xs font-bold text-emerald-950 bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-200 focus:outline-none">
               ${options}
@@ -3944,7 +3967,7 @@
         `;
       } else if (currentOrder.orderType === 'Take-Out') {
         container.innerHTML = `
-          <div class="bg-white px-3 py-2 rounded-xl border border-stone-200">
+          <div class="bg-white px-3 py-1.5 rounded-xl border border-stone-200">
             <input type="text" id="takeout-customer-name" placeholder="Take-Out Customer Name / Order Note (Optional)" class="w-full text-xs focus:outline-none" />
           </div>
         `;
@@ -7022,10 +7045,10 @@
       const roomNum = document.getElementById('folio-room-number').value;
       closeModal('folio-modal');
       switchTab('pos');
-      setOrderType('Room Charge');
+      setOrderType('Take-Out');
       currentOrder.roomNumber = roomNum;
-      renderOrderTypeDetail();
-      showToast(`POS ready to charge items to Room ${roomNum}`);
+      setPaymentMethod('Room Charge');
+      showToast(`Add the items, then bill out. Room ${roomNum} is already chosen as the charge.`);
     }
 
     async function settleFolioAndCheckOut() {
@@ -9474,7 +9497,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-19' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-21' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
@@ -9630,7 +9653,7 @@
       keepAwake();
       renderPayablesBanner();
       fillCategorySelects();
-      requireSignIn().then(() => { flushOutbox(false); syncFromGoogleSheets(false).then(() => { sendHeartbeat(); prefetchNumbers(); }); });
+      requireSignIn().then(async () => { flushOutbox(false); await syncAfterSignIn(); sendHeartbeat(); prefetchNumbers(); });
     };
   </script>
   <script>
