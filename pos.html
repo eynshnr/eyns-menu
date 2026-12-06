@@ -1675,7 +1675,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-17</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-18</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -9312,7 +9312,8 @@
       // The rest of the app is taken out of the page completely (not just hidden). Otherwise the page is still as wide as the screen, and tablet print services (Samsung, ESCPrint)
       // shrink that whole width onto the 80 mm roll, so the slip comes out tiny.
       document.documentElement.classList.add('rcpt80');
-      el.textContent = `@media print { @page { size: 80mm ${mm}mm; margin: 2mm 4mm; }
+      // No page size is given here on purpose. Chrome centres a page that is smaller than the printer's paper, so the slip landed in the middle of the sheet. Without it the slip starts at the top.
+      el.textContent = `@media print { @page { margin: 2mm 4mm; }
         html.rcpt80, html.rcpt80 body { width: 100% !important; min-width: 0 !important; max-width: none !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; display: block !important; overflow: visible !important; background: #fff !important; }
         html.rcpt80 body > *:not(#print-area) { display: none !important; }
         html.rcpt80 #print-area { display: block !important; position: static !important; width: 100% !important; max-width: none !important; font-size: 11px !important; overflow: hidden !important; break-after: avoid !important; }
@@ -9465,7 +9466,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-17' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-18' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
