@@ -107,7 +107,7 @@
     <form id="auth-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3" autocomplete="off">
       <h2 id="auth-title" class="text-lg font-extrabold text-emerald-950">Sign in</h2>
       <p id="auth-note" class="text-xs text-slate-600">Enter your name and PIN.</p>
-      <div id="auth-name-wrap"><label class="block text-[11px] font-bold mb-1">Who is signing in?</label><select id="auth-name-sel" class="hidden w-full px-3 py-3 rounded-xl border border-stone-300 text-sm font-semibold bg-white" onchange="authNameSel()"></select><input id="auth-name" type="text" required placeholder="Type your name" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
+      <div id="auth-name-wrap"><label id="auth-name-label" class="block text-[11px] font-bold mb-1">Username</label><select id="auth-name-sel" class="hidden w-full px-3 py-3 rounded-xl border border-stone-300 text-sm font-semibold bg-white" onchange="authNameSel()"></select><input id="auth-name" type="text" required placeholder="Your username" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
       <div><label id="auth-pin-label" class="block text-[11px] font-bold mb-1">PIN</label><input id="auth-pin" type="password" inputmode="numeric" required class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"></div>
       <div class="flex justify-end gap-2 pt-1">
         <button type="button" id="auth-cancel" class="hidden px-3 py-2 rounded-xl bg-stone-100 text-xs font-bold">Cancel</button>
@@ -177,14 +177,16 @@
         <button onclick="closeModal('staff-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
-        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
-          <div class="sm:col-span-1"><label class="block font-bold mb-1">Full name</label><input id="st-name" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300" autocomplete="off" /></div>
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
+          <div class="sm:col-span-1"><label class="block font-bold mb-1">Full name</label><input id="st-name" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300" autocomplete="off" oninput="staffSuggestUsername()" /></div>
+          <div><label class="block font-bold mb-1">Username</label><input id="st-username" type="text" oninput="this.dataset.typed = this.value ? '1' : ''" placeholder="e.g. kenneth" autocapitalize="none" spellcheck="false" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono" autocomplete="off" /></div>
           <div><label class="block font-bold mb-1">Role</label><select id="st-role" class="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"><option value="cashier">Cashier</option><option value="sales">Sales</option><option value="owner">Owner</option></select></div>
           <div><label class="block font-bold mb-1">Starting PIN (6 to 8 digits)</label><input id="st-pin" type="password" inputmode="numeric" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono" autocomplete="new-password" /></div>
           <button onclick="staffAdd()" class="px-4 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">+ Add person</button>
         </div>
-        <div class="overflow-x-auto rounded-xl border border-stone-200"><table class="w-full text-left"><thead class="bg-stone-50 text-[10px] uppercase text-slate-500"><tr><th class="py-2 px-3">Name</th><th class="py-2 px-3">Role</th><th class="py-2 px-3">Last sign-in</th><th class="py-2 px-3">Status</th><th class="py-2 px-3"></th></tr></thead><tbody id="staff-rows"></tbody></table></div>
-        <p class="text-[10px] text-slate-500">Cashier: POS sales, payments, deposits. Sales: quotations and events (Quotation Builder). Owner: everything. A person who leaves: switch them off, their name stays on past records. Five wrong PINs lock a name for 10 minutes.</p>
+        <div class="overflow-x-auto rounded-xl border border-stone-200"><table class="w-full text-left"><thead class="bg-stone-50 text-[10px] uppercase text-slate-500"><tr><th class="py-2 px-3">Name</th><th class="py-2 px-3">Username</th><th class="py-2 px-3">Role</th><th class="py-2 px-3">Last sign-in</th><th class="py-2 px-3">Status</th><th class="py-2 px-3"></th></tr></thead><tbody id="staff-rows"></tbody></table></div>
+        <div id="staff-fill-wrap" class="hidden flex-wrap items-center gap-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2"><span class="font-semibold text-amber-900">Some people have no username yet. They still sign in with their full name until you give them one.</span><button onclick="staffFillUsernames()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold">Give everyone a username</button></div>
+        <p class="text-[10px] text-slate-500">Cashier: POS sales, payments, deposits. Sales: quotations and events (Quotation Builder). Owner: everything. A person who leaves: switch them off, their name stays on past records. Five wrong PINs lock a username for 10 minutes. Staff sign in with their username and PIN, not their full name.</p>
       </div>
     </div>
   </div>
@@ -1672,7 +1674,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-21</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-22</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2766,12 +2768,14 @@
             sel.dataset.on = '1'; sel.classList.remove('hidden');
             sel.value = names.includes(last) ? last : names[0]; inp.value = sel.value; inp.classList.add('hidden'); inp.required = false;
           } else { sel.dataset.on = ''; sel.classList.add('hidden'); inp.classList.remove('hidden'); inp.value = ''; }
+          // Sign-in asks for a username (the name pick-list is gone). The last username used on this tablet is filled in.
+          if (title === 'Sign in' && needName) { let lu = ''; try { lu = localStorage.getItem('eyns_pos_last_username') || ''; } catch (e) {} inp.value = lu; }
         }
         const cancel = document.getElementById('auth-cancel');
         cancel.classList.toggle('hidden', !cancelable);
         document.getElementById('auth-pin').value = '';
         ov.classList.remove('hidden');
-        setTimeout(() => document.getElementById(needName && !(names && names.length) ? 'auth-name' : 'auth-pin').focus(), 50);
+        setTimeout(() => { const nm = document.getElementById('auth-name'); document.getElementById(needName && !(names && names.length) && !nm.value ? 'auth-name' : 'auth-pin').focus(); }, 50);
         const done = v => { ov.classList.add('hidden'); f.onsubmit = null; cancel.onclick = null; resolve(v); };
         f.onsubmit = e => { e.preventDefault(); done({ name: document.getElementById('auth-name').value.trim(), pin: document.getElementById('auth-pin').value }); };
         cancel.onclick = () => done(null);
@@ -2805,17 +2809,19 @@
     async function openStaffModal() { openModal('staff-modal'); await loadStaffList(); }
     async function loadStaffList() {
       const body = document.getElementById('staff-rows');
-      body.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-500">Loading...</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="py-4 text-center text-slate-500">Loading...</td></tr>';
       try {
         const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=staff${authTokenParam()}&_t=${Date.now()}`);
         const out = await r.json();
-        if (!out.ok) { body.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-700">${escHtml(out.error || 'Could not load the staff list. Sign in as the owner.')}</td></tr>`; return; }
+        if (!out.ok) { body.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-rose-700">${escHtml(out.error || 'Could not load the staff list. Sign in as the owner.')}</td></tr>`; return; }
         _staff = out.staff || []; renderStaffList();
-      } catch (e) { body.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-rose-700">No connection. The staff list needs the internet.</td></tr>'; }
+      } catch (e) { body.innerHTML = '<tr><td colspan="6" class="py-4 text-center text-rose-700">No connection. The staff list needs the internet.</td></tr>'; }
     }
     function renderStaffList() {
+      { const fw = document.getElementById('staff-fill-wrap'); if (fw) { const miss = _staff.some(u => u.active && !u.username); fw.classList.toggle('hidden', !miss); fw.classList.toggle('flex', miss); } }
       document.getElementById('staff-rows').innerHTML = _staff.map((u, i) => `<tr class="border-t border-stone-100 ${u.active ? '' : 'opacity-50'}">
         <td class="py-2 px-3 font-bold">${escHtml(u.name)}</td>
+        <td class="py-2 px-3"><input type="text" value="${escHtml(u.username || '')}" placeholder="none yet" autocapitalize="none" spellcheck="false" onchange="staffUsername(${i}, this.value)" class="w-28 px-2 py-1 rounded-lg border ${u.username ? 'border-stone-300' : 'border-amber-400 bg-amber-50'} font-mono text-xs" title="${u.username ? 'This person signs in with this username.' : 'No username yet. They still sign in with their full name until you set one.'}" /></td>
         <td class="py-2 px-3"><select onchange="staffRole(${i}, this.value)" class="px-2 py-1 rounded-lg border border-stone-300 bg-white">${['cashier', 'sales', 'owner'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
         <td class="py-2 px-3 whitespace-nowrap text-slate-500">${u.lastLogin ? escHtml(String(u.lastLogin).slice(0, 16).replace('T', ' ')) : 'never'}</td>
         <td class="py-2 px-3">${u.active ? 'Active' : 'Off'}</td>
@@ -2825,11 +2831,30 @@
       try { const out = await directPost(sheet, data); if (!out || out.ok === false) { showToast((out && out.error) || 'Not saved.', 'error'); return false; } showToast(okMsg); await loadStaffList(); return true; }
       catch (e) { showToast('No connection. Not saved.', 'error'); return false; }
     }
+    function staffSuggestUsername() {
+      const u = document.getElementById('st-username'); if (!u || u.dataset.typed === '1') return;
+      const parts = document.getElementById('st-name').value.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+      u.value = parts.length ? (parts[0].length >= 3 ? parts[0] : (parts[0] + (parts[1] || '')).slice(0, 8)).slice(0, 12) : '';
+    }
+    async function staffUsername(i, v) {
+      const u = _staff[i]; v = String(v || '').trim().toLowerCase();
+      if (!v) { showToast('A username cannot be empty. Until one is set, they sign in with their full name.', 'warning'); renderStaffList(); return; }
+      if (!/^[a-z0-9][a-z0-9._-]{2,19}$/.test(v)) { showToast('Username: 3 to 20 letters, numbers, dot, dash or underscore. No spaces.', 'warning'); renderStaffList(); return; }
+      if (v === (u.username || '')) return;
+      if (!confirm(`${u.name} will sign in with "${v}" from now on. Tell them. Continue?`)) { renderStaffList(); return; }
+      await staffCall('Staff_Save', { user_id: u.id, name: u.name, role: u.role, username: v }, `${u.name}: username is now ${v}.`);
+    }
+    async function staffFillUsernames() {
+      if (!confirm('Give a username (their first name) to everyone who has none yet? You can edit each one after.')) return;
+      await staffCall('Staff_Fill_Usernames', {}, 'Usernames created. Tell each person their username.');
+    }
     async function staffAdd() {
       const name = document.getElementById('st-name').value.trim(), role = document.getElementById('st-role').value, pin = document.getElementById('st-pin').value;
+      const username = document.getElementById('st-username').value.trim().toLowerCase();
+      if (username && !/^[a-z0-9][a-z0-9._-]{2,19}$/.test(username)) { showToast('Username: 3 to 20 letters, numbers, dot, dash or underscore. No spaces.', 'warning'); return; }
       if (!name) { showToast('Enter the person\'s name.', 'warning'); return; }
       if (!/^\d{6,8}$/.test(pin)) { showToast('PIN must be 6 to 8 digits.', 'warning'); return; }
-      if (await staffCall('Staff_Save', { name, role, pin }, `${name} added. Give them their PIN privately.`)) { document.getElementById('st-name').value = ''; document.getElementById('st-pin').value = ''; }
+      if (await staffCall('Staff_Save', { name, role, pin, username }, `${name} added. Username: ${username || 'set automatically'}. Give them their PIN privately.`)) { document.getElementById('st-name').value = ''; document.getElementById('st-pin').value = ''; document.getElementById('st-username').value = ''; document.getElementById('st-username').dataset.typed = ''; }
     }
     function staffRole(i, role) { const u = _staff[i]; staffCall('Staff_Save', { user_id: u.id, name: u.name, role }, `${u.name} is now ${role}.`); }
     async function staffResetPin(i) {
@@ -2888,17 +2913,17 @@
           if (info && info.epoch) checkEpoch(info.epoch);
         } catch (e) { bootLoading(false); return true; } // offline: work locally, the outbox will retry
         if (!info || !info.authRequired) { bootLoading(false); return true; }
-        let note = 'Choose your name and enter your PIN to open the POS.';
+        let note = 'Enter your username and PIN to open the POS.';
         for (;;) {
           bootLoading(false);
-          const v = await askCredentials({ title: 'Sign in', note, names: (info && info.cashiers) || null });
+          const v = await askCredentials({ title: 'Sign in', note });
           bootLoading(true, 'Checking your PIN…');
           try {
             const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
             const out = await r.json();
             if (!out.ok) { note = out.error || 'Could not sign in.'; continue; }
             if (out.user.role === 'sales') { note = 'Sales accounts use the Quotation Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
-            try { localStorage.setItem('eyns_pos_last_user', out.user.name); } catch (e) {}
+            try { localStorage.setItem('eyns_pos_last_user', out.user.name); localStorage.setItem('eyns_pos_last_username', v.name); } catch (e) {}
             authSession.set({ token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 });
             applySignedInUser(out.user);
             bootLoading(false);
@@ -9497,7 +9522,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-21' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-22' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
