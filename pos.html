@@ -1682,6 +1682,9 @@
         <button id="print-pic-btn" onclick="printReceiptPicture()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs font-bold shadow-sm flex items-center gap-2" title="Prints exactly what you see in the preview, as a picture. Use this if the normal print comes out cut off or tiny.">
           <i class="fa-solid fa-image"></i> Print as picture
         </button>
+        <button id="print-bt-btn" onclick="printViaBluetooth()" class="px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Sends the slip straight to the Bluetooth receipt printer, without the Android print window. Full size, never scaled.">
+          <i class="fa-brands fa-bluetooth-b"></i> Print via Bluetooth
+        </button>
         <button onclick="triggerBrowserPrint()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
           <i class="fa-solid fa-print"></i> Print Now
         </button>
@@ -9338,6 +9341,72 @@
         const img = document.getElementById('print-pic'); img.src = url; await img.decode();
         applyPaperStyle(true); window.print(); setTimeout(() => URL.revokeObjectURL(url), 60000);
       } catch (e) { showToast('Could not make the picture here. Use Print Now.', 'warning'); }
+    }
+
+    // ---- DIRECT BLUETOOTH PRINT (no Android print window, so nothing can scale it) ----
+    // The slip is drawn as a picture 576 dots wide (the full 72 mm printing width of an 80 mm roll) and sent as ESC/POS raster data over Bluetooth Low Energy.
+    let _btDev = null, _btChar = null;
+    const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb',
+      'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ae30-0000-1000-8000-00805f9b34fb', '00001800-0000-1000-8000-00805f9b34fb', '0000180a-0000-1000-8000-00805f9b34fb'];
+    async function btFindWritable(server) {
+      let best = null;
+      for (const svc of await server.getPrimaryServices()) {
+        let chars = []; try { chars = await svc.getCharacteristics(); } catch (e) {}
+        for (const c of chars) { const p = c.properties; if (p.write || p.writeWithoutResponse) { if (!best || (p.writeWithoutResponse && !best.properties.writeWithoutResponse)) best = c; } }
+      }
+      return best;
+    }
+    async function btConnect() {
+      if (!navigator.bluetooth) throw new Error('nobt');
+      if (_btChar && _btDev && _btDev.gatt.connected) return _btChar;
+      if (!_btDev) _btDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
+      _btDev.addEventListener('gattserverdisconnected', () => { _btChar = null; });
+      const server = await _btDev.gatt.connect();
+      _btChar = await btFindWritable(server);
+      if (!_btChar) { try { _btDev.gatt.disconnect(); } catch (e) {} _btDev = null; throw new Error('nochar'); }
+      return _btChar;
+    }
+    /** Turns the receipt picture into ESC/POS bytes: reset, raster image in bands, feed, cut. */
+    async function receiptEscPos(blob) {
+      const bmp = await createImageBitmap(blob), W = 576, H = Math.max(1, Math.round(bmp.height * W / bmp.width));
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, W, H);
+      const px = ctx.getImageData(0, 0, W, H).data, bpr = W / 8, out = [0x1B, 0x40];
+      for (let y0 = 0; y0 < H; y0 += 128) {
+        const h = Math.min(128, H - y0); out.push(0x1D, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, h & 255, h >> 8);
+        for (let y = y0; y < y0 + h; y++) for (let bx = 0; bx < bpr; bx++) { let byte = 0; for (let k = 0; k < 8; k++) { const i = (y * W + bx * 8 + k) * 4; const g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; if (g < 150) byte |= 0x80 >> k; } out.push(byte); }
+      }
+      out.push(0x1B, 0x64, 4, 0x1D, 0x56, 0x42, 0x00);
+      return { bytes: new Uint8Array(out), W, H };
+    }
+    async function btSend(ch, bytes) {
+      let size = 120;
+      for (let i = 0; i < bytes.length;) {
+        const part = bytes.slice(i, i + size);
+        try { if (ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); i += part.length; }
+        catch (e) { if (size > 20) { size = 20; continue; } throw e; }
+        if ((i / size) % 4 === 0) await new Promise(r => setTimeout(r, 12));
+      }
+    }
+    async function printViaBluetooth() {
+      const btn = document.getElementById('print-bt-btn');
+      if (!navigator.bluetooth) { showToast('This browser cannot talk to Bluetooth printers. Open the POS in Chrome on the tablet.', 'warning'); return; }
+      try {
+        const blob = await receiptPictureBlob('image/png');
+        if (btn) btn.disabled = true;
+        showToast(_btChar ? 'Printing…' : 'Choose the printer from the list…');
+        const ch = await btConnect();
+        const { bytes } = await receiptEscPos(blob);
+        showToast('Printing…');
+        await btSend(ch, bytes);
+        showToast('Sent to the printer.');
+      } catch (e) {
+        const m = String((e && e.message) || e);
+        if (e && e.name === 'NotFoundError') showToast('No printer chosen.', 'warning');
+        else if (m === 'nochar') showToast('That device has no print channel for the browser. This printer may use classic Bluetooth only. Tell the developer.', 'error');
+        else showToast('Could not print over Bluetooth: ' + m.slice(0, 80) + '. Switch the printer off and on, then try again.', 'error');
+        _btChar = null;
+      } finally { if (btn) btn.disabled = false; }
     }
     window.addEventListener('afterprint', () => {
       applyPaperStyle(false);
