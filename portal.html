@@ -99,12 +99,12 @@
 <main>
   <section id="v-login" class="card login hidden">
     <h2>Sign in</h2>
-    <div class="note">Use your name and your PIN. If you are a cashier, use the same name and PIN you use on the POS.</div>
-    <label class="f" for="lg-name">Your name</label><input type="text" id="lg-name" autocomplete="username" autocapitalize="words" placeholder="For example: Ana Cruz">
+    <div class="note">Use your username and your PIN. If you are a cashier, use the same username and PIN you use on the POS.</div>
+    <label class="f" for="lg-name">Username</label><input type="text" id="lg-name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="For example: ana">
     <label class="f" for="lg-pin">PIN</label><input type="password" id="lg-pin" inputmode="numeric" autocomplete="current-password" placeholder="4 to 8 digits" onkeydown="if(event.key==='Enter')signIn()">
     <div class="err" id="lg-err" role="alert"></div>
     <button class="btn full" id="lg-btn" onclick="signIn()">Sign in</button>
-    <p class="note" style="margin:14px 0 0">No PIN yet, or forgot it? Ask the office. They can set a portal PIN for you.</p>
+    <p class="note" style="margin:14px 0 0">No username or PIN yet, or forgot it? Ask the office. They can set them for you.</p>
   </section>
 
   <section id="v-app" class="hidden">
@@ -169,15 +169,15 @@ async function load(text) {
 function show(v) { ['v-login', 'v-app'].forEach(i => $(i).classList.toggle('hidden', i !== v)); $('out').classList.toggle('hidden', v !== 'v-app'); }
 async function signIn() {
   const name = $('lg-name').value.trim(), pin = $('lg-pin').value; $('lg-err').textContent = '';
-  if (!name || !pin) { $('lg-err').textContent = 'Enter your name and PIN.'; return; }
+  if (!name || !pin) { $('lg-err').textContent = 'Enter your username and PIN.'; return; }
   $('lg-btn').disabled = true; $('lg-btn').textContent = 'Signing in…';
   const o = await call('portal_login', { name, pin });
   $('lg-btn').disabled = false; $('lg-btn').textContent = 'Sign in';
   if (!o.ok) { $('lg-err').textContent = o.error || 'Could not sign in.'; $('lg-pin').value = ''; return; }
-  TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_name', name); $('lg-pin').value = '';
+  TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_username', name); $('lg-pin').value = '';
   await enter();
 }
-function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_name'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
+function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
 async function enter() { if (await load()) { show('v-app'); render(); } else if (!TOKEN) show('v-login'); }
 function tab(t) { ['sch', 'team', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); }
 
@@ -281,7 +281,7 @@ async function cancelReq(id) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && REQ) closeReq(); });
 (async function start() {
-  API = ls.get('eyns_portal_api') || DEFAULT_API; TOKEN = ss.get('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_name');
+  API = ls.get('eyns_portal_api') || DEFAULT_API; TOKEN = ss.get('eyns_portal_tok'); $('lg-name').value = ls.get('eyns_portal_username');
   if (TOKEN) await enter(); else show('v-login');
 })();
 </script>
