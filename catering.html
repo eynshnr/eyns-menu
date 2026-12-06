@@ -3124,8 +3124,8 @@
         let note = '';
         for (;;) {
           const v = await askForm({
-            title: 'Sign in', note: note || 'Enter your name and PIN.', submit: 'Sign in', cancelable: true,
-            fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'pin', label: 'PIN', type: 'password' }]
+            title: 'Sign in', note: note || 'Enter your username and PIN.', submit: 'Sign in', cancelable: true,
+            fields: [{ key: 'name', label: 'Username', type: 'text' }, { key: 'pin', label: 'PIN', type: 'password' }]
           });
           if (!v) return false;
           try {
@@ -3198,8 +3198,8 @@
         { value: 'owner', label: 'Owner: everything, approvals, reports' }
       ];
       const addStaff = async () => {
-        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (6 to 8 digits)', type: 'password' }] });
-        if (v) staffAction('Staff_Save', { name: v.name, role: v.role, pin: v.pin }, `${v.name} added.`);
+        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'username', label: 'Username (leave blank to use their first name)', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (6 to 8 digits)', type: 'password' }] });
+        if (v) staffAction('Staff_Save', { name: v.name, username: String(v.username || '').trim().toLowerCase(), role: v.role, pin: v.pin }, `${v.name} added.`);
       };
       const resetStaffPin = async u => {
         const v = await askForm({ title: `New PIN for ${u.name}`, cancelable: true, submit: 'Set PIN', fields: [{ key: 'pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
