@@ -176,9 +176,9 @@
 
 <div id="screen-login" class="login hidden">
   <h2>EYNS Employee Management</h2>
-  <p class="note">Owner only. Use your owner name and PIN from the POS.</p>
+  <p class="note">Owner only. Use your owner username and PIN from the POS.</p>
   <form onsubmit="doLogin(event)">
-    <label>Name</label><input id="lg-name" autocomplete="username" />
+    <label>Username</label><input id="lg-name" autocomplete="username" autocapitalize="none" spellcheck="false" />
     <label>PIN</label><input id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" />
     <p style="margin-top:14px;display:flex;gap:8px"><button class="btn pri" type="submit">Sign in</button><button class="btn" type="button" onclick="changeUrl()">Change address</button></p>
   </form>
@@ -473,7 +473,7 @@ async function removeNote(d) { const o = await api('daynote_save', { date: d, la
 function fmtDay(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
 function openDecide(id, decision) {
   const r = REQS.pending.find(x => x.id === id); if (!r) return;
-  RQM = { r, decision, name: lsGet('eyns_emp_apprname'), pin: '', note: '' }; $('rq-modal').classList.remove('hidden'); renderDecide();
+  RQM = { r, decision, name: lsGet('eyns_emp_apprusername'), pin: '', note: '' }; $('rq-modal').classList.remove('hidden'); renderDecide();
   setTimeout(() => { const f = $(RQM && RQM.name ? 'rq-pin' : 'rq-name'); if (f) f.focus(); }, 50);
 }
 function closeDecide() { $('rq-modal').classList.add('hidden'); RQM = null; }
@@ -482,35 +482,39 @@ function renderDecide() {
   $('rq-body').innerHTML = `<h3 style="margin:0 0 4px">${ap ? 'Approve' : 'Decline'} request</h3>
     <div><b>${esc(r.name)}</b>, ${esc(fmtDay(r.date))}</div><div class="note">Now: ${esc(reqNow(r.now || { c: '' }))}. Wants: ${esc(reqWhat(r))}. Reason: ${esc(r.reason)}</div>
     ${ap ? '<div class="note" style="margin-top:6px">This becomes an approved change on the Schedule. Any open draft week follows it.</div>' : `<label style="display:block;margin-top:10px"><b>Message to the employee</b> <span class="note">(optional)</span><input id="rq-note" value="${esc(q.note)}" maxlength="200" oninput="RQM.note=this.value" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>`}
-    <label style="display:block;margin-top:10px"><b>Admin name</b><input id="rq-name" value="${esc(q.name)}" autocomplete="username" oninput="RQM.name=this.value" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
+    <label style="display:block;margin-top:10px"><b>Admin username</b><input id="rq-name" autocapitalize="none" spellcheck="false" value="${esc(q.name)}" autocomplete="username" oninput="RQM.name=this.value" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
     <label style="display:block;margin-top:8px"><b>Admin PIN</b><input id="rq-pin" type="password" inputmode="numeric" autocomplete="current-password" value="${esc(q.pin)}" oninput="RQM.pin=this.value" onkeydown="if(event.key==='Enter')confirmDecide()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
     <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeDecide()">Close</button><button class="btn ${ap ? 'pri' : 'danger'}" id="rq-go" onclick="confirmDecide()">${ap ? 'Approve' : 'Decline'}</button></p>`;
 }
 async function confirmDecide() {
-  const q = RQM; if (!q) return; if (!q.name.trim() || !q.pin) { toast('Enter the admin name and PIN.', true); return; }
+  const q = RQM; if (!q) return; if (!q.name.trim() || !q.pin) { toast('Enter the admin username and PIN.', true); return; }
   const o = await api('req_decide', { id: q.r.id, decision: q.decision, name: q.name.trim(), pin: q.pin, note: q.note });
   if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); if (RQM) { RQM.pin = ''; renderDecide(); } return; }
-  lsSet('eyns_emp_apprname', q.name.trim()); closeDecide(); toast(o.status === 'Approved' ? 'Approved. The Schedule is updated.' : 'Declined.');
+  lsSet('eyns_emp_apprusername', q.name.trim()); closeDecide(); toast(o.status === 'Approved' ? 'Approved. The Schedule is updated.' : 'Declined.');
   schedChanges = []; await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); await loadRequests();
 }
 function openPin(i) {
   const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
-  PINM = { i, pin: '' }; $('pin-modal').classList.remove('hidden'); renderPin(); setTimeout(() => { const f = $('pn-pin'); if (f) f.focus(); }, 50);
+  PINM = { i, pin: '', username: (employees[i].username || '') }; $('pin-modal').classList.remove('hidden'); renderPin(); setTimeout(() => { const f = $('pn-pin'); if (f) f.focus(); }, 50);
 }
 function closePin() { $('pin-modal').classList.add('hidden'); PINM = null; }
 function renderPin() {
   const e = employees[PINM.i];
   $('pin-body').innerHTML = `<h3 style="margin:0 0 4px">Portal PIN for ${esc(e.name)}</h3>
-    <div class="note">${e.hasPin ? 'This person can sign in to the portal. Type a new PIN to replace the old one, or remove access.' : 'Choose a PIN so this person can sign in to the portal and request schedule changes.'} The PIN is 4 to 8 digits. They sign in with their name as written on the Employees tab.</div>
+    <div class="note">${e.hasPin ? 'This person can sign in to the portal. Type a new PIN to replace the old one, or remove access.' : 'Choose a PIN so this person can sign in to the portal and request schedule changes.'} The PIN is 4 to 8 digits. They sign in to the portal with the username below and this PIN.</div>
     ${e.posLogin ? '<div class="note" style="margin-top:6px;color:#1f7a4d;font-weight:700">This person also has a POS account (matched by name or "Name in POS"). Their POS name and PIN already work on the portal. Removing the portal PIN does not stop that. To stop it, turn the account off in the POS staff list.</div>' : '<div class="note" style="margin-top:6px">No POS account matches this name. If they are a cashier, check the POS name is typed under "Name in POS" (More details).</div>'}
-    <label style="display:block;margin-top:10px"><b>${e.hasPin ? 'New PIN' : 'PIN'}</b><input id="pn-pin" inputmode="numeric" maxlength="8" autocomplete="off" oninput="PINM.pin=this.value.replace(/\\D/g,'');this.value=PINM.pin" onkeydown="if(event.key==='Enter')savePin()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
-    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${e.hasPin ? '<button class="btn danger" onclick="clearPin()">Remove access</button><span class="sp"></span>' : ''}<button class="btn" onclick="closePin()">Close</button><button class="btn pri" onclick="savePin()">Save PIN</button></p>`;
+    ${e.posUsername ? '<div class="note" style="margin-top:6px">Their POS username is <b>' + esc(e.posUsername) + '</b>. It works on the portal too.</div>' : ''}
+    <label style="display:block;margin-top:10px"><b>Portal username</b><input id="pn-user" value="${esc(PINM.username || '')}" placeholder="for example: ana" autocapitalize="none" spellcheck="false" autocomplete="off" oninput="PINM.username=this.value.trim().toLowerCase()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;font-family:monospace"></label>
+    <div class="note" style="margin-top:2px">Short, no spaces: 3 to 20 letters or numbers. Leave it empty to use their first name.</div>
+    <label style="display:block;margin-top:10px"><b>${e.hasPin ? 'New PIN (leave empty to keep the old one)' : 'PIN'}</b><input id="pn-pin" inputmode="numeric" maxlength="8" autocomplete="off" oninput="PINM.pin=this.value.replace(/\\D/g,'');this.value=PINM.pin" onkeydown="if(event.key==='Enter')savePin()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
+    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${e.hasPin ? '<button class="btn danger" onclick="clearPin()">Remove access</button><span class="sp"></span>' : ''}<button class="btn" onclick="closePin()">Close</button><button class="btn pri" onclick="savePin()">Save</button></p>`;
 }
 async function savePin() {
-  const m = PINM; if (!m) return; if (!/^\d{4,8}$/.test(m.pin)) { toast('The PIN must be 4 to 8 digits.', true); return; }
-  const e = employees[m.i], o = await api('emp_pin_set', { empId: e.id, pin: m.pin });
+  const m = PINM; if (!m) return; const e0 = employees[m.i];
+  if (m.pin ? !/^\d{4,8}$/.test(m.pin) : !e0.hasPin) { toast(m.pin ? 'The PIN must be 4 to 8 digits.' : 'Choose a PIN (4 to 8 digits).', true); return; }
+  const e = e0, o = await api('emp_pin_set', { empId: e.id, pin: m.pin, username: m.username || '' });
   if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); return; }
-  e.hasPin = true; closePin(); renderEmployees(); toast('Portal PIN saved for ' + e.name + '.');
+  e.hasPin = true; e.username = o.username || m.username || e.username; closePin(); renderEmployees(); toast((m.pin ? 'Portal PIN saved for ' : 'Username saved for ') + e.name + '. Username: ' + (o.username || e.username) + '.');
 }
 async function clearPin() {
   const m = PINM; if (!m) return; const e = employees[m.i]; if (!confirm('Remove portal access for ' + e.name + '?')) return;
@@ -997,7 +1001,7 @@ let OTM = null;
 const t12 = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return ((h % 12) || 12) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
 function openOtApproval(i) {
   const l = cur && cur.lines[i]; if (!l) return; const js = otDays(l.inputs); if (!js.length) { toast('No overtime to approve for ' + l.empName + '.'); return; }
-  OTM = { i, pick: {}, name: lsGet('eyns_emp_apprname'), pin: '' }; js.forEach(j => { const s = otState(l.inputs, j); if (s === 'ok' || s === 'no') OTM.pick[j] = s; });
+  OTM = { i, pick: {}, name: lsGet('eyns_emp_apprusername'), pin: '' }; js.forEach(j => { const s = otState(l.inputs, j); if (s === 'ok' || s === 'no') OTM.pick[j] = s; });
   $('ot-modal').classList.remove('hidden'); renderOtApproval();
 }
 function closeOtApproval() { $('ot-modal').classList.add('hidden'); OTM = null; if (cur) { renderRun(); if (TM >= 0 && !$('tm-modal').classList.contains('hidden')) renderTimes(); } }
@@ -1016,20 +1020,20 @@ function renderOtApproval() {
     <p class="note" style="margin:6px 0">Overtime is paid per hour at the person's regular day rate ÷ ${OT_HRS} × ${OT_PREM}: ${P(rate)} ÷ ${OT_HRS} × ${OT_PREM} = <b>${P(r2(rate / OT_HRS * OT_PREM))}</b> an hour, also on event and styling days. It counts only from 3 full hours after the shift ends. A declined day is not paid.</p>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty</th><th>Time out</th><th>Overtime</th><th>Pay</th><th>Decision</th></tr>${rows}</table></div>
     <p style="margin:8px 0 0">Approved overtime pay: <b>${P(total)}</b></p>
-    ${fin ? '' : `<div style="margin-top:10px;padding:10px;border:1px solid #cbd5d1;border-radius:10px;background:#f8faf9"><b>Admin approval</b><br><span class="note">Only an owner account can approve. The admin types their own name and PIN (the same ones used to sign in).</span>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="ot-name" placeholder="Admin name" autocomplete="off" value="${esc(OTM.name)}" oninput="OTM.name=this.value" style="min-width:160px"><input id="ot-pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off" value="${esc(OTM.pin)}" oninput="OTM.pin=this.value" onkeydown="if(event.key==='Enter')confirmOt()" style="min-width:120px"><button class="btn pri" onclick="confirmOt()">Confirm</button></div></div>`}`;
+    ${fin ? '' : `<div style="margin-top:10px;padding:10px;border:1px solid #cbd5d1;border-radius:10px;background:#f8faf9"><b>Admin approval</b><br><span class="note">Only an owner account can approve. The admin types their own username and PIN (the same ones used to sign in).</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="ot-name" placeholder="Admin username" autocapitalize="none" autocomplete="off" value="${esc(OTM.name)}" oninput="OTM.name=this.value" style="min-width:160px"><input id="ot-pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off" value="${esc(OTM.pin)}" oninput="OTM.pin=this.value" onkeydown="if(event.key==='Enter')confirmOt()" style="min-width:120px"><button class="btn pri" onclick="confirmOt()">Confirm</button></div></div>`}`;
 }
 async function confirmOt() {
   if (!OTM) return; const l = cur.lines[OTM.i], x = l.inputs, js = otDays(x);
   if (js.some(j => !OTM.pick[j])) { toast('Choose Approve or Decline for every day.', true); return; }
   const changes = js.filter(j => OTM.pick[j] !== otState(x, j));
   if (!changes.length) { closeOtApproval(); return; }
-  if (!OTM.name.trim() || !OTM.pin) { toast('Enter the admin name and PIN.', true); return; }
+  if (!OTM.name.trim() || !OTM.pin) { toast('Enter the admin username and PIN.', true); return; }
   const o = await api('ot_verify', { name: OTM.name.trim(), pin: OTM.pin });
   if (!o.ok) { toast(o.error === 'Unknown request.' ? 'The approval needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not check the PIN.'), true); if (OTM) { OTM.pin = ''; renderOtApproval(); } return; }
   x.otAppr = Array.from({ length: 7 }, (_, k) => (x.otAppr || [])[k] || null);
   changes.forEach(j => { x.otAppr[j] = { h: +x.ot[j], st: OTM.pick[j], by: o.by, at: o.at }; });
-  lsSet('eyns_emp_apprname', o.by); dirty = true; stashDraft(); toast('Overtime ' + (changes.every(j => OTM.pick[j] === 'no') ? 'declined' : 'approved') + ' by ' + o.by + '.'); closeOtApproval();
+  lsSet('eyns_emp_apprusername', OTM.name.trim()); dirty = true; stashDraft(); toast('Overtime ' + (changes.every(j => OTM.pick[j] === 'no') ? 'declined' : 'approved') + ' by ' + o.by + '.'); closeOtApproval();
 }
 function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRun(); }
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
