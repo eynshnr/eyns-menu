@@ -1092,10 +1092,10 @@
         put(who, role, parts) {
           who = String(who || '').trim().toLowerCase(); if (!who) return;
           let b = read(); if (!b || b.who !== who) b = { who: who };
-          if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+          if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
           Object.assign(b, parts); const s = JSON.stringify(b);
           try { sessionStorage.setItem(K, s); } catch (e) {}
-          try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+          try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
         },
         clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
       };
@@ -3183,9 +3183,9 @@
       // Payments are taken on the designated POS tablet only (the cashbox is there). Until one is designated, any device may record.
       const paymentsHere = !payDevice.id || payDevice.id === builderDeviceId;
       const myRole = authInfo.authRequired ? (authUser ? authUser.role : '') : 'owner';
-      const isOwner = myRole === 'owner';
-      const canBillEvents = myRole === 'owner' || myRole === 'sales';
-      const canCollect = myRole === 'owner' || myRole === 'cashier';
+      const isOwner = myRole === 'owner' || myRole === 'manager';   // the manager has owner-level access here
+      const canBillEvents = isOwner || myRole === 'sales';
+      const canCollect = isOwner || myRole === 'cashier';
       // Send confirmed and cancelled events to the POS so its Events board stays current. Safe to repeat; the POS keeps one row per quotation.
       useEffect(() => {
         if (!posUrl.trim() || bookingBusyRef.current || Date.now() < bookingRetryRef.current) return;
@@ -3290,6 +3290,24 @@
           const out = await postPosAction(posUrl, posKey, 'Approval_Code', {});
           await askForm({ title: 'Approval code', cancelable: false, submit: 'Done', note: `Read this code to the staff member: ${out.code}. It works once and expires in ${Math.round((out.seconds || 120) / 60)} minutes. Your PIN stays private.`, fields: [] });
         } catch (err) { showToast(err.message || 'Could not get a code.'); }
+      };
+
+      // The manager does control actions only with the owner's one-time approval code. Everyone else keeps their usual rules.
+      const needsOwnerCode = authInfo.authRequired && myRole === 'manager';
+      const ownerCode = async (what, ref) => {
+        if (!needsOwnerCode) return true;
+        for (let i = 0; i < 3; i++) {
+          const ap = await requestApproval();
+          if (!ap) { showToast('Cancelled. Nothing was changed.'); return false; }
+          try {
+            await postPosAction(posUrl, posKey, 'Approval_Verify', { purpose: what, ref: ref || docNumber, approval: { code: String(ap.code || '').trim() } });
+            return true;
+          } catch (err) {
+            if (err.code === 'LOGIN_REQUIRED') { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Please repeat that action.'); return false; }
+            showToast(err.message || 'That code did not work.');
+          }
+        }
+        return false;
       };
 
       const refreshPosData = async (silent = false) => {
@@ -3409,9 +3427,12 @@
             ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}${postContact ? `\nPoint person: ${postContact.name}${postContact.dept ? ` (${postContact.dept})` : ''}` : ''}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
             : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
         if (!window.confirm(summary)) return;
+        let billAp = null;
+        if (needsOwnerCode) { billAp = await requestApproval(); if (!billAp) { showToast('Cancelled. Nothing was posted.'); return; } }
         setIsPostingEvent(true);
         try {
           const out = await postPosAction(posUrl, posKey, 'Event_Charge', {
+            ...(billAp ? { approval: { code: String(billAp.code || '').trim() } } : {}),
             doc_number: docNumber,
             date: saleDate,
             client_name: accountLabel,
@@ -3511,10 +3532,11 @@
         handleSaveCurrentQuoteToLog({ eventClose: rec, quoteHistory: hist });
         showToast(`${docNumber} closed.`);
       };
-      const handleReopenEvent = () => {
+      const handleReopenEvent = async () => {
         if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reopen a closed event.'); return; }
         const reason = (window.prompt('Reopen this closed event.\n\nReason (required, kept in the history):') || '').trim();
         if (!reason) { showToast('Cancelled. A reason is required.'); return; }
+        if (!(await ownerCode(`Reopen closed event ${docNumber}`))) return;
         const hist = addHistory('reopened', `Closed event reopened. Reason: ${reason}`);
         setEventClose(null);
         handleSaveCurrentQuoteToLog({ eventClose: null, quoteHistory: hist });
@@ -3689,6 +3711,7 @@
       const confirmFromReview = async () => {
         if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; }
         if (!venueClashOk()) return;
+        if (!(await ownerCode(`Confirm quotation ${docNumber}`))) return;
         const acct = await ensureClientAccount();
         if (!acct.ok) { showToast('Not confirmed yet. Add or skip the client account first.'); return; }
         const who = agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : '';
@@ -3711,10 +3734,11 @@
           <button type="button" disabled={!agreeOk} onClick={confirmFromReview} className="w-full px-5 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"><i className="fa-solid fa-circle-check mr-2"></i>Confirm quotation</button>
         </div>
       );
-      const handleRevise = () => {
+      const handleRevise = async () => {
         if (eventClose) { showToast('This event is closed. The owner must reopen it first.'); return; }
         if (eventPosting) { showToast('This quote is already billed. Void the billing first (Billing tab), then revise.'); return; }
         if (!window.confirm('Revise this confirmed quotation?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
+        if (!(await ownerCode(`Revise confirmed quotation ${docNumber}`))) return;
         setReviseFrom(Number(totals.grandTotal) || 0);
         setRevising(true);
         setPreviewMode('client');
@@ -3745,6 +3769,7 @@
         const fields = [{ key: 'reason', label: 'Why is it cancelled?', type: 'text' }];
         const v = await askForm({ title: `Cancel ${docNumber}?`, cancelable: true, submit: 'Cancel this event', note: hubCollected > 0.004 ? `${formatCurrency(hubCollected)} was collected. Reservation fees and downpayments are not refundable, so it stays held in the POS. The owner decides later whether it is kept as credit or recognized as income.` : 'The quotation is locked as Cancelled and kept in History. Nothing is deleted.', fields });
         if (!v) return;
+        if (!(await ownerCode(`Cancel event ${docNumber}`))) return;
         const moneyTxt = hubCollected > 0.004 ? ` Deposit ${formatCurrency(hubCollected)} stays held in the POS (non-refundable).` : '';
         const hist = addHistory('cancelled', `Event cancelled. Reason: ${v.reason}.${moneyTxt}`);
         setQuoteStatus('Cancelled');
@@ -3756,6 +3781,7 @@
         if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reinstate a cancelled event.'); return; }
         if (!window.confirm(`Reinstate ${docNumber}? It becomes the Confirmed quotation again.`)) return;
         if (!venueClashOk()) return;
+        if (!(await ownerCode(`Reinstate event ${docNumber}`))) return;
         const hist = addHistory('confirmed', 'Reinstated as the Official Confirmed Quotation');
         setQuoteStatus('Confirmed');
         setHubTab('home');
@@ -4110,6 +4136,7 @@
 
       const handleDeleteSavedQuote = async targetDocNumber => {
         const gone = savedQuotes.find(x => x.docNumber === targetDocNumber);
+        if (gone && (EV_ACTIVE.indexOf(gone.quoteStatus) !== -1 || gone.quoteStatus === 'Cancelled' || gone.eventPosting)) { if (!(await ownerCode(`Delete confirmed quotation ${targetDocNumber}`, targetDocNumber))) return; }
         if (gone && gone._bkSig && posUrl.trim()) { postPosAction(posUrl, posKey, 'Event_Booking', evPayload(gone, 'Removed')).catch(() => {}); }
         setSavedQuotes(prev => prev.filter(x => x.docNumber !== targetDocNumber));
         if (!quotesSheetUrl.trim()) {
@@ -4733,14 +4760,14 @@
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
                   { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
                   { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) },
-                  ...(isOwner ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'POS tablet only', onClick: claimPaymentDevice }] : []),
+                  ...(myRole === 'owner' || !authInfo.authRequired ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'POS tablet only', onClick: claimPaymentDevice }] : []),
                   { label: 'Clear saved quotes on this device', hint: 'test data only', onClick: handleClearLocalQuotes }
                 ]} />
                 <HeaderMenu icon="🔑" label={authUser ? `${authUser.name} · ${authUser.role}` : authInfo.authRequired ? 'Sign in' : 'Access'} dot={authUser ? 'ok' : authInfo.authRequired ? 'warn' : (authInfo.known && authInfo.setupNeeded ? 'warn' : '')} items={[
                   ...(authUser ? [{ label: 'Change my PIN', onClick: handleChangePin }, { label: 'Sign out', onClick: handleSignOut }] : []),
                   ...(!authUser && authInfo.authRequired ? [{ label: 'Sign in', onClick: () => ensureSignedIn(true).then(ok => { if (ok) refreshPosData(true); }) }] : []),
                   ...(authInfo.setupNeeded ? [{ label: 'Create owner account', hint: 'first step', onClick: handleSetupOwner }] : []),
-                  ...(isOwner && authInfo.authRequired ? [{ label: 'Approval code', hint: 'for staff', onClick: showApprovalCode }] : []),
+                  ...(myRole === 'owner' && authInfo.authRequired ? [{ label: 'Approval code', hint: 'for staff', onClick: showApprovalCode }] : []),
                   ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
                 ]} />
                 {showRight && <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
