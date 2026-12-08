@@ -320,7 +320,9 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 const eynsSso = (() => {
   const K = 'eyns_sso_v1';
   const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
-  const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+  // An owner's sign-in lives in one tab only. When a tile on the Apps page is tapped, the page leaves it here for a few seconds so the app that opens (even in its own window) can pick it up and sign in without asking again.
+    const adopt = () => { try { const h = JSON.parse(localStorage.getItem('eyns_sso_handoff') || 'null'); if (!h) return; localStorage.removeItem('eyns_sso_handoff'); if (h.until > Date.now() && h.v && h.v.who && !rd(sessionStorage)) sessionStorage.setItem(K, JSON.stringify(h.v)); } catch (e) {} };
+    const read = () => { adopt(); let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
   return {
     read,
     get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
@@ -804,7 +806,7 @@ let schedChanges = [], rosStart = '', rosView = lsGet('eyns_emp_rosview') || 'sh
 const dowS = d => WD_NAME[WD.indexOf(dow(d))].slice(0, 3);
 const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
 const shiftLabel = x => x.s === 'c' ? (fmtT(x.st) + ' to ' + fmtT(x.en)) : (SHIFTS[x.s] ? SHIFTS[x.s].n : 'Shift not set');
-const DUTY_BG = { r: '#dcfce7', p: '#fef3c7', e: '#ede9fe', s: '#fce7f3' }, DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
+const DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
 function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
 async function loadSchedChanges() {
   if (tabFresh('sch') && schedChanges.length) { SCHED_OK = true; return true; }
@@ -843,7 +845,6 @@ function rosSetGrp(v) { rosGrp = v; lsSet('eyns_emp_rosgrp', v); renderRoster();
 function rosSetRole(v) { rosRole = v; renderRoster(); }
 /** The role is the Position typed on the Employees tab. Spelling and capital letters are ignored, so Cook and cook are one role. */
 function roleOf(e) { const t = String(e.position || '').trim().replace(/\s+/g, ' '); return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'No role set'; }
-function roleKey(e) { return roleOf(e).toLowerCase(); }
 function rosSetView(v) { rosView = v; lsSet('eyns_emp_rosview', v); renderRoster(); }
 function localToday() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
 const ROLE_COLORS = ['#0f9b8e', '#2f6fdb', '#d9731a', '#8b5cf6', '#d6336c', '#4d9a2a', '#a16207', '#0e7490'];
@@ -1083,7 +1084,6 @@ function tmSet(j, k, v) {
   syncDays(l); dirty = true; stashDraft(); renderTimes(['i', 'o', 'st', 'en', 'st2', 'en2', 'v'].includes(k));
 }
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
-function tmDown(j) { const l = cur.lines[TM], s = l.inputs.days[j]; if (!s.c) return; for (let k = j + 1; k < 7; k++) { const x = l.inputs.days[k]; if (!x.c) { ['c', 's', 'st', 'en', 'v', 'c2', 's2', 'st2', 'en2'].forEach(f => { x[f] = s[f] || ''; }); } } syncDays(l); dirty = true; stashDraft(); renderTimes(); }
 /** Time in and Time out that were typed for a day are never thrown away. When the day stops being a worked day (an absence is recorded, a change is cancelled, the duty is cleared) they are set aside on the day
  *  (bi, bo) with the shift they belonged to (bs). They come back by themselves when the same shift is worked again, or with the "Use them" button. */
 const daySig = x => [x.c || '', x.s || '', x.st || '', x.en || ''].join('|');
@@ -1257,7 +1257,6 @@ function renderRun() {
   { const chip = $('run-chip'); chip.textContent = cur.status === 'Finalized' ? 'Finalized' : 'Draft'; chip.classList.toggle('fin', cur.status === 'Finalized'); }
   { const canC = cur.lines.length && cur.lines.every(l => isTimed(l.inputs)); $('seg-days').style.opacity = canC ? '' : '.45'; $('seg-sum').classList.toggle('on', GRID_CMP); $('seg-day').classList.toggle('on', !GRID_CMP); $('seg-sum').disabled = !canC; $('seg-day').disabled = !canC; $('seg-sum').title = canC ? '' : 'Available when every person has a time sheet'; }
   const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
-  const dh = cls => days.map(d => `<th class="${cls}">${d.slice(8)}<br><span style="font-weight:400">${dow(d)}</span></th>`).join('');
   const d1 = d => d.slice(8).replace(/^0/, '');
   const head = `<thead><tr class="r1"><th class="nm" rowspan="2">${esc(fmtRange(cur.start, cur.end))}</th>
     ${GROUPS.filter(grpOn).map(g => `<th colspan="${GRID_CMP ? 2 : 9}" style="background:${g.bg}">${g.t}</th>`).join('')}
