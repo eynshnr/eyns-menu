@@ -268,8 +268,10 @@
             <span id="more-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span>
           </button>
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
+            <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
+            <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Owner: type in an A/R bill from earlier this year. Not counted as a sale."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
               <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
@@ -1688,7 +1690,7 @@
           <i class="fa-solid fa-image"></i> Share as JPEG
         </button>
         <button onclick="triggerBrowserPrint()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
-          <i class="fa-solid fa-print"></i> Print Now
+          <i class="fa-solid fa-print"></i> <span id="print-now-label">Print Now</span>
         </button>
       </div>
     </div>
@@ -1702,7 +1704,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-30</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-33</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2177,7 +2179,86 @@
   </div>
 
   <!-- WEIGHT: dishes sold per gram -->
+  <!-- Slip printer: where order slips and invoices print -->
+  <div id="slipprn-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[80] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5">
+        <h3 class="text-base font-extrabold"><i class="fa-solid fa-receipt text-amber-400 mr-1.5"></i>Slip printer on this device</h3>
+        <p class="text-[11px] text-emerald-300">Order slips and invoices go to the POS printer. Reports (Daily Reconciliation) always let you choose a printer.</p>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <label class="block"><span class="block font-bold text-slate-700 mb-1">Slips print through</span>
+          <select id="slipprn-dest" onchange="setSlipDest(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white font-semibold">
+            <option value="window">The tablet's print window (choose a printer each time)</option>
+            <option value="usb">POS printer by USB cable, straight away</option>
+            <option value="ble">POS printer by Bluetooth, straight away</option>
+            <option value="rawbt">POS printer through the RawBT app, straight away</option>
+          </select></label>
+        <div id="slipprn-more" class="space-y-3">
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Paper width</span>
+            <select id="slipprn-cols" onchange="setSlipCols(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white font-semibold">
+              <option value="48">80 mm roll</option><option value="42">80 mm roll, smaller print</option><option value="32">58 mm roll</option>
+            </select></label>
+          <label class="flex items-start gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 cursor-pointer">
+            <input type="checkbox" id="slipprn-auto" onchange="setSlipAuto(this.checked)" class="mt-0.5 w-4 h-4 accent-emerald-800" />
+            <span><span class="font-bold text-slate-700">Print as soon as a slip opens</span><span class="block text-slate-500">No need to press Print Now. Reprints from Find a bill or the sales list print again each time they open.</span></span>
+          </label>
+          <button type="button" onclick="slipPrinterTest()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold">Send a test slip</button>
+          <div id="slipprn-help" class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-sky-900 space-y-1"></div>
+          <button type="button" id="slipprn-forget" onclick="slipForget()" class="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold">Choose the printer again</button>
+        </div>
+        <button type="button" onclick="closeModal('slipprn-modal')" class="w-full py-2.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Find a bill: search every sale ever recorded -->
+  <div id="pastar-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5">
+        <h3 class="text-base font-extrabold"><i class="fa-solid fa-clock-rotate-left text-amber-400 mr-1.5"></i>Past A/R entry</h3>
+        <p class="text-[11px] text-emerald-300">Type in a bill charged to a client earlier this year. It only adds to what the client owes. It is not counted as a sale, cash, or tax for any day.</p>
+      </div>
+      <div class="p-4 grid lg:grid-cols-2 gap-4 text-xs">
+        <form onsubmit="paSave(event)" class="space-y-2.5" autocomplete="off">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block col-span-2"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Client</span>
+              <select id="pa-client" onchange="paClientChanged()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Office / department</span>
+              <input id="pa-office" list="office-list" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Bill is for</span>
+              <select id="pa-kind" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"><option>Restaurant</option><option>Hotel</option><option>Event / Catering</option><option>Rental</option></select></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Date on the printed bill</span>
+              <input id="pa-date" type="date" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Printed OS / SI number</span>
+              <input id="pa-doc" type="text" placeholder="e.g. OS-1042 / SI-0210" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono uppercase" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Amount charged</span>
+              <input id="pa-amount" type="number" step="0.01" min="0" inputmode="decimal" required oninput="paNote()" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">What it was for</span>
+              <input id="pa-desc" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">SOA number</span>
+              <input id="pa-soa" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono" /></label>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">SOA date</span>
+              <input id="pa-soadate" type="date" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          </div>
+          <div class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2">
+            <div class="flex items-center justify-between"><span class="font-bold text-slate-700">Money already received on this bill</span>
+              <button type="button" onclick="paAddPay()" class="px-2 py-1 rounded-lg bg-white border border-stone-300 font-bold text-slate-700">+ Add payment</button></div>
+            <div id="pa-pays" class="space-y-1.5"></div>
+            <p id="pa-note" class="text-[11px] font-bold text-slate-600"></p>
+          </div>
+          <button id="pa-save" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Save this entry</button>
+          <p class="text-[10px] text-slate-500">After saving, the client, office, date and SOA stay filled in so you can type the next bill.</p>
+        </form>
+        <div class="space-y-2 min-w-0">
+          <div id="pa-sum" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+          <input type="search" id="pa-q" oninput="paRenderList()" placeholder="Search the entries typed so far" class="w-full px-3 py-2 rounded-xl border border-stone-300" />
+          <div id="pa-list" class="max-h-[52vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="find-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5">
@@ -2436,6 +2517,7 @@
     if (!Array.isArray(appState.clientContacts)) appState.clientContacts = [];     // point persons / departments per client (shared with the catering page)
     if (!Array.isArray(appState.billings)) appState.billings = [];                       // saved client billing statements (BS-0001...)
     if (!appState.billingItems || typeof appState.billingItems !== 'object' || Array.isArray(appState.billingItems)) appState.billingItems = {};   // charge id -> { state: 'Billed'|'Held', billingId, note }
+    if (!Array.isArray(appState.backAr)) appState.backAr = [];                           // past A/R entries (receivable only: never counted as sales)
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
     let selectedClientAccountName = '';
@@ -2811,6 +2893,16 @@
           payload.billingItems.forEach(r => { const id = String(r.txn_id || ''); if (id && (String(r.state || '') === 'Billed' || String(r.state || '') === 'Held')) bi[id] = { state: String(r.state), billingId: String(r.billing_id || ''), note: String(r.note || ''), client: String(r.client || '') }; });
           appState.billingItems = bi;
         }
+        if (Array.isArray(payload.arBacklog)) {
+          const byTx = {};
+          (payload.arPayments || []).forEach(pm => { const k = String(pm.txn_id || ''); (byTx[k] = byTx[k] || []).push(pm); });
+          appState.backAr = payload.arBacklog.filter(r => r.txn_id).map(r => {
+            const id = String(r.txn_id);
+            const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
+            return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), kind: String(r.kind || ''),
+              description: String(r.description || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
+          });
+        }
 
         if (payload.control) applyControl(payload.control);
         serverHasSuppliers = payload.suppliers !== undefined;
@@ -3103,6 +3195,7 @@
       const btn = document.getElementById('control-btn');
       if (btn) btn.classList.toggle('hidden', !isOwnerRole());
       const ib = document.getElementById('insights-btn'); if (ib) ib.classList.toggle('hidden', !isOwnerRole());
+      const pab = document.getElementById('pastar-btn'); if (pab) pab.classList.toggle('hidden', !isOwnerRole());
       const fb = document.getElementById('fin-btn'); if (fb) fb.classList.toggle('hidden', !isOwnerRole());
       const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
       if (!el) return;
@@ -3237,7 +3330,10 @@
           if (!(appState.suppliers || []).some(x => x.name.toLowerCase() === String(d.name).toLowerCase())) appState.suppliers.push({ id: d._localId || '', name: d.name, supplies: d.supplies || '', contactPerson: d.contactPerson || '', phone: d.phone || '', billingType: d.billingType || 'Monthly statement', statementDay: d.statementDay || '', dueDays: d.dueDays || '', notes: d.notes || '', active: true });
         }
         else if (it.sheet === 'Billing_Save') applyBillingLocal(d);
-        else if (it.sheet === 'Charge_Tag' && d.txn_id) { const tg = (appState.transactions || []).find(t => t.id === d.txn_id); if (tg) tg.office = String(d.office || ''); }
+        else if (it.sheet === 'AR_Backentry' && d.txn_id) { if (!backList().some(x => x.id === d.txn_id)) backList().push(makeBackRec(d, (d.payments || []).map(pp => ({ id: pp.payment_id, date: pp.date, amount: Number(pp.amount) || 0, method: pp.method, ref: pp.ref })))); }
+        else if (it.sheet === 'AR_Payment' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk && !(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
+        else if (it.sheet === 'Void_Charge' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) { bk.voided = true; bk.arStatus = 'Voided'; } }
+        else if (it.sheet === 'Charge_Tag' && d.txn_id) { const tg = findTx(d.txn_id); if (tg) tg.office = String(d.office || ''); }
         else if (it.sheet === 'Transaction_Update' && d.action === 'VOID') {
           const tx = (appState.transactions || []).find(t => t.id === d.txn_id);
           if (tx) { tx.voided = true; tx.arStatus = 'Voided'; }
@@ -3631,7 +3727,7 @@
       const paidOut = (appState.cashOuts || []).filter(c => !c.voided && inP(c.date)).reduce((x, c) => x + purParts(c).filter(q => !isRemit(q.cat) && !isNonBiz(q.cat)).reduce((y, q) => y + q.amt, 0), 0);
       const adv = (appState.staffDeductions || []).filter(d => inP(d.date) && String(d.type || '').includes('Cash Advance')).reduce((x, d) => x + (Number(d.amount) || 0), 0);
       const mgmt = (appState.mgmtCashOuts || []).filter(c => inP(c.date)).reduce((x, c) => x + (Number(c.amount) || 0), 0);
-      const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
+      const arOut = arPool().filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
       const collected = how.cash + how.digital + arPaid;
       const frow = (l, v, cls) => `<div class="flex justify-between py-1 border-b border-stone-100 ${cls || ''}"><span>${l}</span><span class="font-mono font-semibold">${P(v)}</span></div>`;
       const finances = card('Finances', `
@@ -3698,7 +3794,7 @@
       const opex = opexLines.reduce((x, o) => x + o[1], 0);
       const gross = totalRev - cogs; const ebitda = gross - payroll - opex; const net = ebitda - num(inp.depreciation);
       const remitted = sumOf(REMIT) + (Number(inp.remitted) || 0); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
-      const arOut = (appState.transactions || []).filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
+      const arOut = arPool().filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
       const owed = liveBills().reduce((x, b) => x + billBalance(b), 0);
       const held = (appState.collections || []).filter(c => !/Hotel (Room|Key) Deposit|Royalty Pass-through/i.test(c.type || '') && /^(Held|Reserved)/.test(String(c.status || ''))).reduce((x, c) => x + num(c.amount), 0);
       return { m, inp, rev, totalRev, foodBought, bevBought, invAdj, cogs, gross, payroll, payRest, payEvent, payStyling, payUnsplit, opexLines, opex, ebitda, net, remitted, nonBiz, capex, arOut, owed, held, dep: num(inp.depreciation), fbBase: rev.fb + rev.events };
@@ -5209,12 +5305,17 @@
     function arCredit(t) {
       return Math.max(0, (Number(t.arPaid) || 0) - receivedNow(t));
     }
+    // Past A/R entries live in their own list so no sales, cash or tax figure can ever pick them up.
+    // Everything about money OWED (client balances, billing, statements, Find) reads arPool() instead of appState.transactions.
+    function backList() { if (!Array.isArray(appState.backAr)) appState.backAr = []; return appState.backAr; }
+    function arPool() { return (appState.transactions || []).concat(backList()); }
+    function findTx(id) { return (appState.transactions || []).find(t => t.id === id) || backList().find(t => t.id === id); }
 
     function ensureClientAccountsFromTransactions() {
       if (!Array.isArray(appState.clientAccounts)) appState.clientAccounts = [];
       const existingNames = new Set(appState.clientAccounts.map(c => c.name.toLowerCase().trim()));
 
-      appState.transactions
+      arPool()
         .filter(t => t.paymentMethod === 'Charge / A/R' && (t.arAccount || t.detail))
         .forEach(t => {
           const rawName = String(t.arAccount || t.detail).trim();
@@ -5985,7 +6086,7 @@
           const oldName = acc.name;
           Object.assign(acc, { name, type, contactPerson, phone, terms });
           if (oldName !== name) {
-            appState.transactions.forEach(t => {
+            arPool().forEach(t => {
               if (String(t.arAccount || '') === oldName) t.arAccount = name;
               if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === oldName) t.detail = name;
             });
@@ -6057,7 +6158,7 @@
 
     function getClientConsolidatedSummary(clientName) {
       const target = clientName.toLowerCase().trim();
-      const txs = appState.transactions.filter(
+      const txs = arPool().filter(
         t => !t.voided && t.paymentMethod === 'Charge / A/R' && String(t.arAccount || t.detail || '').toLowerCase().trim() === target
       );
       const totalBilled = txs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0);
@@ -6129,7 +6230,7 @@
         const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
         return `
           <tr class="hover:bg-stone-50">
-            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${t.office ? ' • ' + escHtml(t.office) : ''}</span></td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${t.office ? ' • ' + escHtml(t.office) : ''}${t.backEntry ? ' • Past entry' + (t.soaRef ? ' • SOA ' + escHtml(t.soaRef) : '') : ''}</span></td>
             <td class="py-2 px-2.5 font-mono text-slate-500">${t.date}</td>
             <td class="py-2 px-2.5 text-slate-700">${itemsText}</td>
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
@@ -6183,6 +6284,7 @@
         tx.arStatus = 'Paid';
         tx.collectedMethod = 'Cash';
         tx.collectedDate = today;
+        if (tx.backEntry) backNotePay(tx, `PAY-${crId}-${tx.id}`, today, owed, 'Cash', crId, true);
         pushToGoogleSheets('AR_Payment', {
           payment_id: `PAY-${crId}-${tx.id}`,
           txn_id: tx.id,
@@ -6235,7 +6337,7 @@
       const key = String(clientName || '').toLowerCase().trim(), set = new Set();
       const acc = key ? (appState.clientAccounts || []).find(c => c.name.toLowerCase().trim() === key) : null;
       (appState.clientContacts || []).forEach(k => { if (!key || (acc && k.clientId === acc.id)) set.add(k.dept); });
-      (appState.transactions || []).forEach(t => { if (t.office && (!key || String(t.arAccount || t.detail || '').toLowerCase().trim() === key)) set.add(t.office); });
+      arPool().forEach(t => { if (t.office && (!key || String(t.arAccount || t.detail || '').toLowerCase().trim() === key)) set.add(t.office); });
       (appState.billings || []).forEach(b => { if (b.office && b.office !== 'Various offices' && (!key || String(b.client || '').toLowerCase().trim() === key)) set.add(b.office); });
       return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b));
     }
@@ -6244,6 +6346,7 @@
       if (dl) dl.innerHTML = officesFor(clientName).map(o => `<option value="${escHtml(o)}"></option>`).join('');
     }
     function chargeKind(t) {
+      if (t.backEntry) return t.backKind || 'Restaurant';
       if (t.source === 'Collection Settlement') return 'Event / Catering';
       if (t.source === 'Hotel') return /rent/i.test(String(t.subType || '') + ' ' + String(t.detail || '')) ? 'Rental' : 'Hotel';
       if (t.source === 'Royalty') return 'Royalty';
@@ -6371,12 +6474,12 @@
     }
     function bmToggle(el) { if (el.checked) bmSel.add(el.dataset.id); else bmSel.delete(el.dataset.id); bmRender(); }
     function bmToggleAll(on) { bmSel = on ? new Set(bmCandidates().map(t => t.id)) : new Set(); bmRender(); }
-    function bmTagOne(el) { const tx = appState.transactions.find(t => t.id === el.dataset.id); if (!tx) return; tagCharge(tx, el.value); refreshOfficeList(bmClient); bmRender(); }
+    function bmTagOne(el) { const tx = findTx(el.dataset.id); if (!tx) return; tagCharge(tx, el.value); refreshOfficeList(bmClient); bmRender(); }
     function bmBulkOffice() {
       const v = document.getElementById('bm-bulk-office').value.trim();
       if (!bmSel.size) { showToast('Tick the charges first.', 'warning'); return; }
       if (!v) { showToast('Type the office or department.', 'warning'); return; }
-      bmSel.forEach(id => { const tx = appState.transactions.find(t => t.id === id); if (tx) tagCharge(tx, v); });
+      bmSel.forEach(id => { const tx = findTx(id); if (tx) tagCharge(tx, v); });
       refreshOfficeList(bmClient); bmRender(); showToast(`Office set on ${bmSel.size} charge(s).`);
     }
     function bmHold(on) {
@@ -6411,7 +6514,7 @@
     }
 
     function billingStats(b) {
-      const txs = (b.txnIds || []).map(id => appState.transactions.find(t => t.id === id)).filter(t => t && !t.voided);
+      const txs = (b.txnIds || []).map(id => findTx(id)).filter(t => t && !t.voided);
       const total = txs.reduce((s, t) => s + chargeAmount(t), 0), left = txs.reduce((s, t) => s + arRemaining(t), 0);
       const status = b.status === 'Released' ? 'Released' : left <= 0.004 ? 'Paid' : left < total - 0.004 ? 'Partly paid' : 'Open';
       return { txs, total, left, status };
@@ -6499,9 +6602,17 @@
       showPrintPreviewModal(`Billing ${b.id}`, html, 'max-w-[680px]');
     }
 
+    function backPayLines(t, paid) {
+      const ps = (t.backPays || []).filter(p => Number(p.amount) > 0);
+      if (!ps.length) return `<div class="flex justify-between"><span>Less payments${t.collectedDate ? ' (' + escHtml(t.collectedDate) + ')' : ''}:</span><span class="font-mono">-${formatPHP(paid)}</span></div>`;
+      const known = ps.reduce((x, p) => x + (Number(p.amount) || 0), 0), rest = Math.round((paid - known) * 100) / 100;
+      return ps.map(p => `<div class="flex justify-between"><span>Paid ${escHtml(p.date || '')}${p.method ? ' (' + escHtml(p.method) + ')' : ''}${p.ref ? ' ' + escHtml(p.ref) : ''}:</span><span class="font-mono">-${formatPHP(p.amount)}</span></div>`).join('')
+        + (rest > 0.004 ? `<div class="flex justify-between"><span>Other payments:</span><span class="font-mono">-${formatPHP(rest)}</span></div>` : '');
+    }
+
     // Statement of Account for ONE transaction (one OS / invoice): what was sold, what was paid, what is left.
     function printTransactionSOA(txId) {
-      const t = appState.transactions.find(x => x.id === txId); if (!t) return;
+      const t = findTx(txId); if (!t) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === (t.arAccount || t.detail)) || { name: t.arAccount || t.detail, type: 'Client Account', terms: '15 Days' };
       const lines = (t.items || []).map(i => `<tr class="border-b border-slate-200"><td class="py-1.5">${escHtml(i.name)}</td><td class="py-1.5 text-center font-mono">${i.unit === 'g' ? i.qty + ' g' : i.qty}</td><td class="py-1.5 text-right font-mono">${formatPHP(i.price)}</td><td class="py-1.5 text-right font-mono">${formatPHP((Number(i.price) || 0) * (Number(i.qty) || 0))}</td></tr>`).join('');
       const paid = Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0);
@@ -6520,7 +6631,7 @@
             <div class="flex justify-between"><span>Gross:</span><span class="font-mono">${formatPHP(t.grossAmount)}</span></div>
             ${Number(t.discountAmount) > 0 ? `<div class="flex justify-between"><span>Less discounts:</span><span class="font-mono">-${formatPHP(t.discountAmount)}</span></div>` : ''}
             <div class="flex justify-between font-bold"><span>Amount charged:</span><span class="font-mono">${formatPHP(t.netAmount)}</span></div>
-            <div class="flex justify-between"><span>Less payments${t.collectedDate ? ' (' + escHtml(t.collectedDate) + ')' : ''}:</span><span class="font-mono">-${formatPHP(paid)}</span></div>
+            ${backPayLines(t, paid)}
             <div class="flex justify-between font-extrabold text-sm text-emerald-950"><span>BALANCE DUE:</span><span class="font-mono">${formatPHP(arRemaining(t))}</span></div>
           </div></div>
           <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared By: ${escHtml(appState.cashier)}</div><div class="border-t border-slate-800 pt-1">Received / Acknowledged By Client</div></div>
@@ -8734,7 +8845,7 @@
           .join('');
       }
 
-      const arTxs = appState.transactions.filter(t => !t.voided && t.paymentMethod === 'Charge / A/R');
+      const arTxs = arPool().filter(t => !t.voided && t.paymentMethod === 'Charge / A/R');
       const openArTotal = arTxs.reduce((s, t) => s + arRemaining(t), 0);
 
       document.getElementById('sec5-open-ar-badge').textContent = `Open: ${formatPHP(openArTotal)}`;
@@ -8959,6 +9070,198 @@
 
 
     // ---- Find a bill: one search over every recorded sale ----
+    // =========================================================================
+    // PAST A/R ENTRY (owner): a bill charged to a client earlier this year, typed in afterwards.
+    // It adds to what the client owes and nothing else. It is kept apart from appState.transactions on purpose.
+    // =========================================================================
+    const PA_METHODS = ['Cash', 'GCash', 'Bank transfer', 'Check', 'Other'];
+    const paRound = n => Math.round((Number(n) || 0) * 100) / 100;
+    function makeBackRec(d, pays, info) {
+      const amt = paRound(d.amount);
+      pays = (pays || []).map(x => ({ id: String(x.id || x.payment_id || ''), date: String(x.date || ''), amount: paRound(x.amount), method: String(x.method || ''), ref: String(x.ref || '') }));
+      const sum = pays.reduce((x, y) => x + y.amount, 0);
+      const paid = info ? (Number(info.amount_paid) || 0) : sum;
+      const st = info && info.status ? String(info.status) : '';
+      const voided = /^void/i.test(st);
+      const rec = {
+        id: String(d.txn_id), backEntry: true, docNo: String(d.doc_no || ''), osNumber: '', siNumber: '', date: String(d.date), time: '',
+        source: 'Past A/R', backKind: String(d.kind || 'Restaurant'), subType: 'Past A/R entry', salesClassification: 'Past A/R',
+        detail: String(d.account_name || ''), arAccount: String(d.account_name || ''), office: String(d.office || ''),
+        items: [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: amt }],
+        grossAmount: amt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: amt,
+        paymentMethod: 'Charge / A/R', arPaid: paid, backPays: pays, soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''),
+        collectedDate: '', collectedMethod: '', voided, enteredBy: String(d.entered_by || ''), cashier: String(d.entered_by || '')
+      };
+      rec.arStatus = voided ? 'Voided' : (st && !/^(unpaid|partial)$/i.test(st)) ? st : (paid >= amt - 0.004 ? 'Paid' : paid > 0.004 ? 'Partial' : 'Unpaid');
+      const dated = pays.map(x => x.date).filter(Boolean).sort();
+      if (paid > 0.004) { rec.collectedDate = info && info.collection_date ? info.collection_date : (dated[dated.length - 1] || ''); rec.collectedMethod = pays.length ? pays[pays.length - 1].method : 'Cash'; }
+      return rec;
+    }
+    // One more payment on a past entry (typed in later, or collected today through the normal Pay buttons).
+    function backNotePay(rec, id, date, amount, method, ref, alreadyCounted) {
+      amount = paRound(amount);
+      if (!rec.backPays) rec.backPays = [];
+      if (rec.backPays.some(x => x.id === id)) return;
+      rec.backPays.push({ id, date: String(date || ''), amount, method: String(method || 'Cash'), ref: String(ref || '') });
+      if (!alreadyCounted) rec.arPaid = paRound((Number(rec.arPaid) || 0) + amount);
+      rec.arStatus = rec.arPaid >= rec.netAmount - 0.004 ? 'Paid' : rec.arPaid > 0.004 ? 'Partial' : 'Unpaid';
+      if (date && (!rec.collectedDate || String(date) >= rec.collectedDate)) rec.collectedDate = String(date);
+      rec.collectedMethod = String(method || 'Cash');
+    }
+    let paPays = [];      // payment rows in the form
+    let paOpenPay = '';   // id of a listed entry that is taking one more payment
+    function openPastAr() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      if (!isOwnerRole()) { showToast('Only the owner can type in past A/R.', 'warning'); return; }
+      const sel = document.getElementById('pa-client');
+      const keep = sel.value;
+      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
+      if (keep) sel.value = keep;
+      paClientChanged();
+      openModal('pastar-modal');
+      const dt = document.getElementById('pa-date'); dt.max = getTodayDateStr();
+      paNote(); paRenderList();
+    }
+    function paClientChanged() { refreshOfficeList(document.getElementById('pa-client').value); }
+    function paAddPay(pre) {
+      paPays.push(Object.assign({ date: document.getElementById('pa-date').value || '', amount: '', method: 'Cash', ref: '' }, pre || {}));
+      paRenderPays();
+    }
+    function paRenderPays() {
+      const box = document.getElementById('pa-pays');
+      box.innerHTML = paPays.map((p, i) => `<div class="grid grid-cols-12 gap-1.5 items-center">
+        <input type="date" value="${escHtml(p.date)}" max="${getTodayDateStr()}" oninput="paPays[${i}].date=this.value;paNote()" class="col-span-6 sm:col-span-4 px-1.5 py-1.5 rounded-lg border border-stone-300 bg-white" title="Date received" />
+        <input type="number" step="0.01" min="0" inputmode="decimal" value="${escHtml(p.amount)}" placeholder="Amount" oninput="paPays[${i}].amount=this.value;paNote()" class="col-span-6 sm:col-span-3 px-1.5 py-1.5 rounded-lg border border-stone-300 font-mono bg-white" />
+        <select onchange="paPays[${i}].method=this.value" class="col-span-8 sm:col-span-3 px-1 py-1.5 rounded-lg border border-stone-300 bg-white">${PA_METHODS.map(m => `<option${m === p.method ? ' selected' : ''}>${m}</option>`).join('')}</select>
+        <button type="button" onclick="paPays.splice(${i},1);paRenderPays();paNote()" class="col-span-4 sm:col-span-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold" title="Remove this payment">Remove</button>
+        <input type="text" value="${escHtml(p.ref)}" placeholder="Receipt / check / reference no. (optional)" oninput="paPays[${i}].ref=this.value" class="col-span-12 px-2 py-1.5 rounded-lg border border-stone-300 bg-white" />
+      </div>`).join('');
+      paNote();
+    }
+    function paNote() {
+      const n = document.getElementById('pa-note'); if (!n) return;
+      const amt = paRound(document.getElementById('pa-amount').value), got = paRound(paPays.reduce((x, p) => x + (Number(p.amount) || 0), 0));
+      if (!amt) { n.textContent = paPays.length ? 'Type the amount charged first.' : 'No payment received yet: the whole bill stays unpaid.'; n.className = 'text-[11px] font-bold text-slate-600'; return; }
+      const left = paRound(amt - got);
+      n.textContent = left < -0.004 ? `Payments are ${formatPHP(-left)} more than the bill.` : left < 0.005 ? 'Fully paid.' : `${formatPHP(left)} still unpaid on this bill.`;
+      n.className = 'text-[11px] font-bold ' + (left < -0.004 ? 'text-rose-700' : left < 0.005 ? 'text-emerald-800' : 'text-amber-700');
+    }
+    const paTokens = v => String(v || '').split(/[\/,;]+/).map(x => x.trim().toUpperCase().replace(/\s+/g, ' ')).filter(Boolean);
+    function paDocClash(docNo) {
+      const mine = paTokens(docNo); if (!mine.length) return null;
+      const all = arPool();
+      for (const t of all) {
+        const theirs = new Set([].concat(paTokens(t.id), paTokens(t.osNumber), paTokens(t.siNumber), paTokens(t.docNo), paTokens(t.laterSi && t.laterSi.number)));
+        const hit = mine.find(m => theirs.has(m));
+        if (hit) return { hit, t };
+      }
+      return null;
+    }
+    function paSave(ev) {
+      if (ev) ev.preventDefault();
+      if (!isOwnerRole()) { showToast('Only the owner can type in past A/R.', 'warning'); return; }
+      const g = id => document.getElementById(id).value;
+      const client = g('pa-client'), date = g('pa-date'), amount = paRound(g('pa-amount')), today = getTodayDateStr();
+      if (!client) { showToast('Pick the client.', 'warning'); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date printed on the bill.', 'warning'); return; }
+      if (date > today) { showToast('This is for past bills. The date cannot be after today.', 'warning'); return; }
+      if (!(amount > 0)) { showToast('Type the amount charged.', 'warning'); return; }
+      const docNo = g('pa-doc').trim().replace(/\s+/g, ' ').toUpperCase();
+      const clash = paDocClash(docNo);
+      if (clash) { showToast(`${clash.hit} is already in the system (${clash.t.id}, ${clash.t.date}, ${formatPHP(clash.t.netAmount)}). Nothing was saved.`, 'error'); return; }
+      const pays = [];
+      for (let i = 0; i < paPays.length; i++) {
+        const p = paPays[i], a = paRound(p.amount);
+        if (!a && !p.amount && !p.ref) continue;
+        if (!(a > 0)) { showToast(`Payment ${i + 1}: type the amount received.`, 'warning'); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) { showToast(`Payment ${i + 1}: pick the date it was received.`, 'warning'); return; }
+        if (p.date < date) { showToast(`Payment ${i + 1}: it cannot be received before the bill date.`, 'warning'); return; }
+        if (p.date > today) { showToast(`Payment ${i + 1}: the date cannot be after today.`, 'warning'); return; }
+        pays.push({ date: p.date, amount: a, method: p.method || 'Cash', ref: String(p.ref || '').trim() });
+      }
+      const got = paRound(pays.reduce((x, p) => x + p.amount, 0));
+      if (got > amount + 0.004) { showToast('The payments are more than the bill. Check the amounts.', 'warning'); return; }
+      if (!tapLock('pastar', 1200)) return;
+      const id = docNo || localId('BK');
+      const stamp = Date.now().toString(36).toUpperCase();
+      const payload = {
+        txn_id: id, doc_no: docNo, date, account_name: client, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim(),
+        amount, soa_ref: g('pa-soa').trim(), soa_date: g('pa-soadate'), entered_by: appState.cashier,
+        payments: pays.map((p, i) => ({ payment_id: `PAY-PAST-${id}-${stamp}${i + 1}`, date: p.date, amount: p.amount, method: p.method, ref: p.ref }))
+      };
+      const rec = makeBackRec(payload, payload.payments.map(p => ({ id: p.payment_id, date: p.date, amount: p.amount, method: p.method, ref: p.ref })));
+      backList().push(rec);
+      saveAppState();
+      pushToGoogleSheets('AR_Backentry', payload);
+      ['pa-doc', 'pa-amount', 'pa-desc'].forEach(x => { document.getElementById(x).value = ''; });
+      paPays = []; paRenderPays();
+      paRefreshViews();
+      showToast(`${id} saved: ${formatPHP(amount)} for ${client}${got > 0 ? `, ${formatPHP(got)} already received` : ''}.`);
+      document.getElementById('pa-doc').focus();
+    }
+    function paRefreshViews() {
+      paRenderList();
+      try { if (selectedClientAccountName && !document.getElementById('client-accounts-modal').classList.contains('hidden')) inspectClientStatement(selectedClientAccountName); } catch (e) {}
+      try { renderSalesSummary(); } catch (e) {}
+    }
+    function paRenderList() {
+      const box = document.getElementById('pa-list'), sum = document.getElementById('pa-sum'); if (!box || !sum) return;
+      const q = String((document.getElementById('pa-q') || {}).value || '').trim().toLowerCase();
+      const all = backList().filter(t => !t.voided);
+      const hay = t => [t.id, t.detail, t.office, t.soaRef, t.date, (t.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase();
+      const rows = all.filter(t => !q || hay(t).includes(q)).slice().reverse();
+      const total = all.reduce((x, t) => x + (Number(t.netAmount) || 0), 0), left = all.reduce((x, t) => x + arRemaining(t), 0);
+      sum.innerHTML = `<span>${all.length} entr${all.length === 1 ? 'y' : 'ies'} · ${formatPHP(total)}</span><span class="font-mono text-amber-800">${formatPHP(left)} unpaid</span>`;
+      if (!rows.length) { box.innerHTML = `<p class="p-5 text-center text-slate-400">${all.length ? 'Nothing matches.' : 'Nothing typed in yet. Entries you save appear here.'}</p>`; return; }
+      box.innerHTML = rows.slice(0, 120).map(t => {
+        const sid = String(t.id).replace(/'/g, "\\'"), r = arRemaining(t);
+        const form = paOpenPay === t.id ? `<div class="mt-1.5 grid grid-cols-12 gap-1.5 items-center">
+            <input id="pa-np-date" type="date" min="${escHtml(t.date)}" max="${getTodayDateStr()}" class="col-span-6 sm:col-span-4 px-1.5 py-1.5 rounded-lg border border-stone-300" />
+            <input id="pa-np-amt" type="number" step="0.01" min="0" value="${r > 0 ? r : ''}" class="col-span-6 sm:col-span-3 px-1.5 py-1.5 rounded-lg border border-stone-300 font-mono" />
+            <select id="pa-np-method" class="col-span-7 sm:col-span-3 px-1 py-1.5 rounded-lg border border-stone-300 bg-white">${PA_METHODS.map(m => `<option>${m}</option>`).join('')}</select>
+            <button type="button" onclick="paSavePay('${sid}')" class="col-span-5 sm:col-span-2 py-1.5 rounded-lg bg-emerald-900 text-white font-bold">Save</button>
+            <input id="pa-np-ref" type="text" placeholder="Receipt / reference no. (optional)" class="col-span-12 px-2 py-1.5 rounded-lg border border-stone-300" /></div>` : '';
+        return `<div class="px-3 py-2">
+          <div class="flex items-center gap-2">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold text-slate-800 truncate">${escHtml(t.id)} <span class="font-normal text-slate-500">· ${escHtml(t.detail)}</span></p>
+              <p class="text-[10px] text-slate-500">${escHtml(t.date)}${t.office ? ' · ' + escHtml(t.office) : ''}${t.soaRef ? ' · SOA ' + escHtml(t.soaRef) : ''}${(t.items[0] && t.items[0].name && t.items[0].name !== 'Past A/R charge') ? ' · ' + escHtml(t.items[0].name) : ''}</p>
+              <p class="text-[10px] mt-0.5">${r > 0.004 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${formatPHP(r)} unpaid</span>` : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Paid</span>'}${(t.backPays || []).length ? ` <span class="text-slate-500">${t.backPays.length} payment${t.backPays.length > 1 ? 's' : ''}, ${formatPHP(t.arPaid)} received</span>` : ''}</p>
+            </div>
+            <span class="font-mono font-extrabold text-slate-900">${formatPHP(t.netAmount)}</span>
+            ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money that was already received">+ Paid</button>` : ''}
+            <button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>
+          </div>${form}</div>`;
+      }).join('');
+    }
+    function paSavePay(id) {
+      const t = backList().find(x => x.id === id); if (!t) return;
+      const date = document.getElementById('pa-np-date').value, a = paRound(document.getElementById('pa-np-amt').value), method = document.getElementById('pa-np-method').value, ref = document.getElementById('pa-np-ref').value.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date it was received.', 'warning'); return; }
+      if (date < t.date) { showToast('It cannot be received before the bill date.', 'warning'); return; }
+      if (date > getTodayDateStr()) { showToast('The date cannot be after today.', 'warning'); return; }
+      if (!(a > 0)) { showToast('Type the amount received.', 'warning'); return; }
+      if (a > arRemaining(t) + 0.004) { showToast(`Only ${formatPHP(arRemaining(t))} is unpaid on this bill.`, 'warning'); return; }
+      if (!tapLock('pastpay', 1200)) return;
+      const pid = `PAY-PAST-${id}-${Date.now().toString(36).toUpperCase()}`;
+      backNotePay(t, pid, date, a, method, ref);
+      saveAppState();
+      pushToGoogleSheets('AR_Payment', { payment_id: pid, txn_id: id, date, account_name: t.detail, amount: a, method, cr_number: ref, notes: 'Past entry' });
+      paOpenPay = ''; paRefreshViews();
+      showToast(`${formatPHP(a)} received on ${id} recorded.`);
+    }
+    function paRemove(id) {
+      const t = backList().find(x => x.id === id); if (!t) return;
+      showConfirmDialog(`Remove ${id}?`, `${t.detail}, ${formatPHP(t.netAmount)} dated ${t.date}. ${(t.backPays || []).length ? 'Its payments are taken off too. ' : ''}It disappears from the client's balance. The sheet keeps a record that it was removed.`, () => {
+        if (!tapLock('pastrm', 1500)) return;
+        const day = getTodayDateStr();
+        (t.backPays || []).filter(p => p.amount > 0 && p.id).forEach(p => pushToGoogleSheets('AR_Payment_Reverse', { payment_id: p.id, date: day, reason: 'Past entry removed' }));
+        pushToGoogleSheets('Void_Charge', { txn_id: id, reason: 'Past entry removed' });
+        t.voided = true; t.arStatus = 'Voided'; saveAppState();
+        paRefreshViews(); showToast(`${id} removed.`);
+      });
+    }
+
     function openFind() {
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
       openModal('find-modal'); renderFind();
@@ -8969,7 +9272,7 @@
       const from = (document.getElementById('find-from') || {}).value || '', to = (document.getElementById('find-to') || {}).value || '';
       const kind = (document.getElementById('find-kind') || {}).value || '', pay = (document.getElementById('find-pay') || {}).value || '', st = (document.getElementById('find-state') || {}).value || '';
       const num = parseFloat(q.replace(/[₱,\s]/g, ''));
-      const hits = (appState.transactions || []).filter(t => {
+      const hits = arPool().filter(t => {
         if (from && String(t.date) < from) return false;
         if (to && String(t.date) > to) return false;
         if (kind && t.source !== kind) return false;
@@ -8978,7 +9281,7 @@
         if (st === 'void' && !t.voided) return false;
         if (st === 'unpaid' && !(t.paymentMethod === 'Charge / A/R' && !t.voided && arRemaining(t) > 0.004)) return false;
         if (!q) return true;
-        const hay = [t.id, t.osNumber, t.siNumber, t.laterSi && t.laterSi.number, t.detail, t.arAccount, t.office, t.paymentMethod, t.source, t.subType, t.voidReason, t.roomNumber,
+        const hay = [t.id, t.osNumber, t.siNumber, t.docNo, t.soaRef, t.laterSi && t.laterSi.number, t.detail, t.arAccount, t.office, t.paymentMethod, t.source, t.subType, t.voidReason, t.roomNumber,
           (t.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase();
         if (hay.includes(q)) return true;
         // a bare number like "412" finds OS-0412 / SI-0412
@@ -9004,6 +9307,7 @@
         if (t.paymentMethod === 'Charge / A/R' && !t.voided) { const r = arRemaining(t); tags.push(r > 0.004 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${formatPHP(r)} unpaid</span>` : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Paid</span>'); }
         if (t.laterSi && t.laterSi.number) tags.push(`<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${esc2(t.laterSi.number)} issued later</span>`);
         if (t.office) tags.push(`<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${esc2(t.office)}</span>`);
+        if (t.backEntry) tags.push(`<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Past entry${t.soaRef ? ' · SOA ' + esc2(t.soaRef) : ''}</span>`);
         return `<div class="flex items-center gap-2 px-3 py-2 ${t.voided ? 'bg-rose-50/40' : ''}">
           <div class="min-w-0 flex-1">
             <p class="font-bold text-slate-800 truncate ${t.voided ? 'line-through text-rose-700' : ''}">${esc2(t.id)} <span class="font-normal text-slate-500">· ${esc2(t.detail || t.source)}</span></p>
@@ -9011,8 +9315,8 @@
             ${tags.length ? `<div class="flex flex-wrap gap-1 mt-0.5 text-[10px]">${tags.join('')}</div>` : ''}
           </div>
           <span class="font-mono font-extrabold text-slate-900 ${t.voided ? 'line-through' : ''}">${formatPHP(t.netAmount)}</span>
-          <button onclick="reprintTransaction('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Reprint"><i class="fa-solid fa-print"></i></button>
-          ${t.voided || t.source === 'Royalty' ? '' : `<button onclick="closeModal('find-modal');openEditTransactionModal('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Edit / Void / Invoice later"><i class="fa-solid fa-pen-to-square"></i></button>`}
+          ${t.backEntry ? `<button onclick="closeModal('find-modal');printTransactionSOA('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Statement for this past entry"><i class="fa-solid fa-file-lines"></i></button>` : `<button onclick="reprintTransaction('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Reprint"><i class="fa-solid fa-print"></i></button>`}
+          ${t.voided || t.source === 'Royalty' || t.backEntry ? '' : `<button onclick="closeModal('find-modal');openEditTransactionModal('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Edit / Void / Invoice later"><i class="fa-solid fa-pen-to-square"></i></button>`}
         </div>`;
       }).join('');
     }
@@ -9268,7 +9572,7 @@
 
     function collectArAccount(txId, refreshModal = false) {
       if (!requireTill()) return;
-      const tx = appState.transactions.find(t => t.id === txId);
+      const tx = findTx(txId);
       if (!tx || arRemaining(tx) <= 0.004) return;
       const dueNow = arRemaining(tx);
 
@@ -9307,6 +9611,7 @@
 
           appState.transactions.push(colRecord);
           if (!hadSi) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
+          if (tx.backEntry) backNotePay(tx, `PAY-${colRecord.id}`, today, dueNow, 'Cash', colRecord.id, true);
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
           pushToGoogleSheets('AR_Payment', {
@@ -10019,6 +10324,8 @@
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
       openModal('receipt-modal');
+      syncSlipUi();
+      if (_lastPrintKind === 'receipt' && slipDest() !== 'window' && slipAuto()) setTimeout(rawbtPrintSlip, 200);   // the slip prints by itself when it opens
     }
 
     // Turns the slip on screen into a JPEG. On a tablet it opens the share sheet (Messenger, Viber...). Elsewhere it downloads the picture.
@@ -10138,7 +10445,209 @@
       } catch (e) { showToast('Could not make the picture here. Use Print, then "Save as PDF", or take a screenshot.', 'warning'); }
     }
 
+    // ---- SLIP PRINTER: send the slip straight to the POS printer (no print window) ----
+    // A web page cannot skip the tablet's print window by itself, so there are three ways round it. The slip is sent as plain printer text.
+    //   usb  : the printer's USB cable plugged into the tablet (OTG). Chrome asks once, then remembers the printer.
+    //   ble  : Bluetooth Low Energy straight from Chrome (only for printers that support it).
+    //   rawbt: hand the slip to the RawBT app, which prints it.
+    const slipDest = () => { try { const v = localStorage.getItem('eyns_slip_dest'); return v === 'rawbt' || v === 'usb' || v === 'ble' ? v : 'window'; } catch (e) { return 'window'; } };
+    const slipCols = () => { try { const v = parseInt(localStorage.getItem('eyns_slip_cols'), 10); return [32, 42, 48].includes(v) ? v : 48; } catch (e) { return 48; } };
+    const slipAuto = () => { try { return localStorage.getItem('eyns_slip_auto') === '1'; } catch (e) { return false; } };
+    function setSlipDest(v) { try { localStorage.setItem('eyns_slip_dest', ['rawbt', 'usb', 'ble'].includes(v) ? v : 'window'); } catch (e) {} syncSlipUi(); }
+    function setSlipCols(v) { try { localStorage.setItem('eyns_slip_cols', String(parseInt(v, 10) || 48)); } catch (e) {} }
+    function setSlipAuto(on) { try { localStorage.setItem('eyns_slip_auto', on ? '1' : '0'); } catch (e) {} }
+    const SLIP_HELP = {
+      usb: ['Plug the printer into the tablet with a USB cable (an OTG adapter if the tablet needs one) and switch the printer on.', 'Press <b>Send a test slip</b>. Chrome shows a list once: choose the printer and allow it.', 'From then on slips print straight away. Nothing else to install.'],
+      ble: ['Switch the printer on. Do not pair it in the tablet\'s Bluetooth settings.', 'Press <b>Send a test slip</b> and choose the printer from Chrome\'s list.', 'Chrome asks again after the page is closed. Only printers with Bluetooth Low Energy work this way. If the list is empty or it says no print channel, use the USB cable instead.'],
+      rawbt: ['Install <b>RawBT</b> from Google Play and pair the printer in the tablet\'s Bluetooth settings.', 'In RawBT choose the printer and switch on its option to print without asking.', 'Press <b>Send a test slip</b>.']
+    };
+    function syncSlipUi() {
+      const d = document.getElementById('slipprn-dest'); if (d) d.value = slipDest();
+      const c = document.getElementById('slipprn-cols'); if (c) c.value = String(slipCols());
+      const a = document.getElementById('slipprn-auto'); if (a) a.checked = slipAuto();
+      const m = document.getElementById('slipprn-more'); if (m) m.classList.toggle('hidden', slipDest() === 'window');
+      const h = document.getElementById('slipprn-help'); if (h) h.innerHTML = '<p class="font-bold">One-time setup on this tablet</p>' + (SLIP_HELP[slipDest()] || []).map((t, i) => `<p>${i + 1}. ${t}</p>`).join('');
+      const f = document.getElementById('slipprn-forget'); if (f) f.classList.toggle('hidden', slipDest() === 'rawbt' || slipDest() === 'window');
+      const l = document.getElementById('print-now-label'); if (l) l.textContent = (_lastPrintKind === 'receipt' && slipDest() !== 'window') ? 'Print to POS printer' : 'Print Now';
+    }
+    function openSlipPrinter() { try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {} syncSlipUi(); openModal('slipprn-modal'); }
+
+    /** Turns the slip on screen into printer lines: {s, a: l|c|r, b: bold, big} or {cut:true}. Plain characters only, so every printer prints them. */
+    function slipLines(root, cols) {
+      const ascii = t => String(t == null ? '' : t).replace(/₱/g, 'P').replace(/[•·●]/g, '-').replace(/[—–]/g, '-').replace(/×/g, 'x').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/ /g, ' ').replace(/[^\x20-\x7e\n]/g, '?');
+      const norm = t => ascii(t).replace(/[ \t\r\f\v]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+      const out = [];
+      const wrap = (t, w) => { const lines = []; String(t).split('\n').forEach(part => { let cur = ''; part.split(' ').forEach(word => { while (word.length > w) { if (cur) { lines.push(cur); cur = ''; } lines.push(word.slice(0, w)); word = word.slice(w); } if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { lines.push(cur); cur = word; } }); lines.push(cur); }); return lines.filter((x, i, a) => x !== '' || (i > 0 && a[i - 1] !== '')); };
+      const hide = el => el.classList.contains('hidden') || (el.style && el.style.display === 'none');
+      const cl = el => String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '');
+      const bold0 = el => /font-(bold|extrabold|semibold)/.test(cl(el));
+      const rule = ch => { const last = out[out.length - 1]; if (last && last.rule) return; out.push({ s: ch.repeat(cols), a: 'l', b: false, rule: true }); };
+      const rowLR = (l, r, b) => {
+        l = norm(l); r = norm(r);
+        if (!r) { wrap(l, cols).forEach(x => out.push({ s: x, a: 'l', b })); return; }
+        const lw = cols - r.length - 1;
+        if (lw < 8) { wrap(l, cols).forEach(x => out.push({ s: x, a: 'l', b })); out.push({ s: r, a: 'r', b }); return; }
+        const ls = wrap(l, lw);
+        ls.forEach((x, i) => out.push({ s: i === 0 ? x.padEnd(lw, ' ') + ' ' + r : x, a: 'l', b }));
+      };
+      const table = (t, bold) => {
+        const rows = [...t.querySelectorAll('tr')].filter(r => !hide(r)).map(r => [...r.children].filter(c => !hide(c)).map(c => ({ t: norm(c.innerText !== undefined && c.innerText !== '' ? c.innerText : c.textContent), r: /text-right|text-center/.test(cl(c)), b: bold || bold0(c) || bold0(r) || r.parentElement.tagName === 'THEAD' }))).filter(r => r.some(c => c.t));
+        if (!rows.length) return;
+        const n = Math.max(...rows.map(r => r.length));
+        if (n < 2) { rows.forEach(r => wrap(r[0].t, cols).forEach(x => out.push({ s: x, a: 'l', b: r[0].b }))); return; }
+        const w = []; for (let j = 1; j < n; j++) w[j] = Math.min(12, Math.max(...rows.map(r => (r[j] ? r[j].t.length : 0)), 1));
+        const fw = Math.max(8, cols - w.slice(1).reduce((a, b) => a + b + 1, 0));
+        rows.forEach(r => {
+          const first = wrap(r[0].t, fw);
+          const rest = []; for (let j = 1; j < n; j++) rest.push((r[j] ? r[j].t : '').slice(0, w[j]).padStart(w[j], ' '));
+          first.forEach((x, i) => out.push({ s: (i === 0 ? x.padEnd(fw, ' ') + ' ' + rest.join(' ') : x).replace(/\s+$/, ''), a: 'l', b: r[0].b }));
+        });
+      };
+      const BLOCK = /^(DIV|P|TABLE|UL|OL|H[1-6]|SECTION|TR|TBODY|THEAD)$/;
+      const walk = (el, align, bold) => {
+        if (el.nodeType !== 1 || hide(el)) return;
+        const c = cl(el);
+        if (/text-center/.test(c)) align = 'c'; else if (/text-right/.test(c)) align = 'r';
+        const b = bold || bold0(el);
+        const txt = norm(el.textContent);
+        if (!txt) { return; }
+        if (/cut here/i.test(txt) && !el.querySelector('div,p,table')) { out.push({ cut: true }); return; }
+        const boxed = /(^|\s)border(\s|$)/.test(c), top = /border-t/.test(c), bot = /border-b/.test(c), dbl = /border-[tb]-2/.test(c);
+        if (boxed || top) rule(dbl ? '=' : '-');
+        if (el.tagName === 'TABLE') table(el, b);
+        else if (/(^|\s)flex(\s|$)/.test(c) && /justify-between/.test(c) && [...el.children].filter(k => !hide(k) && norm(k.textContent)).length >= 2) {
+          const kids = [...el.children].filter(k => !hide(k) && norm(k.textContent));
+          rowLR(kids.slice(0, -1).map(k => norm(k.innerText || k.textContent)).join(' '), norm(kids[kids.length - 1].innerText || kids[kids.length - 1].textContent), b || bold0(kids[0]));
+        } else if ([...el.children].some(k => BLOCK.test(k.tagName) && !hide(k))) {
+          [...el.childNodes].forEach(k => {
+            if (k.nodeType === 3) { const t = norm(k.textContent); if (t) wrap(t, cols).forEach(x => out.push({ s: x, a: align, b })); }
+            else walk(k, align, b);
+          });
+        } else {
+          const raw = (el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<[^>]+>/g, '');
+          const tmp = document.createElement('textarea'); tmp.innerHTML = raw;
+          const t = norm(tmp.value);
+          const big = bold0(el) && /font-extrabold/.test(c) && /text-(sm|base|lg|xl)/.test(c) && t.length * 2 <= cols && !t.includes('\n');
+          wrap(t, big ? Math.floor(cols / 2) : cols).forEach(x => out.push({ s: x, a: align, b, big }));
+        }
+        if (boxed || bot) rule(dbl ? '=' : '-');
+      };
+      [...root.children].forEach(k => walk(k, 'l', false));
+      return out;
+    }
+    function slipBytes(lines) {
+      const bytes = [0x1b, 0x40];
+      const push = s => { for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i) & 0x7f); };
+      const tail = () => bytes.push(0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0x00);   // feed, then cut
+      lines.forEach(l => {
+        if (l.cut) { tail(); bytes.push(0x1b, 0x40); return; }
+        bytes.push(0x1b, 0x61, l.a === 'c' ? 1 : l.a === 'r' ? 2 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : 0);
+        push(l.s); bytes.push(0x0a);
+      });
+      bytes.push(0x1b, 0x61, 0, 0x1b, 0x45, 0, 0x1d, 0x21, 0); tail();
+      return new Uint8Array(bytes);
+    }
+    // ---- the three ways to reach the printer ----
+    function rawbtSend(bytes) {
+      if (!/Android/i.test(navigator.userAgent || '')) throw new Error('RawBT only exists on Android tablets.');
+      let bin = ''; for (let i = 0; i < bytes.length; i += 0x4000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x4000));
+      window.location.href = 'intent:base64,' + btoa(bin) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+    }
+    let _usbLink = null;
+    async function usbConnect(pick) {
+      if (!navigator.usb) throw new Error('This browser cannot print by USB. Use Chrome on the tablet.');
+      if (_usbLink && _usbLink.dev.opened) return _usbLink;
+      let dev = null;
+      if (!pick) {
+        let saved = ''; try { saved = localStorage.getItem('eyns_usb_id') || ''; } catch (e) {}
+        const known = await navigator.usb.getDevices();   // printers already allowed: no list, no tap needed
+        dev = known.find(d => d.vendorId + ':' + d.productId === saved) || (known.length === 1 ? known[0] : null);
+      }
+      if (!dev) dev = await navigator.usb.requestDevice({ filters: [] });
+      await dev.open();
+      if (!dev.configuration) await dev.selectConfiguration(1);
+      let best = null;
+      dev.configuration.interfaces.forEach(itf => itf.alternates.forEach(alt => {
+        const ep = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+        if (ep && (!best || (alt.interfaceClass === 7 && best.cls !== 7))) best = { itf: itf.interfaceNumber, alt: alt.alternateSetting, ep: ep.endpointNumber, cls: alt.interfaceClass };
+      }));
+      if (!best) { try { await dev.close(); } catch (e) {} throw new Error('nochannel'); }
+      await dev.claimInterface(best.itf);
+      if (best.alt) await dev.selectAlternateInterface(best.itf, best.alt);
+      try { localStorage.setItem('eyns_usb_id', dev.vendorId + ':' + dev.productId); } catch (e) {}
+      _usbLink = { dev, ep: best.ep };
+      return _usbLink;
+    }
+    async function usbSend(bytes, pick) {
+      const link = await usbConnect(pick);
+      try { for (let i = 0; i < bytes.length; i += 4096) await link.dev.transferOut(link.ep, bytes.slice(i, i + 4096)); }
+      catch (e) { _usbLink = null; throw e; }
+    }
+    const BLE_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ae30-0000-1000-8000-00805f9b34fb', '0000fff0-0000-1000-8000-00805f9b34fb', '00001800-0000-1000-8000-00805f9b34fb'];
+    let _bleDev = null, _bleChar = null;
+    async function bleConnect(pick) {
+      if (!navigator.bluetooth) throw new Error('This browser cannot print by Bluetooth. Use Chrome on the tablet.');
+      if (_bleChar && _bleDev && _bleDev.gatt.connected) return _bleChar;
+      if (!_bleDev || pick) {
+        _bleDev = null;
+        if (!pick && navigator.bluetooth.getDevices) { try { const known = await navigator.bluetooth.getDevices(); if (known.length === 1) _bleDev = known[0]; } catch (e) {} }
+        if (!_bleDev) _bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+      }
+      _bleDev.addEventListener('gattserverdisconnected', () => { _bleChar = null; });
+      const server = await _bleDev.gatt.connect();
+      let best = null;
+      for (const svc of await server.getPrimaryServices()) {
+        let chars = []; try { chars = await svc.getCharacteristics(); } catch (e) {}
+        for (const c of chars) { const pr = c.properties; if ((pr.write || pr.writeWithoutResponse) && (!best || (pr.writeWithoutResponse && !best.properties.writeWithoutResponse))) best = c; }
+      }
+      if (!best) { try { _bleDev.gatt.disconnect(); } catch (e) {} _bleDev = null; throw new Error('nochannel'); }
+      _bleChar = best; return best;
+    }
+    async function bleSend(bytes, pick) {
+      const ch = await bleConnect(pick);
+      let size = 100;
+      for (let i = 0; i < bytes.length;) {
+        const part = bytes.slice(i, i + size);
+        try { if (ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); i += size; }
+        catch (e) { if (size > 20) { size = 20; continue; } _bleChar = null; throw e; }
+        if ((i / size) % 4 === 0) await new Promise(r => setTimeout(r, 15));
+      }
+    }
+    function slipForget() {
+      _usbLink = null; _bleChar = null; _bleDev = null;
+      try { localStorage.removeItem('eyns_usb_id'); } catch (e) {}
+      showToast('Printer forgotten. The next slip asks you to choose it again.');
+    }
+    function slipErrorText(e) {
+      const m = String((e && e.message) || e), n = e && e.name;
+      if (m === 'nochannel') return 'That device has no print channel for the browser.';
+      if (n === 'NotFoundError') return 'No printer was chosen, or none was found.';
+      if (n === 'SecurityError' || n === 'NotAllowedError') return 'The browser did not allow access to the printer. Press the print button yourself and allow it.';
+      if (n === 'NetworkError' || /claim|busy|in use/i.test(m)) return 'The printer is busy or used by another app. Close other printing apps, then unplug it and plug it in again.';
+      return m.slice(0, 140);
+    }
+    /** Sends the bytes by the chosen route. Throws if the printer could not be reached. Start it straight from a tap: the browser only shows its printer list after one. */
+    async function slipSend(bytes, pick) {
+      const d = slipDest();
+      if (d === 'usb') await usbSend(bytes, pick); else if (d === 'ble') await bleSend(bytes, pick); else if (d === 'rawbt') rawbtSend(bytes); else throw new Error('Choose how slips print first.');
+    }
+    function slipFailed(e) {
+      showConfirmDialog('The slip did not print', slipErrorText(e) + '\n\nPrint it with the tablet\'s print window instead?', () => { _lastPrintKind === 'receipt' && (paperMode === '80' ? printReceiptPicture() : printAsText()); });
+    }
+    /** Prints the slip that is open on screen on the POS printer. */
+    async function rawbtPrintSlip() {
+      const paper = document.getElementById('receipt-preview-paper'); if (!paper) return;
+      let bytes; try { bytes = slipBytes(slipLines(paper, slipCols())); } catch (e) { slipFailed(new Error('The slip could not be prepared.')); return; }
+      try { await slipSend(bytes); showToast('Sent to the POS printer.'); } catch (e) { slipFailed(e); }
+    }
+    async function slipPrinterTest() {
+      const cols = slipCols(), rule = '-'.repeat(cols);
+      const L = (s, a, b) => ({ s, a: a || 'l', b: !!b });
+      const lines = [L("EYNS' HOTEL & RESTAURANT", 'c', true), L('Slip printer test', 'c'), L(rule), L('Left'), L('Right', 'r'), L('Item name'.padEnd(cols - 10) + 'P1,250.00'), L(rule), L('If this came out on the roll,', 'c'), L('slips will print the same way.', 'c')];
+      try { await slipSend(slipBytes(lines), true); showToast('Test slip sent.'); } catch (e) { showToast('Test failed: ' + slipErrorText(e), 'error'); }
+    }
     function triggerBrowserPrint() {
+      if (_lastPrintKind === 'receipt' && slipDest() !== 'window') { rawbtPrintSlip(); return; }   // POS printer, no print window
       // On the 80 mm roll, always print the slip as a picture: tablet print services re-lay-out text pages on A4 and shrink them. A picture cannot be shrunk that way.
       if (paperMode === '80' && _lastPrintKind === 'receipt') { printReceiptPicture(); return; }
       printAsText();
