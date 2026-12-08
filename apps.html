@@ -60,6 +60,7 @@
   .acc-out { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   .acc-out > div { flex:1; min-width:200px; } .acc-out b { display:block; font-size:17px; } .acc-out span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
   @media (max-width:560px) { .acc-f { grid-template-columns:1fr; } }
+  .warn { display:block; margin-top:8px; background:#FFF1CC; color:#7A4E00; border-radius:10px; padding:8px 12px; font-size:14px; font-weight:600; }
   .hidden, .tile.noacc, body.edit .tile.noacc { display:none !important; }
 </style>
 </head>
@@ -83,7 +84,7 @@
       <p class="err" id="err" role="alert"></p>
     </form>
     <div class="acc-out hidden" id="outbox">
-      <div><b id="who"></b><span id="ready"></span></div>
+      <div><b id="who"></b><span id="ready"></span><span class="warn hidden" id="warn"></span></div>
       <button class="btn" id="so" type="button">Sign out</button>
     </div>
   </section>
@@ -156,7 +157,7 @@
   const lsg = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const lss = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   async function post(url, body) {
-    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000);
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 30000);
     try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal }); return await r.json(); }
     catch (e) { return { ok: false, net: true, error: 'Cannot reach the server. Check the internet connection.' }; }
     finally { clearTimeout(tm); }
@@ -180,6 +181,7 @@
       const ROLE = { owner: 'Owner', cashier: 'Cashier', sales: 'Sales' };
       $('who').textContent = 'Signed in as ' + (s.name || s.who) + (ROLE[s.role] ? ' (' + ROLE[s.role] + ')' : '');
       $('ready').textContent = 'You can open: ' + allowed.map(k => NAMES[k]).join(', ') + '.';
+      const w = $('warn'); w.classList.toggle('hidden', !s.posError); w.textContent = s.posError ? 'The POS did not accept this sign-in (' + s.posError.replace(/\.$/, '') + '). Sign out and try again with your username and PIN. If it keeps happening, ask the office to check your account.' : '';
     } else { $('u').value = $('u').value || lsg('eyns_sso_username'); }
     paint();
   }
@@ -189,16 +191,17 @@
     if (!name || !pin) { err.textContent = 'Enter your username and PIN.'; return; }
     if (navigator.onLine === false) { err.textContent = 'No internet right now. Sign in inside the POS instead, or try again later.'; return; }
     $('go').disabled = true; $('go').textContent = 'Signing in…';
-    const [a, c] = await Promise.all([
+    let [a, c] = await Promise.all([
       post(POS_URL, { sheet: 'Auth_Login', data: { name, pin }, timestamp: new Date().toISOString() }),
       post(lsg('eyns_portal_api') || EMP_DEFAULT, { action: 'portal_login', data: { name, pin } })
     ]);
+    if (!a.ok && a.net) a = await post(POS_URL, { sheet: 'Auth_Login', data: { name, pin }, timestamp: new Date().toISOString() });   // the server can be slow to wake: one more try
     let e = { ok: false };
     if (a.ok && a.user && a.user.role === 'owner') e = await post(lsg('eyns_emp_api_v1') || EMP_DEFAULT, { action: 'login', data: { name, pin } });
     $('go').disabled = false; $('go').textContent = 'Sign in'; $('p').value = '';
     if (!a.ok && !c.ok) { err.textContent = a.net ? a.error : (a.code === 'LOCKED' ? a.error : (c.code === 'LOCKED' ? c.error : (a.error || c.error || 'Could not sign in.'))); return; }
     forgetAppSessions();
-    const parts = { name: (a.ok && a.user.name) || (c.ok && c.name) || name };
+    const parts = { name: (a.ok && a.user.name) || (c.ok && c.name) || name, posError: a.ok ? '' : (a.error || 'no answer') };
     if (a.ok) parts.pos = { token: a.token, user: a.user, exp: exp(a) };
     if (e.ok) parts.emp = { token: e.token, name: e.user.name, exp: exp(e) };
     if (c.ok) parts.portal = { token: c.token, name: c.name, exp: exp(c) };
