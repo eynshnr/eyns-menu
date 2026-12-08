@@ -128,17 +128,19 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const eynsSso = (() => {
   const K = 'eyns_sso_v1';
   const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
-  const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+  // An owner's sign-in lives in one tab only. When a tile on the Apps page is tapped, the page leaves it here for a few seconds so the app that opens (even in its own window) can pick it up and sign in without asking again.
+    const adopt = () => { try { const h = JSON.parse(localStorage.getItem('eyns_sso_handoff') || 'null'); if (!h) return; localStorage.removeItem('eyns_sso_handoff'); if (h.until > Date.now() && h.v && h.v.who && !rd(sessionStorage)) sessionStorage.setItem(K, JSON.stringify(h.v)); } catch (e) {} };
+    const read = () => { adopt(); let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
   return {
     read,
     get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
     put(who, role, parts) {
       who = String(who || '').trim().toLowerCase(); if (!who) return;
       let b = read(); if (!b || b.who !== who) b = { who: who };
-      if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+      if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
       Object.assign(b, parts); const s = JSON.stringify(b);
       try { sessionStorage.setItem(K, s); } catch (e) {}
-      try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
     },
     clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
   };
