@@ -271,6 +271,8 @@
             <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
+            <button onclick="openEventsBoard()" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Owner: type in an A/R bill from earlier this year. Not counted as a sale."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
               <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
@@ -434,6 +436,15 @@
             <div class="flex justify-between items-center pt-1.5 border-t border-stone-200 text-base font-extrabold text-emerald-950">
               <span>TOTAL DUE</span>
               <span id="cart-total" class="font-mono text-lg text-emerald-900">₱0.00</span>
+            </div>
+          </div>
+          <div id="tres-apply-box" class="hidden rounded-xl border border-sky-200 bg-sky-50 p-2 space-y-1.5 text-xs">
+            <div class="flex items-center gap-2"><i class="fa-solid fa-calendar-check text-sky-700"></i><label class="font-bold text-sky-900 shrink-0">Table reservation</label>
+              <select id="tres-apply-sel" onchange="tresPick(this.value)" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-sky-300 bg-white"></select></div>
+            <div id="tres-apply-lines" class="hidden space-y-0.5">
+              <div class="flex justify-between text-sky-900"><span>Less reservation deposit</span><span id="tres-credit" class="font-mono font-semibold">-₱0.00</span></div>
+              <div class="flex justify-between font-extrabold text-emerald-950"><span>AMOUNT TO PAY</span><span id="tres-pay" class="font-mono">₱0.00</span></div>
+              <p id="tres-extra" class="hidden text-[10px] text-amber-800 font-bold"></p>
             </div>
           </div>
 
@@ -1704,7 +1715,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-33</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-35</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2212,7 +2223,88 @@
     </div>
   </div>
 
+  <!-- Events board: events confirmed in the Events Builder (read-only here) -->
+  <div id="evb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
+          <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. To change an event, open it in the Events Builder.</p></div>
+        <a href="catering.html" target="_blank" rel="noopener" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</a>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold">
+            <button type="button" id="evb-m-list" onclick="evbMode('list')" class="px-3 py-2">List</button><button type="button" id="evb-m-cal" onclick="evbMode('cal')" class="px-3 py-2 border-l border-stone-300">Calendar</button>
+          </span>
+          <select id="evb-filter" onchange="renderEventsBoard()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-bold"><option value="up">Coming up</option><option value="today">Today</option><option value="past">Past</option><option value="cancelled">Cancelled</option><option value="all">Everything</option></select>
+          <input type="search" id="evb-q" oninput="renderEventsBoard()" placeholder="Search client, occasion, venue, quote no." class="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-stone-300" />
+        </div>
+        <div id="evb-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div id="evb-body"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Find a bill: search every sale ever recorded -->
+  <div id="tres-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-calendar-check text-amber-400 mr-1.5"></i>Table reservations</h3>
+          <p class="text-[11px] text-emerald-300">Book a table ahead. A deposit is held like a hotel deposit and taken off the bill when the guests are seated and pay.</p></div>
+        <button type="button" onclick="tresNew()" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs"><i class="fa-solid fa-plus"></i> New booking</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="tres-view" onchange="renderTableRes()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-bold"><option value="day">One day</option><option value="upcoming">Coming up</option><option value="all">Everything</option></select>
+          <span id="tres-daybar" class="flex items-center gap-1">
+            <button type="button" onclick="tresShift(-1)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">&lsaquo;</button>
+            <input type="date" id="tres-date" onchange="renderTableRes()" class="px-2 py-1.5 rounded-lg border border-stone-300" />
+            <button type="button" onclick="tresShift(1)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">&rsaquo;</button>
+            <button type="button" onclick="tresShift(0)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">Today</button>
+          </span>
+          <input type="search" id="tres-q" oninput="renderTableRes()" placeholder="Search name, table, contact" class="flex-1 min-w-[140px] px-3 py-2 rounded-lg border border-stone-300" />
+          <select id="tres-status" onchange="renderTableRes()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="open">Open bookings</option><option value="All">All statuses</option><option>Completed</option><option>Cancelled</option><option>No-show</option></select>
+        </div>
+        <div id="tres-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div id="tres-list" class="max-h-[52vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tres-form-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5"><h3 id="tf-title" class="text-base font-extrabold">New table booking</h3><p id="tf-sub" class="text-[11px] text-emerald-300"></p></div>
+      <form onsubmit="tresSaveForm(event)" class="p-4 space-y-2.5 text-xs" autocomplete="off">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block col-span-2 sm:col-span-1"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Guest name</span><input id="tf-name" type="text" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          <label class="block col-span-2 sm:col-span-1"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Contact number</span><input id="tf-contact" type="tel" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Date</span><input id="tf-date" type="date" required onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Time</span><input id="tf-time" type="time" required onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Table</span><select id="tf-table" onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Guests (pax)</span><input id="tf-pax" type="number" min="1" value="2" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+          <label class="block col-span-2"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">How long the table is held</span>
+            <select id="tf-mins" onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="90">1 hour 30 minutes</option><option value="120" selected>2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="360">6 hours (party)</option></select></label>
+        </div>
+        <p id="tf-hint" class="text-[11px] font-bold min-h-[1rem]"></p>
+        <div class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2">
+          <div class="font-bold text-slate-700">Pre-ordered dishes <span class="font-normal text-slate-500">(optional)</span></div>
+          <div class="flex gap-1.5"><select id="tf-dish" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-stone-300 bg-white"></select>
+            <input id="tf-qty" type="number" min="1" value="1" class="w-16 px-2 py-1.5 rounded-lg border border-stone-300" />
+            <button type="button" onclick="tresAddDish()" class="px-3 rounded-lg bg-white border border-stone-300 font-bold">Add</button></div>
+          <div id="tf-pre" class="space-y-1"></div>
+        </div>
+        <div id="tf-dep-box" class="rounded-xl border border-sky-200 bg-sky-50 p-2.5 space-y-1.5">
+          <div class="font-bold text-sky-900">Deposit or reservation fee <span class="font-normal text-sky-800">(optional)</span> <span id="tf-dep-have" class="font-semibold"></span></div>
+          <div class="grid grid-cols-2 gap-2"><input id="tf-dep" type="number" step="0.01" min="0" placeholder="Amount received now" class="px-2 py-2 rounded-lg border border-sky-300 font-mono bg-white" />
+            <select id="tf-depm" class="px-2 py-2 rounded-lg border border-sky-300 bg-white"><option>Cash</option><option>GCash</option></select></div>
+        </div>
+        <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Notes</span><input id="tf-notes" type="text" placeholder="occasion, allergies, cake, window seat..." class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+        <div class="flex gap-2 pt-1"><button type="button" onclick="closeModal('tres-form-modal')" class="flex-1 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-slate-700">Cancel</button>
+          <button id="tf-save" type="submit" class="flex-[2] py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">Save booking</button></div>
+      </form>
+    </div>
+  </div>
+
   <div id="pastar-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5">
@@ -2517,6 +2609,8 @@
     if (!Array.isArray(appState.clientContacts)) appState.clientContacts = [];     // point persons / departments per client (shared with the catering page)
     if (!Array.isArray(appState.billings)) appState.billings = [];                       // saved client billing statements (BS-0001...)
     if (!appState.billingItems || typeof appState.billingItems !== 'object' || Array.isArray(appState.billingItems)) appState.billingItems = {};   // charge id -> { state: 'Billed'|'Held', billingId, note }
+    if (!Array.isArray(appState.tableRes)) appState.tableRes = [];                       // restaurant table reservations
+    if (!Array.isArray(appState.eventBookings)) appState.eventBookings = [];             // confirmed events sent by the Events Builder (read-only here)
     if (!Array.isArray(appState.backAr)) appState.backAr = [];                           // past A/R entries (receivable only: never counted as sales)
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
     let serverHasSuppliers = true;
@@ -2755,6 +2849,25 @@
             split: (() => { try { const a = JSON.parse(c.split_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             lines: (() => { try { const a = JSON.parse(c.items_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             cashier: String(c.cashier || appState.cashier)
+          }));
+        }
+        if (Array.isArray(payload.tableRes)) {
+          appState.tableRes = payload.tableRes.filter(r => r.res_id).map(r => {
+            const arr = (txt) => { try { const a = JSON.parse(txt || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+            return { id: String(r.res_id), status: String(r.status || ''), table: String(r.table_no || ''), name: String(r.guest_name || ''), contact: String(r.contact || ''), pax: Number(r.pax) || 1,
+              date: formatAnyDate(r.res_date), time: String(r.res_time || '').slice(0, 5), minutes: Number(r.minutes) || 120, depositTotal: Number(r.deposit_total) || 0, depositMethod: String(r.deposit_method || ''),
+              colIds: String(r.col_ids || '').split(',').map(x => x.trim()).filter(Boolean), refunded: Number(r.refunded) || 0, depositUsed: Number(r.deposit_used) || 0, preorder: arr(r.preorder_json),
+              notes: String(r.notes || ''), createdBy: String(r.created_by || ''), createdAt: String(r.created_at || ''), updatedBy: String(r.updated_by || ''), updatedAt: String(r.updated_at || ''),
+              arrivedOn: r.arrived_on ? formatAnyDate(r.arrived_on) : '', saleId: String(r.sale_id || ''), endedReason: String(r.ended_reason || ''), history: arr(r.history_json) };
+          });
+        }
+        if (Array.isArray(payload.eventBookings)) {
+          appState.eventBookings = payload.eventBookings.filter(r => r.doc_number && String(r.status) !== 'Removed').map(r => ({
+            id: String(r.doc_number), status: String(r.status || ''), client: String(r.client || ''), org: String(r.org || ''), contact: String(r.contact || ''), occasion: String(r.occasion || ''),
+            venue: String(r.venue || ''), venueKey: String(r.venue_key || ''), dateFrom: formatAnyDate(r.date_from), dateTo: formatAnyDate(r.date_to || r.date_from), timeText: String(r.time_text || ''),
+            startMin: r.start_min === '' || r.start_min == null ? -1 : Number(r.start_min), endMin: r.end_min === '' || r.end_min == null ? -1 : Number(r.end_min),
+            pax: Number(r.pax) || 0, total: Number(r.total) || 0, balance: Number(r.balance) || 0, accountId: String(r.account_id || ''), closed: String(r.closed || '') === 'yes', billed: String(r.billed || '') === 'yes',
+            notes: String(r.notes || ''), updatedAt: String(r.updated_at || '')
           }));
         }
         if (Array.isArray(payload.reservations)) {
@@ -3195,6 +3308,7 @@
       const btn = document.getElementById('control-btn');
       if (btn) btn.classList.toggle('hidden', !isOwnerRole());
       const ib = document.getElementById('insights-btn'); if (ib) ib.classList.toggle('hidden', !isOwnerRole());
+      try { tresBadge(); evbBadge(); } catch (e) {}
       const pab = document.getElementById('pastar-btn'); if (pab) pab.classList.toggle('hidden', !isOwnerRole());
       const fb = document.getElementById('fin-btn'); if (fb) fb.classList.toggle('hidden', !isOwnerRole());
       const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
@@ -3330,6 +3444,7 @@
           if (!(appState.suppliers || []).some(x => x.name.toLowerCase() === String(d.name).toLowerCase())) appState.suppliers.push({ id: d._localId || '', name: d.name, supplies: d.supplies || '', contactPerson: d.contactPerson || '', phone: d.phone || '', billingType: d.billingType || 'Monthly statement', statementDay: d.statementDay || '', dueDays: d.dueDays || '', notes: d.notes || '', active: true });
         }
         else if (it.sheet === 'Billing_Save') applyBillingLocal(d);
+        else if (it.sheet === 'Table_Res_Save' && d.id) { appState.tableRes = appState.tableRes || []; const ti = appState.tableRes.findIndex(x => x.id === d.id); if (ti >= 0) appState.tableRes[ti] = d; else appState.tableRes.push(d); }
         else if (it.sheet === 'AR_Backentry' && d.txn_id) { if (!backList().some(x => x.id === d.txn_id)) backList().push(makeBackRec(d, (d.payments || []).map(pp => ({ id: pp.payment_id, date: pp.date, amount: Number(pp.amount) || 0, method: pp.method, ref: pp.ref })))); }
         else if (it.sheet === 'AR_Payment' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk && !(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
         else if (it.sheet === 'Void_Charge' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) { bk.voided = true; bk.arStatus = 'Voided'; } }
@@ -3386,7 +3501,7 @@
           if (code === 'DOUBLE_BOOKED') {
             writeOutbox(readOutbox().slice(1));
             const failedRsv = item.data || {};
-            const rolled = rsvRollback(failedRsv);
+            const rolled = item.sheet === 'Table_Res_Save' ? tresRollback(failedRsv) : rsvRollback(failedRsv);
             alert('DOUBLE BOOKING PREVENTED\n\n' + out.error + '\n\nThis reservation was NOT saved' + (rolled && rolled.dep > 0 ? `. A deposit of ${formatPHP(rolled.dep)} was already recorded for it: ask the owner to refund it.` : '.') );
             syncFromGoogleSheets(false);
             continue;
@@ -4339,6 +4454,7 @@
     function clearCurrentOrder() {
       setBillingStep(false);
       currentOrder.activeTabId = null;
+      currentOrder.resId = '';
       currentOrder.items = [];
       currentOrder.isScPwd = false;
       document.getElementById('sc-pwd-toggle').checked = false;
@@ -4826,7 +4942,14 @@
       return { scPeople: people, scPwdName: people.map(p => p.name).join('; '), scPwdId: people.map(p => p.id).join('; '), scHolders: totals.holders, scDiners: totals.diners, scEligible: totals.eligible, scVatExempt: totals.vatExempt };
     }
 
+    // The bill, plus any table-reservation deposit being used on it. totalDue is the whole bill (it is the sale); payDue is what the guest still pays.
     function getCartTotals() {
+      const t = getCartTotalsBase();
+      t.depositCredit = tresCreditFor(t.totalDue);
+      t.payDue = scR2(t.totalDue - t.depositCredit);
+      return t;
+    }
+    function getCartTotalsBase() {
       const isScPwd = document.getElementById('sc-pwd-toggle').checked;
       currentOrder.isScPwd = isScPwd;
       const sc = currentOrder.sc || (currentOrder.sc = scBlank());
@@ -4861,6 +4984,7 @@
       document.getElementById('cart-subtotal').textContent = formatPHP(gross);
       document.getElementById('cart-discount').textContent = `-${formatPHP(vatLess + scDiscount)}`;   // one line: the VAT taken out plus the 20%
       document.getElementById('cart-total').textContent = formatPHP(totalDue);
+      tresRenderApply();
       updateOrderBar(totalDue);
 
       calculateChange();
@@ -4944,12 +5068,12 @@
     }
 
     function quickCash(v) {
-      const due = getCartTotals().totalDue, el = document.getElementById('cash-tendered');
+      const due = getCartTotals().payDue, el = document.getElementById('cash-tendered');
       el.value = v === 'exact' ? due.toFixed(2) : String(v);
       calculateChange();
     }
     function calculateChange() {
-      const { totalDue } = getCartTotals();
+      const { payDue: totalDue } = getCartTotals();
       const tendered = parseFloat(document.getElementById('cash-tendered').value) || 0;
       const change = Math.max(0, tendered - totalDue);
       document.getElementById('cash-change').textContent = formatPHP(change);
@@ -5052,6 +5176,9 @@
       }
 
       const totals = getCartTotals();
+      if (totals.depositCredit > 0 && ['Split', 'Employee Charge', 'Room Charge'].includes(currentOrder.paymentMethod)) {
+        showToast('A reservation deposit is applied. Pay the rest with Cash, GCash, Card or Client A/R.', 'warning'); return;
+      }
       const osId = `OS-${appState.nextOsNumber}`;
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
@@ -5146,12 +5273,12 @@
       let splitPays = null;
 
       if (currentOrder.paymentMethod === 'Cash') {
-        cashTendered = parseFloat(document.getElementById('cash-tendered').value) || totals.totalDue;
-        if (cashTendered < totals.totalDue - 0.01) {
-          showToast('Cash tendered is less than Total Due.', 'error');
+        cashTendered = parseFloat(document.getElementById('cash-tendered').value) || totals.payDue;
+        if (cashTendered < totals.payDue - 0.01) {
+          showToast(totals.depositCredit > 0 ? 'Cash tendered is less than the amount to pay.' : 'Cash tendered is less than Total Due.', 'error');
           return;
         }
-        cashChange = Math.max(0, cashTendered - totals.totalDue);
+        cashChange = Math.max(0, cashTendered - totals.payDue);
       } else if (currentOrder.paymentMethod === 'GCash') {
         refNumber = (document.getElementById('payment-ref-input').value || '').trim();
       } else if (currentOrder.paymentMethod === 'Split') {
@@ -5165,6 +5292,7 @@
         if (sp.mode === 'p1' || sp.mode === 'p2' || sp.mode === 'both') {   // the Service Invoice goes on one payment, or on each: every payment becomes its own sale record
           const siNos = [appState.nextFolioReceiptNumber];
           if (sp.mode === 'both') { const n2 = await extraSiNumber(); if (!n2) return; siNos.push(n2); }
+          tresCompleteNoSale(consolidatedOsLabel);
           commitSplitSale({ totals, sp, siNos, osLabel: consolidatedOsLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed });
           return;
         }
@@ -5204,6 +5332,7 @@
         discountAmount: totals.totalDiscount,
         ...scMeta(totals),
         netAmount: totals.totalDue,
+        ...(totals.depositCredit > 0 ? { depositPaid: totals.depositCredit, resId: currentOrder.resId } : {}),
         paymentMethod: splitPays ? 'Cash + GCash' : currentOrder.paymentMethod,
         ...(splitPays ? { payments: splitPays, paymentSplit: splitPays.map(x => `${x.method}:${x.amount}`).join(';') } : {}),
         cashTendered,
@@ -5216,6 +5345,7 @@
       };
 
       appState.transactions.push(txRecord);
+      tresFinishSale(txRecord, totals);
       if (!loadedTab) {
         appState.nextOsNumber += 1; appState.osHeld = false;
       } else {
@@ -5269,7 +5399,7 @@
     // A hotel check-out or event settlement is a sale for the FULL bill, but the deposit was already received (and counted)
     // on the day it was paid. Only the rest is money received now, or owed on A/R.
     function depositCredit(t) {
-      if (!t || (t.source !== 'Hotel' && t.source !== 'Collection Settlement')) return 0;
+      if (!t || (t.source !== 'Hotel' && t.source !== 'Collection Settlement' && t.source !== 'Restaurant')) return 0;
       const folio = Math.max(0, (Number(t.netAmount) || 0) + (Number(t.foodSettled) || 0));
       return Math.min(folio, Math.max(0, Number(t.depositPaid) || 0));
     }
@@ -9071,6 +9201,347 @@
 
     // ---- Find a bill: one search over every recorded sale ----
     // =========================================================================
+    // TABLE RESERVATIONS (restaurant). Sheet: Table_Reservations, one row per booking, kept forever.
+    // Flow: Tentative -> Confirmed (deposit or confirm) -> Arrived (seated) -> Completed (billed) | Cancelled | No-show.
+    // A deposit is held as money (Collections_Log), used on the bill at Bill Out, and refunded as a cash out if the booking ends.
+    // =========================================================================
+    const TRES_ACTIVE = ['Tentative', 'Confirmed', 'Arrived'];
+    const TRES_TABLES = Array.from({ length: 15 }, (_, i) => `Table #${i + 1}`);
+    const tresMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : -1; };
+    const tresClock = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); if (!m) return String(t || ''); let h = +m[1]; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${m[2]} ${ap}`; };
+    const tresEndClock = (t, mins) => { const e = tresMin(t) + (Number(mins) || 120); return tresClock(`${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`); };
+    function tresFind(id) { return (appState.tableRes || []).find(x => x.id === id) || null; }
+    function tresNote(rec, text) { rec.history = rec.history || []; rec.history.push({ at: new Date().toISOString(), by: appState.cashier || '', text }); }
+    function tresSave(rec) {
+      rec.updatedAt = new Date().toISOString(); rec.updatedBy = appState.cashier || '';
+      appState.tableRes = appState.tableRes || [];
+      const i = appState.tableRes.findIndex(x => x.id === rec.id);
+      if (i >= 0) appState.tableRes[i] = rec; else appState.tableRes.push(rec);
+      saveAppState();
+      pushToGoogleSheets('Table_Res_Save', rec);
+    }
+    function tresRollback(rec) {
+      const id = rec && rec.id; if (!id) return null;
+      const old = tresFind(id); const dep = old ? (old.depositTotal || 0) : 0;
+      appState.tableRes = (appState.tableRes || []).filter(x => x.id !== id);
+      saveAppState(); try { renderTableRes(); tresBadge(); } catch (e) {}
+      return { dep };
+    }
+    // Instant (offline-safe) overlap check; the sheet repeats it.
+    function tresLocalConflict(table, date, time, mins, ignoreId) {
+      const a = tresMin(time); if (a < 0) return '';
+      const b = a + Math.max(15, Number(mins) || 120);
+      for (const r of (appState.tableRes || [])) {
+        if (r.id === ignoreId || r.table !== table || r.date !== date || !TRES_ACTIVE.includes(r.status)) continue;
+        const x = tresMin(r.time), y = x + Math.max(15, Number(r.minutes) || 120);
+        if (x >= 0 && x < b && a < y) return `${table} is already booked for ${r.name}, ${tresClock(r.time)} to ${tresEndClock(r.time, r.minutes)}.`;
+      }
+      return '';
+    }
+    function tresDepositLeft(r) { return Math.max(0, scR2((Number(r.depositTotal) || 0) - (Number(r.depositUsed) || 0) - (Number(r.refunded) || 0))); }
+    function tresEligible() {
+      const today = getTodayDateStr(), soon = addDaysStr(today, 1);
+      return (appState.tableRes || []).filter(r => (r.status === 'Confirmed' || r.status === 'Arrived') && (r.status === 'Arrived' || (tresDepositLeft(r) > 0.004 && r.date <= soon)))
+        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    }
+    function tresCreditFor(due) {
+      const r = currentOrder.resId ? tresFind(currentOrder.resId) : null;
+      if (!r || !['Confirmed', 'Arrived'].includes(r.status)) return 0;
+      return scR2(Math.min(tresDepositLeft(r), Math.max(0, due)));
+    }
+    let _tresSig = '';
+    function tresRenderApply() {
+      const box = document.getElementById('tres-apply-box'); if (!box) return;
+      const list = tresEligible(), cur = currentOrder.resId ? tresFind(currentOrder.resId) : null;
+      if (cur && !list.includes(cur) && TRES_ACTIVE.includes(cur.status)) list.unshift(cur);
+      if (!list.length || (!currentOrder.items.length && !cur)) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      const sel = document.getElementById('tres-apply-sel');
+      const sig = list.map(r => r.id + ':' + tresDepositLeft(r) + ':' + r.status).join('|') + '#' + (currentOrder.resId || '');
+      if (sig !== _tresSig) {
+        _tresSig = sig;
+        sel.innerHTML = '<option value="">No reservation on this bill</option>' + list.map(r => `<option value="${escHtml(r.id)}">${escHtml(r.table)} · ${escHtml(r.name)} · ${tresClock(r.time)}${tresDepositLeft(r) > 0.004 ? ' · deposit ' + formatPHP(tresDepositLeft(r)) : ''}</option>`).join('');
+        sel.value = currentOrder.resId || '';
+      }
+      const t = getCartTotals(), lines = document.getElementById('tres-apply-lines');
+      lines.classList.toggle('hidden', !(t.depositCredit > 0));
+      document.getElementById('tres-credit').textContent = '-' + formatPHP(t.depositCredit);
+      document.getElementById('tres-pay').textContent = formatPHP(t.payDue);
+      const ex = document.getElementById('tres-extra'), r = currentOrder.resId ? tresFind(currentOrder.resId) : null;
+      const over = r ? scR2(tresDepositLeft(r) - t.depositCredit) : 0;
+      ex.classList.toggle('hidden', !(over > 0.004));
+      if (over > 0.004) ex.textContent = `The deposit is ${formatPHP(over)} more than this bill. That part is returned to the guest as a cash out when you bill out.`;
+    }
+    function tresPick(id) { currentOrder.resId = id || ''; recalculateCart(); }
+    // Called when a Restaurant sale is saved with a reservation chosen.
+    function tresFinishSale(tx, totals) {
+      const rec = currentOrder.resId ? tresFind(currentOrder.resId) : null;
+      if (!rec || !TRES_ACTIVE.includes(rec.status)) return;
+      const credit = totals.depositCredit || 0;
+      rec.depositUsed = scR2((Number(rec.depositUsed) || 0) + credit);
+      rec.status = 'Completed'; rec.saleId = tx.id;
+      tresNote(rec, `Billed ${tx.id}${credit > 0 ? `, deposit ${formatPHP(credit)} used` : ''}`);
+      if (credit > 0) (rec.colIds || []).forEach(cid => { const c = (appState.collections || []).find(x => x.id === cid); if (c) { c.status = `Applied to ${tx.id}`; pushToGoogleSheets('Collections_Update', { collection_id: cid, status: c.status }); } });
+      const left = tresDepositLeft(rec);
+      if (left > 0.004) {
+        const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: rec.name, amount: left, notes: `Unused table deposit returned, ${rec.table}, bill ${tx.id}`, cashier: appState.cashier };
+        appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); rec.refunded = scR2((Number(rec.refunded) || 0) + left);
+        tresNote(rec, `Unused deposit ${formatPHP(left)} returned to the guest`);
+        setTimeout(() => showToast(`Give ${formatPHP(left)} back to the guest: the deposit was more than the bill.`, 'warning'), 600);
+      }
+      tresSave(rec); tresBadge();
+    }
+    function tresCompleteNoSale(label) {
+      const rec = currentOrder.resId ? tresFind(currentOrder.resId) : null;
+      if (!rec || !TRES_ACTIVE.includes(rec.status)) return;
+      rec.status = 'Completed'; rec.saleId = label; tresNote(rec, `Billed ${label}`); tresSave(rec); tresBadge();
+    }
+    function tresBadge() {
+      const b = document.getElementById('tres-badge'); if (!b) return;
+      const n = (appState.tableRes || []).filter(r => r.date === getTodayDateStr() && (r.status === 'Tentative' || r.status === 'Confirmed')).length;
+      b.textContent = n; b.classList.toggle('hidden', n === 0); b.classList.toggle('flex', n > 0);
+    }
+
+
+    // ---- EVENTS BOARD (read-only): events confirmed in the Events Builder. Edit them there. ----
+    let evb = { mode: 'list', month: '', day: '' };
+    const EVB_ACTIVE = ['Confirmed', 'Fully Paid'];
+    const evbHeld = e => (appState.collections || []).filter(c => String(c.notes || '').includes(e.id) && !/void|refund/i.test(String(c.status || ''))).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+    const evbBilled = e => Boolean(e.billed) || (typeof findTx === 'function' && Boolean(findTx(e.id)));
+    function evbClashesOf(e, all) {
+      if (!e.venueKey || EVB_ACTIVE.indexOf(e.status) === -1) return [];
+      return (all || []).filter(o => o.id !== e.id && EVB_ACTIVE.indexOf(o.status) !== -1 && o.venueKey === e.venueKey && o.dateFrom <= e.dateTo && o.dateTo >= e.dateFrom
+        && !(o.dateFrom === o.dateTo && e.dateFrom === e.dateTo && e.startMin >= 0 && o.startMin >= 0 && o.endMin > o.startMin && e.endMin > e.startMin && !(e.startMin < o.endMin && o.startMin < e.endMin)));
+    }
+    function evbBadge() {
+      const b = document.getElementById('evb-badge'); if (!b) return;
+      const t = getTodayDateStr(), to = addDaysStr(t, 7);
+      const n = (appState.eventBookings || []).filter(e => EVB_ACTIVE.includes(e.status) && !e.closed && e.dateTo >= t && e.dateFrom <= to).length;
+      b.textContent = n; b.classList.toggle('hidden', n === 0); b.classList.toggle('flex', n > 0);
+    }
+    function openEventsBoard() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      if (!evb.month) evb.month = getTodayDateStr().slice(0, 7);
+      openModal('evb-modal'); renderEventsBoard();
+    }
+    function evbMode(m) { evb.mode = m; evb.day = ''; renderEventsBoard(); }
+    function evbShift(n) { const [y, m] = evb.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); evb.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); evb.day = ''; renderEventsBoard(); }
+    function evbPickDay(iso) { evb.day = evb.day === iso ? '' : iso; renderEventsBoard(); }
+    function evbCard(e, all) {
+      const held = evbHeld(e), billed = evbBilled(e), clash = evbClashesOf(e, all), cancelled = e.status === 'Cancelled';
+      const bal = Math.max(0, e.total - held);
+      const st = cancelled ? ['Cancelled', 'bg-rose-100 text-rose-700'] : e.closed ? ['Closed', 'bg-stone-100 text-slate-600'] : e.status === 'Fully Paid' ? ['Fully paid', 'bg-emerald-600 text-white'] : ['Confirmed', 'bg-emerald-100 text-emerald-800'];
+      const when = e.dateFrom === e.dateTo ? prettyDay(e.dateFrom) : prettyDay(e.dateFrom) + ' to ' + prettyDay(e.dateTo);
+      return `<div class="px-3 py-2.5 ${clash.length ? 'bg-rose-50/60' : ''}">
+        <div class="flex items-start justify-between gap-2"><div class="min-w-0">
+          <p class="font-bold text-slate-800">${escHtml(e.occasion || 'Event')} · ${escHtml(e.org || e.client || 'Client')}${e.org && e.client ? ` <span class="font-normal text-slate-500">(${escHtml(e.client)})</span>` : ''}</p>
+          <p class="text-[10px] text-slate-500">${escHtml(when)}${e.timeText ? ' · ' + escHtml(e.timeText) : ''} · ${escHtml(e.venue || 'No venue')}${e.pax ? ' · ' + e.pax + ' pax' : ''} · ${escHtml(e.id)}${e.contact ? ' · ' + escHtml(e.contact) : ''}</p></div>
+          <span class="shrink-0 px-1.5 py-0.5 rounded font-bold text-[10px] ${st[1]}">${st[0]}</span></div>
+        <div class="flex flex-wrap gap-1 mt-1 text-[10px]">
+          ${cancelled ? '' : `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-700 font-semibold">Total ${formatPHP(e.total)}</span><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Collected ${formatPHP(held)}</span>${e.status === 'Fully Paid' ? '' : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Balance ${formatPHP(bal)}</span>`}${billed ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Billed</span>' : ''}`}
+          ${clash.length ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">Venue clash with ${escHtml(clash.map(c => c.id).join(', '))}</span>` : ''}
+        </div></div>`;
+    }
+    function renderEventsBoard() {
+      const body = document.getElementById('evb-body'), sum = document.getElementById('evb-summary'); if (!body || !sum) return;
+      const all = (appState.eventBookings || []).filter(e => e.status !== 'Removed');
+      const t = getTodayDateStr(), f = document.getElementById('evb-filter').value, q = document.getElementById('evb-q').value.trim().toLowerCase();
+      const lb = document.getElementById('evb-m-list'), cb = document.getElementById('evb-m-cal');
+      const on = 'px-3 py-2 bg-emerald-900 text-white', off = 'px-3 py-2 bg-white text-slate-700';
+      lb.className = evb.mode === 'list' ? on : off; cb.className = (evb.mode === 'cal' ? on : off) + ' border-l border-stone-300';
+      document.getElementById('evb-filter').classList.toggle('hidden', evb.mode === 'cal');
+      const match = e => !q || [e.client, e.org, e.occasion, e.venue, e.id, e.contact].join(' ').toLowerCase().includes(q);
+      const act = all.filter(e => EVB_ACTIVE.includes(e.status));
+      if (evb.mode === 'cal') {
+        const [y, m] = evb.month.split('-').map(Number), dim = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay();
+        const monthEnd = evb.month + '-' + String(dim).padStart(2, '0');
+        const inMonth = act.filter(e => e.dateTo >= evb.month + '-01' && e.dateFrom <= monthEnd && match(e));
+        const onDay = iso => inMonth.filter(e => e.dateFrom <= iso && e.dateTo >= iso);
+        const clashIds = new Set(); act.forEach(e => evbClashesOf(e, act).forEach(o => { clashIds.add(e.id); clashIds.add(o.id); }));
+        sum.innerHTML = `<span>${inMonth.length} event${inMonth.length === 1 ? '' : 's'} this month</span><span class="font-mono text-rose-700">${inMonth.some(e => clashIds.has(e.id)) ? 'Venue clash: check the red days' : ''}</span>`;
+        let cells = ''; for (let i = 0; i < lead; i++) cells += '<div></div>';
+        for (let d = 1; d <= dim; d++) {
+          const iso = evb.month + '-' + String(d).padStart(2, '0'), list = onDay(iso), red = list.some(e => clashIds.has(e.id));
+          cells += `<button type="button" onclick="evbPickDay('${iso}')" class="min-h-[3.4rem] sm:min-h-[4.6rem] rounded-lg border p-1 text-left align-top overflow-hidden ${iso === evb.day ? 'ring-2 ring-emerald-700 ' : ''}${iso === t ? 'border-amber-500 bg-amber-50' : 'border-stone-200 bg-white'}">
+            <span class="block text-[11px] font-bold text-slate-600">${d}</span>
+            ${list.slice(0, 2).map(e => `<span class="hidden sm:block truncate rounded px-1 text-[10px] font-bold mt-0.5 ${clashIds.has(e.id) ? 'bg-rose-100 text-rose-800' : e.status === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-900'}">${escHtml(e.org || e.client || e.id)}</span>`).join('')}
+            ${list.length > 2 ? `<span class="hidden sm:block text-[10px] font-bold text-slate-500">+${list.length - 2} more</span>` : ''}
+            ${list.length ? `<span class="sm:hidden block text-center text-[10px] font-extrabold rounded px-1 mt-0.5 ${red ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-900'}">${list.length}</span>` : ''}</button>`;
+        }
+        const monthName = new Date(y, m - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+        const shown = evb.day ? onDay(evb.day) : [];
+        body.innerHTML = `<div class="flex items-center justify-between mb-2"><button type="button" onclick="evbShift(-1)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold" aria-label="Previous month">&lsaquo;</button><span class="font-extrabold text-sm text-slate-800">${escHtml(monthName)}</span><button type="button" onclick="evbShift(1)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold" aria-label="Next month">&rsaquo;</button></div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 mb-1">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => `<div>${w}</div>`).join('')}</div>
+          <div class="grid grid-cols-7 gap-1">${cells}</div>
+          ${evb.day ? `<div class="mt-3 border border-stone-200 rounded-xl divide-y divide-stone-100"><div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600">${escHtml(prettyDay(evb.day))}</div>${shown.length ? shown.map(e => evbCard(e, act)).join('') : '<p class="p-4 text-center text-slate-400">No events on this day.</p>'}</div>` : '<p class="mt-2 text-center text-[11px] text-slate-400">Tap a day to see its events.</p>'}`;
+        return;
+      }
+      let rows = all.filter(e => match(e) && (f === 'cancelled' ? e.status === 'Cancelled' : f === 'all' ? true : EVB_ACTIVE.includes(e.status)
+        && (f === 'up' ? e.dateTo >= t && !e.closed : f === 'today' ? e.dateFrom <= t && e.dateTo >= t : e.dateTo < t || e.closed)));
+      rows.sort((a, b) => f === 'past' || f === 'all' ? (b.dateFrom + b.startMin).localeCompare(a.dateFrom + a.startMin) : (a.dateFrom + String(a.startMin).padStart(5, '0')).localeCompare(b.dateFrom + String(b.startMin).padStart(5, '0')));
+      const live = rows.filter(e => EVB_ACTIVE.includes(e.status));
+      const tot = live.reduce((x, e) => x + e.total, 0), hold = live.reduce((x, e) => x + evbHeld(e), 0);
+      sum.innerHTML = `<span>${rows.length} event${rows.length === 1 ? '' : 's'}${live.length ? ' · ' + formatPHP(tot) + ' booked' : ''}</span><span class="font-mono text-sky-800">${hold > 0 ? formatPHP(hold) + ' collected' : ''}</span>`;
+      if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.length ? 'No events match.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
+      let last = '';
+      body.innerHTML = `<div class="max-h-[52vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl">${rows.map(e => {
+        const head = e.dateFrom !== last ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(e.dateFrom + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</div>` : '';
+        last = e.dateFrom; return head + evbCard(e, act);
+      }).join('')}</div>`;
+      evbBadge();
+    }
+
+    function openTableRes() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      const d = document.getElementById('tres-date'); if (!d.value) d.value = getTodayDateStr();
+      openModal('tres-modal'); renderTableRes();
+    }
+    function tresShift(n) { const d = document.getElementById('tres-date'); d.value = n === 0 ? getTodayDateStr() : addDaysStr(d.value || getTodayDateStr(), n); document.getElementById('tres-view').value = 'day'; renderTableRes(); }
+    function renderTableRes() {
+      const box = document.getElementById('tres-list'), sum = document.getElementById('tres-summary'); if (!box || !sum) return;
+      const view = document.getElementById('tres-view').value, day = document.getElementById('tres-date').value || getTodayDateStr(), q = document.getElementById('tres-q').value.trim().toLowerCase(), st = document.getElementById('tres-status').value;
+      document.getElementById('tres-daybar').classList.toggle('hidden', view !== 'day');
+      const today = getTodayDateStr();
+      let rows = (appState.tableRes || []).filter(r => (st === 'open' ? TRES_ACTIVE.includes(r.status) : st === 'All' || r.status === st)
+        && (view === 'day' ? r.date === day : view === 'upcoming' ? r.date >= today : true)
+        && (!q || [r.name, r.table, r.contact, r.notes, r.id].join(' ').toLowerCase().includes(q)));
+      rows.sort((a, b) => view === 'all' ? (b.date + b.time).localeCompare(a.date + a.time) : (a.date + a.time).localeCompare(b.date + b.time));
+      const guests = rows.reduce((x, r) => x + (Number(r.pax) || 0), 0), dep = rows.reduce((x, r) => x + (TRES_ACTIVE.includes(r.status) ? tresDepositLeft(r) : 0), 0);
+      sum.innerHTML = `<span>${rows.length} booking${rows.length === 1 ? '' : 's'} · ${guests} guests</span><span class="font-mono text-sky-800">${dep > 0 ? formatPHP(dep) + ' deposits held' : ''}</span>`;
+      if (!rows.length) { box.innerHTML = `<p class="p-6 text-center text-slate-400">${view === 'day' ? 'No bookings on ' + prettyDay(day) + '.' : 'No bookings found.'} Press New booking to add one.</p>`; tresBadge(); return; }
+      const badge = { Tentative: 'bg-amber-100 text-amber-800', Confirmed: 'bg-emerald-100 text-emerald-800', Arrived: 'bg-sky-100 text-sky-800', Completed: 'bg-stone-100 text-slate-600', Cancelled: 'bg-rose-100 text-rose-700', 'No-show': 'bg-rose-100 text-rose-700' };
+      let lastDate = '';
+      box.innerHTML = rows.map(r => {
+        const sid = String(r.id).replace(/'/g, "\\'"), open = TRES_ACTIVE.includes(r.status), left = tresDepositLeft(r);
+        const head = view !== 'day' && r.date !== lastDate ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(r.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }))}${r.date === today ? ' (today)' : ''}</div>` : '';
+        lastDate = r.date;
+        const pre = (r.preorder || []).length ? `<p class="text-[10px] text-slate-600 mt-0.5">Pre-order: ${escHtml(r.preorder.map(i => i.qty + 'x ' + i.name).join(', '))}</p>` : '';
+        const btn = (fn, label, cls) => `<button type="button" onclick="${fn}('${sid}')" class="px-2.5 py-1.5 rounded-lg font-bold ${cls}">${label}</button>`;
+        const acts = !open ? '' : r.status === 'Arrived' ? btn('tresDone', 'Mark done', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+          : btn('tresSeat', 'Seat guests', 'bg-emerald-900 hover:bg-emerald-800 text-white') + (r.status === 'Tentative' ? btn('tresConfirm', 'Confirm', 'bg-amber-100 hover:bg-amber-200 text-amber-900') : '')
+            + btn('tresDeposit', '+ Deposit', 'bg-sky-100 hover:bg-sky-200 text-sky-900') + btn('tresEdit', 'Edit', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+            + `<button type="button" onclick="tresEnd('${sid}','Cancelled')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Cancel</button><button type="button" onclick="tresEnd('${sid}','No-show')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">No-show</button>`;
+        return head + `<div class="px-3 py-2.5"><div class="flex items-start gap-3">
+          <div class="w-[4.5rem] shrink-0 text-center"><div class="font-extrabold text-sm text-slate-900">${tresClock(r.time)}</div><div class="text-[10px] text-slate-500">to ${tresEndClock(r.time, r.minutes)}</div></div>
+          <div class="min-w-0 flex-1"><p class="font-bold text-slate-800">${escHtml(r.table)} · ${escHtml(r.name)} <span class="font-normal text-slate-500">· ${r.pax} pax</span></p>
+            <p class="text-[10px] text-slate-500">${escHtml(r.contact || 'no contact number')}${r.notes ? ' · ' + escHtml(r.notes) : ''}</p>
+            <div class="flex flex-wrap gap-1 mt-0.5 text-[10px]"><span class="px-1.5 py-0.5 rounded font-bold ${badge[r.status] || 'bg-stone-100'}">${escHtml(r.status === 'Arrived' ? 'Seated' : r.status)}</span>${left > 0.004 && open ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${formatPHP(left)} deposit held</span>` : ''}${r.refunded > 0 ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${formatPHP(r.refunded)} returned</span>` : ''}${r.saleId ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">Bill ${escHtml(r.saleId)}</span>` : ''}</div>${pre}</div></div>
+          ${acts ? `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px] sm:pl-[5.25rem]">${acts}</div>` : ''}</div>`;
+      }).join('');
+      tresBadge();
+    }
+
+    // ---- the booking form ----
+    let tf = { id: '', pre: [] };
+    function tresFillDishes() {
+      const sel = document.getElementById('tf-dish');
+      const items = (MENU_ITEMS || []).filter(m => !m.unit);
+      sel.innerHTML = items.map(m => `<option value="${escHtml(m.id)}">${escHtml(m.name)} · ${formatPHP(m.price)}</option>`).join('') || '<option value="">No dishes loaded</option>';
+    }
+    function tresNew() { tresOpenForm(null); }
+    function tresEdit(id) { const r = tresFind(id); if (r) tresOpenForm(r); }
+    function tresDeposit(id) { const r = tresFind(id); if (r) { tresOpenForm(r); setTimeout(() => { const d = document.getElementById('tf-dep'); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }, 80); } }
+    function tresOpenForm(r) {
+      tf = { id: r ? r.id : '', pre: r ? (r.preorder || []).map(x => ({ ...x })) : [] };
+      const set = (id, v) => { document.getElementById(id).value = v; };
+      document.getElementById('tf-title').textContent = r ? 'Edit table booking' : 'New table booking';
+      document.getElementById('tf-sub').textContent = r ? `${r.table} · ${prettyDay(r.date)} · ${tresClock(r.time)}` : 'The sheet also blocks double booking of a table.';
+      const dayPick = document.getElementById('tres-date').value || getTodayDateStr();
+      set('tf-name', r ? r.name : ''); set('tf-contact', r ? r.contact : ''); set('tf-pax', r ? r.pax : 2); set('tf-date', r ? r.date : (dayPick < getTodayDateStr() ? getTodayDateStr() : dayPick));
+      set('tf-time', r ? r.time : '18:00'); set('tf-mins', r ? String(r.minutes) : '120'); set('tf-notes', r ? r.notes : ''); set('tf-dep', ''); set('tf-depm', r && r.depositMethod === 'GCash' ? 'GCash' : 'Cash');
+      document.getElementById('tf-table').innerHTML = TRES_TABLES.map(t => `<option>${t}</option>`).join(''); set('tf-table', r ? r.table : 'Table #1');
+      document.getElementById('tf-dep-have').textContent = r && tresDepositLeft(r) > 0 ? `(${formatPHP(tresDepositLeft(r))} already held)` : '';
+      tresFillDishes(); tresRenderPre(); openModal('tres-form-modal'); tresFormHint();
+    }
+    function tresAddDish() {
+      const id = document.getElementById('tf-dish').value, q = Math.max(1, parseInt(document.getElementById('tf-qty').value, 10) || 1);
+      const m = (MENU_ITEMS || []).find(x => x.id === id); if (!m) return;
+      const ex = tf.pre.find(x => x.id === id); if (ex) ex.qty += q; else tf.pre.push({ id: m.id, name: m.name, price: m.price, qty: q });
+      document.getElementById('tf-qty').value = 1; tresRenderPre();
+    }
+    function tresRenderPre() {
+      const box = document.getElementById('tf-pre'); const total = tf.pre.reduce((x, i) => x + i.price * i.qty, 0);
+      box.innerHTML = tf.pre.length ? tf.pre.map((i, k) => `<div class="flex items-center gap-2 bg-white rounded-lg border border-stone-200 px-2 py-1.5"><span class="flex-1 min-w-0 truncate">${escHtml(i.name)}</span>
+        <button type="button" onclick="tf.pre[${k}].qty=Math.max(1,tf.pre[${k}].qty-1);tresRenderPre()" class="w-6 h-6 rounded bg-stone-100 font-bold">-</button><span class="w-6 text-center font-mono">${i.qty}</span>
+        <button type="button" onclick="tf.pre[${k}].qty++;tresRenderPre()" class="w-6 h-6 rounded bg-stone-100 font-bold">+</button><span class="w-20 text-right font-mono">${formatPHP(i.price * i.qty)}</span>
+        <button type="button" onclick="tf.pre.splice(${k},1);tresRenderPre()" class="text-rose-600 font-bold px-1" title="Remove">&times;</button></div>`).join('') + `<div class="text-right font-bold text-slate-700 pr-1">Pre-order total ${formatPHP(total)}</div>` : '<p class="text-[11px] text-slate-400">Nothing pre-ordered.</p>';
+    }
+    function tresFormHint() {
+      const h = document.getElementById('tf-hint'); if (!h) return;
+      const g = id => document.getElementById(id).value;
+      const why = tresLocalConflict(g('tf-table'), g('tf-date'), g('tf-time'), g('tf-mins'), tf.id);
+      h.textContent = why ? why + ' Pick another table or time.' : (g('tf-date') && g('tf-time') ? `${g('tf-table')} is free at that time.` : '');
+      h.className = 'text-[11px] font-bold min-h-[1rem] ' + (why ? 'text-rose-700' : 'text-emerald-800');
+    }
+    function tresSaveForm(ev) {
+      if (ev) ev.preventDefault();
+      const g = id => document.getElementById(id).value.trim();
+      const name = g('tf-name'), date = g('tf-date'), time = g('tf-time'), table = g('tf-table'), mins = Number(g('tf-mins')) || 120, pax = Math.max(1, parseInt(g('tf-pax'), 10) || 1);
+      if (!name) { showToast('Type the guest name.', 'warning'); return; }
+      if (!date || tresMin(time) < 0) { showToast('Pick the date and time.', 'warning'); return; }
+      if (date < getTodayDateStr() && !tf.id) { showToast('A new booking cannot be in the past.', 'warning'); return; }
+      const why = tresLocalConflict(table, date, time, mins, tf.id);
+      if (why) { showToast(why, 'error'); return; }
+      const dep = scR2(parseFloat(g('tf-dep')) || 0);
+      if (dep > 0 && !requireTill()) return;
+      if (!tapLock('tressave', 1500)) return;
+      let rec = tf.id ? tresFind(tf.id) : null;
+      if (!rec) {
+        rec = { id: localId('TBL'), status: 'Tentative', colIds: [], depositTotal: 0, depositMethod: '', depositUsed: 0, refunded: 0, createdBy: appState.cashier || '', createdAt: new Date().toISOString(), history: [], arrivedOn: '', saleId: '', endedReason: '' };
+        tresNote(rec, `Booked ${table}, ${prettyDay(date)} ${tresClock(time)}, ${pax} pax`);
+      } else {
+        tresNote(rec, `Edited: ${table}, ${prettyDay(date)} ${tresClock(time)}, ${pax} pax`);
+      }
+      Object.assign(rec, { name, contact: g('tf-contact'), pax, date, time, minutes: mins, table, notes: g('tf-notes'), preorder: tf.pre.map(x => ({ ...x })) });
+      if (dep > 0) {
+        const method = g('tf-depm') === 'GCash' ? 'GCash' : 'Cash';
+        const entry = { id: localId('TD'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: `${name} (${table})`, type: 'Table Reservation Deposit', basis: 'Reservation Fee', amount: dep,
+          contractTotal: tf.pre.reduce((x, i) => x + i.price * i.qty, 0), method, targetDate: date, notes: `Table reservation deposit, ${table}, ${prettyDay(date)} ${tresClock(time)}`, status: 'Held (Unbilled)', cashier: appState.cashier };
+        appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
+        rec.depositTotal = scR2((rec.depositTotal || 0) + dep); rec.depositMethod = (rec.depositMethod && rec.depositMethod !== method) ? 'Mixed' : method;
+        rec.colIds.push(entry.id); if (rec.status === 'Tentative') rec.status = 'Confirmed';
+        tresNote(rec, `Deposit ${formatPHP(dep)} held (${method}), ${entry.id}`);
+        try { renderCollectionsTable(); } catch (e) {}
+      }
+      tresSave(rec); closeModal('tres-form-modal'); renderTableRes();
+      showToast(`${rec.table} booked for ${rec.name}, ${prettyDay(rec.date)} ${tresClock(rec.time)}${dep > 0 ? `. ${formatPHP(dep)} deposit recorded.` : '.'}`);
+    }
+    function tresConfirm(id) { const r = tresFind(id); if (!r || r.status !== 'Tentative') return; r.status = 'Confirmed'; tresNote(r, 'Confirmed without a deposit'); tresSave(r); renderTableRes(); showToast('Booking confirmed.'); }
+    function tresDone(id) { const r = tresFind(id); if (!r || r.status !== 'Arrived') return; r.status = 'Completed'; tresNote(r, 'Marked done'); tresSave(r); renderTableRes(); }
+    // Guests arrive: the table and the pre-ordered dishes go into the order, and the deposit can be used at Bill Out.
+    function tresSeat(id) {
+      const r = tresFind(id); if (!r || !TRES_ACTIVE.includes(r.status) || r.status === 'Arrived') return;
+      if (!requireTill()) return;
+      const go = () => {
+        if (currentOrder.items.length && !currentOrder.activeTabId && !window.confirm('The order screen already has dishes. Add the pre-ordered dishes to it?')) return;
+        currentOrder.orderType = 'Dine-In'; currentOrder.tableNumber = r.table; currentOrder.resId = r.id;
+        (r.preorder || []).forEach(p => { const ex = currentOrder.items.find(i => i.id === p.id && !i.note); if (ex) { ex.qty += p.qty; logOrderQty(ex, p.qty); } else { const it = { id: p.id, name: p.name, price: p.price, qty: p.qty, note: '' }; logOrderQty(it, p.qty); currentOrder.items.push(it); } });
+        r.status = 'Arrived'; r.arrivedOn = getTodayDateStr(); tresNote(r, `Seated at ${r.table}`); tresSave(r);
+        closeModal('tres-modal'); switchTab('pos'); setOrderType('Dine-In'); renderOrderTypeDetail(); renderCart(); tresBadge();
+        showToast(`${r.name} seated at ${r.table}.${(r.preorder || []).length ? ' Pre-ordered dishes are in the order.' : ''}${tresDepositLeft(r) > 0 ? ` Deposit ${formatPHP(tresDepositLeft(r))} will come off the bill.` : ''}`);
+      };
+      if (r.date !== getTodayDateStr()) showConfirmDialog('Seat these guests now?', `${r.name} is booked for ${prettyDay(r.date)}, not today.`, go); else go();
+    }
+    // Cancel or no-show. A held deposit is returned as a cash out (owner only), the same as hotel reservations.
+    function tresEnd(id, kind) {
+      const r = tresFind(id); if (!r || !TRES_ACTIVE.includes(r.status)) return;
+      if (!requireTill()) return;
+      const dep = tresDepositLeft(r);
+      if (dep > 0 && !isOwnerRole()) { showToast('This booking holds a deposit. Only the owner can end it and return the deposit.', 'warning'); return; }
+      showConfirmDialog(kind === 'No-show' ? 'Guests did not come?' : 'Cancel this booking?', `${r.table}, ${r.name}, ${prettyDay(r.date)} ${tresClock(r.time)}. ${dep > 0 ? `The ${formatPHP(dep)} deposit is returned as a cash out.` : 'No money is held.'}`, () => {
+        const reason = (window.prompt('Reason (optional):', kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
+        if (dep > 0) {
+          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: r.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} table booking ${r.table}`, cashier: appState.cashier };
+          appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); try { renderCashOutTable(); } catch (e) {}
+          (r.colIds || []).forEach(cid => { const c = (appState.collections || []).find(x => x.id === cid); if (c) { c.status = 'Refunded (booking ended)'; pushToGoogleSheets('Collections_Update', { collection_id: cid, status: c.status }); } });
+          r.refunded = scR2((r.refunded || 0) + dep);
+        }
+        r.status = kind; r.endedReason = reason; tresNote(r, `${kind}${reason ? ': ' + reason : ''}${dep > 0 ? `. Deposit ${formatPHP(dep)} returned` : ''}`);
+        tresSave(r); try { renderCollectionsTable(); } catch (e) {} renderTableRes(); showToast(kind === 'No-show' ? 'Marked as no-show.' : 'Booking cancelled.');
+      });
+    }
+
+    // =========================================================================
     // PAST A/R ENTRY (owner): a bill charged to a client earlier this year, typed in afterwards.
     // It adds to what the client owes and nothing else. It is kept apart from appState.transactions on purpose.
     // =========================================================================
@@ -9762,6 +10233,7 @@
               <span>TOTAL DUE:</span>
               <span>${formatPHP(tx.netAmount)}</span>
             </div>
+            ${tx.source === 'Restaurant' && Number(tx.depositPaid) > 0 ? `<div class="flex justify-between"><span>Less reservation deposit:</span><span>-${formatPHP(tx.depositPaid)}</span></div><div class="flex justify-between font-bold"><span>AMOUNT PAID:</span><span>${formatPHP(Math.max(0, (Number(tx.netAmount) || 0) - (Number(tx.depositPaid) || 0)))}</span></div>` : ''}
             <div class="flex justify-between pt-1"><span>Settlement:</span><span class="font-bold">${tx.paymentMethod}</span></div>
             ${isSplitTx(tx) ? tx.payments.map(x => `<div class="flex justify-between"><span>&nbsp;&nbsp;${escHtml(x.method)}:</span><span>${formatPHP(x.amount)}</span></div>`).join('') : ''}
             ${tx.cashTendered ? `<div class="flex justify-between"><span>Cash Tendered:</span><span>${formatPHP(tx.cashTendered)}</span></div>` : ''}
