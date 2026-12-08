@@ -3186,7 +3186,7 @@
           posAuth.set(_s); try { eynsSso.put(v.name, out.user.role, { name: out.user.name, pos: _s }); } catch (e) {}
           setAuthUser(out.user);
           setAuthInfo({ authRequired: true, setupNeeded: false, known: true });
-          showToast('Owner account created. Add your staff under Access → Staff & access.');
+          showToast('Owner account created. Add your people in Employee management (Apps page).');
           refreshPosData(true);
         } catch (err) { showToast(err.message); }
       };
@@ -3201,31 +3201,6 @@
           const out = await postPosAction(posUrl, posKey, 'Approval_Code', {});
           await askForm({ title: 'Approval code', cancelable: false, submit: 'Done', note: `Read this code to the staff member: ${out.code}. It works once and expires in ${Math.round((out.seconds || 120) / 60)} minutes. Your PIN stays private.`, fields: [] });
         } catch (err) { showToast(err.message || 'Could not get a code.'); }
-      };
-
-      const loadStaff = async () => {
-        setStaffLoading(true);
-        try { const d = await fetchPosJson(posUrl, posKey, 'staff'); setStaffList(d.staff || []); }
-        catch (err) { showToast(err.message); }
-        finally { setStaffLoading(false); }
-      };
-      const openStaff = () => { setIsStaffOpen(true); loadStaff(); };
-      const staffAction = async (sheet, data, msg) => {
-        try { await postPosAction(posUrl, posKey, sheet, data); showToast(msg); await loadStaff(); }
-        catch (err) { showToast(err.message); }
-      };
-      const ROLE_OPTIONS = [
-        { value: 'cashier', label: 'Cashier: POS sales, payments, deposits' },
-        { value: 'sales', label: 'Sales: quotes, billing events, clients' },
-        { value: 'owner', label: 'Owner: everything, approvals, reports' }
-      ];
-      const addStaff = async () => {
-        const v = await askForm({ title: 'Add a person', cancelable: true, submit: 'Add', fields: [{ key: 'name', label: 'Full name', type: 'text' }, { key: 'username', label: 'Username (leave blank to use their first name)', type: 'text' }, { key: 'role', label: 'Role', type: 'select', options: ROLE_OPTIONS }, { key: 'pin', label: 'Starting PIN (6 to 8 digits)', type: 'password' }] });
-        if (v) staffAction('Staff_Save', { name: v.name, username: String(v.username || '').trim().toLowerCase(), role: v.role, pin: v.pin }, `${v.name} added.`);
-      };
-      const resetStaffPin = async u => {
-        const v = await askForm({ title: `New PIN for ${u.name}`, cancelable: true, submit: 'Set PIN', fields: [{ key: 'pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
-        if (v) staffAction('Staff_Reset_Pin', { user_id: u.id, pin: v.pin }, `PIN reset for ${u.name}.`);
       };
 
       const refreshPosData = async (silent = false) => {
@@ -4691,7 +4666,7 @@
                   ...(authUser ? [{ label: 'Change my PIN', onClick: handleChangePin }, { label: 'Sign out', onClick: handleSignOut }] : []),
                   ...(!authUser && authInfo.authRequired ? [{ label: 'Sign in', onClick: () => ensureSignedIn(true).then(ok => { if (ok) refreshPosData(true); }) }] : []),
                   ...(authInfo.setupNeeded ? [{ label: 'Create owner account', hint: 'first step', onClick: handleSetupOwner }] : []),
-                  ...(isOwner && authInfo.authRequired ? [{ label: 'Staff & access', hint: 'owner', onClick: openStaff }, { label: 'Approval code', hint: 'for staff', onClick: showApprovalCode }] : []),
+                  ...(isOwner && authInfo.authRequired ? [{ label: 'Approval code', hint: 'for staff', onClick: showApprovalCode }] : []),
                   ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
                 ]} />
                 {showRight && <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
@@ -9087,47 +9062,6 @@
             </div>
           )}
 
-          {isStaffOpen && (
-            <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-white rounded-2xl max-w-3xl w-full p-5 border border-cream-200 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-start justify-between gap-3 border-b border-cream-200 pb-3">
-                  <div>
-                    <h3 className="font-serif text-xl font-bold text-espresso-950">Staff &amp; access</h3>
-                    <p className="text-[11px] text-espresso-800/75">Everyone signs in with a name and a PIN. The role decides what they can do. Voids and refunds need the owner, either signed in or approving on someone else's screen.</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={addStaff} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-extrabold">+ Add person</button>
-                    <button type="button" onClick={() => setIsStaffOpen(false)} className="w-8 h-8 rounded-lg bg-cream-100 font-bold">×</button>
-                  </div>
-                </div>
-                <div className="overflow-x-auto rounded-xl border border-cream-200">
-                  <table className="w-full text-[11px] border-collapse">
-                    <thead><tr className="bg-cream-50 text-left text-[9px] uppercase tracking-wider text-espresso-800/70"><th className="py-1.5 px-2">Name</th><th className="py-1.5 px-2">Role</th><th className="py-1.5 px-2">Last sign-in</th><th className="py-1.5 px-2">Status</th><th></th></tr></thead>
-                    <tbody>
-                      {staffLoading && <tr><td colSpan={5} className="py-4 text-center text-espresso-800/70">Loading…</td></tr>}
-                      {!staffLoading && staffList.map(u => (
-                        <tr key={u.id} className={`border-t border-cream-200 ${u.active ? '' : 'opacity-50'}`}>
-                          <td className="py-1.5 px-2 font-bold">{u.name}<div className="font-mono text-[10px] font-normal text-espresso-800/60">{u.id}</div></td>
-                          <td className="py-1.5 px-2">
-                            <select value={u.role} onChange={e => staffAction('Staff_Save', { user_id: u.id, name: u.name, role: e.target.value }, `${u.name} is now ${e.target.value}.`)} className="px-2 py-1 rounded-lg border border-cream-200 text-xs">
-                              {ROLE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
-                            </select>
-                          </td>
-                          <td className="py-1.5 px-2 whitespace-nowrap">{u.lastLogin ? fmtTs(u.lastLogin) : 'never'}</td>
-                          <td className="py-1.5 px-2">{u.active ? 'Active' : 'Off'}</td>
-                          <td className="py-1.5 px-2 whitespace-nowrap">
-                            <button type="button" onClick={() => resetStaffPin(u)} className="font-bold underline mr-3">Reset PIN</button>
-                            <button type="button" onClick={() => staffAction('Staff_Active', { user_id: u.id, active: !u.active }, u.active ? `${u.name} switched off.` : `${u.name} is active again.`)} className="font-bold underline">{u.active ? 'Switch off' : 'Switch on'}</button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="text-[10px] text-espresso-800/70">A person who leaves: switch them off. Their name stays on past records. Forgotten PIN: Reset PIN. Five wrong PINs lock a name for 10 minutes.</p>
-              </div>
-            </div>
-          )}
 
           {clientForm && (
             <div className="no-print fixed inset-0 z-[60] bg-espresso-950/70 flex items-center justify-center p-4">
