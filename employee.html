@@ -254,6 +254,7 @@
       <details class="help"><summary>How rates work</summary><div>Rates are per day. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
       <div style="overflow:auto;margin-top:8px;max-height:calc(100vh - 230px);border:1px solid var(--line);border-radius:10px"><table class="t" id="emp-table"></table></div>
       <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
+      <div id="others-box"></div>
     </div>
   </div>
 
@@ -358,7 +359,7 @@ function busy(on, label, write) {
     BUSY_T2 = setTimeout(() => { if (BUSY <= 0) return; const m = 'This is taking longer than usual. Check your internet. Nothing you typed is lost.'; if (BUSY_WRITE > 0) { if ($('bs-sub')) $('bs-sub').textContent = m; } else if ($('busy-txt')) $('busy-txt').textContent = m; }, 20000);
   } else BUSY_LBL = '';
 }
-const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', run_restore: 'Bringing back the earlier save…', run_backups: 'Looking for earlier saves…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', emp_pin_set: 'Saving the PIN…', emp_pin_clear: 'Removing access…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
+const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', run_restore: 'Bringing back the earlier save…', run_backups: 'Looking for earlier saves…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', account_save: 'Saving the account…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data, bg) {
   let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
@@ -457,7 +458,7 @@ async function restoreBackup(i) {
 }
 // ============================================================ employee portal: requests from employees, and portal PINs
 const REQ_DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event', s: 'Styling' };
-let REQS = { pending: [], done: [] }, RQM = null, PINM = null;
+let REQS = { pending: [], done: [] }, RQM = null;
 const reqNow = x => x.absent ? 'Day off (approved)' : x.c ? (REQ_DUTY[x.c] || '') + ', ' + shiftLabel(x) : 'Day off';
 const reqWhat = r => r.kind === 'absent' ? 'Day off' : (REQ_DUTY[r.duty] || '') + ', ' + shiftLabel({ s: r.shift, st: r.st, en: r.en });
 async function loadRequests(quiet) {
@@ -516,35 +517,49 @@ async function confirmDecide() {
   lsSet('eyns_emp_apprusername', q.name.trim()); closeDecide(); toast(o.status === 'Approved' ? 'Approved. The Schedule is updated.' : 'Declined.');
   schedChanges = []; await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); await loadRequests();
 }
-function openPin(i) {
+// ---- one account per person: the same username and PIN open every app. The role says which apps. ----
+const ROLE_LABEL = { staff: 'Staff: employee portal only (cook, all-around, ...)', cashier: 'Cashier: POS and employee portal', sales: 'Sales: quotation builder and employee portal', owner: 'Owner: everything' };
+const ROLE_SHORT = { staff: 'Portal only', cashier: 'Cashier', sales: 'Sales', owner: 'Owner' };
+let OTHERS = [], ACCM = null;
+function openAcct(i) {
   const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
-  PINM = { i, pin: '', username: (employees[i].username || '') }; $('pin-modal').classList.remove('hidden'); renderPin(); setTimeout(() => { const f = $('pn-pin'); if (f) f.focus(); }, 50);
+  const a = e.account;
+  ACCM = { empId: e.id, who: e.name, userId: a ? a.userId : '', username: a ? a.username : '', role: a ? a.role : 'staff', active: a ? a.active : true, pin: '', exists: !!a, nameEdit: false };
+  showAcct();
 }
-function closePin() { $('pin-modal').classList.add('hidden'); PINM = null; }
-function renderPin() {
-  const e = employees[PINM.i];
-  $('pin-body').innerHTML = `<h3 style="margin:0 0 4px">Portal PIN for ${esc(e.name)}</h3>
-    <div class="note">${e.hasPin ? 'This person can sign in to the portal. Type a new PIN to replace the old one, or remove access.' : 'Choose a PIN so this person can sign in to the portal and request schedule changes.'} The PIN is 4 to 8 digits. They sign in to the portal with the username below and this PIN.</div>
-    ${e.posLogin ? '<div class="note" style="margin-top:6px;color:#1f7a4d;font-weight:700">This person also has a POS account (matched by name or "Name in POS"). Their POS name and PIN already work on the portal. Removing the portal PIN does not stop that. To stop it, turn the account off in the POS staff list.</div>' : '<div class="note" style="margin-top:6px">No POS account matches this name. If they are a cashier, check the POS name is typed under "Name in POS" (More details).</div>'}
-    ${e.posUsername ? '<div class="note" style="margin-top:6px">Their POS username is <b>' + esc(e.posUsername) + '</b>. It works on the portal too.</div>' : ''}
-    <label style="display:block;margin-top:10px"><b>Portal username</b><input id="pn-user" value="${esc(PINM.username || '')}" placeholder="for example: ana" autocapitalize="none" spellcheck="false" autocomplete="off" oninput="PINM.username=this.value.trim().toLowerCase()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;font-family:monospace"></label>
+function openOther(k) { const a = OTHERS[k]; ACCM = { empId: '', who: a.name, userId: a.userId, username: a.username, role: a.role, active: a.active, pin: '', exists: true, nameEdit: false }; showAcct(); }
+function openNewOther() { ACCM = { empId: '', who: '', userId: '', username: '', role: 'cashier', active: true, pin: '', exists: false, nameEdit: true }; showAcct(); }
+function showAcct() { $('pin-modal').classList.remove('hidden'); renderAcct(); setTimeout(() => { const f = $(ACCM.nameEdit ? 'ac-name' : 'ac-user'); if (f) f.focus(); }, 50); }
+function closePin() { $('pin-modal').classList.add('hidden'); ACCM = null; }
+function renderAcct() {
+  const m = ACCM, inp = 'style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"';
+  $('pin-body').innerHTML = `<h3 style="margin:0 0 4px">${m.nameEdit ? 'New account' : 'Account for ' + esc(m.who)}</h3>
+    <div class="note">One username and PIN for every app. The choice below decides which apps this person can open.</div>
+    ${m.nameEdit ? `<label style="display:block;margin-top:10px"><b>Full name</b><input id="ac-name" value="${esc(m.who)}" autocomplete="off" oninput="ACCM.who=this.value" ${inp}></label>` : ''}
+    <label style="display:block;margin-top:10px"><b>Can open</b><select id="ac-role" onchange="ACCM.role=this.value" ${inp}>${Object.keys(ROLE_LABEL).map(k => `<option value="${k}" ${m.role === k ? 'selected' : ''}>${esc(ROLE_LABEL[k])}</option>`).join('')}</select></label>
+    <label style="display:block;margin-top:10px"><b>Username</b><input id="ac-user" value="${esc(m.username)}" placeholder="for example: ana" autocapitalize="none" spellcheck="false" autocomplete="off" oninput="ACCM.username=this.value.trim().toLowerCase()" ${inp}></label>
     <div class="note" style="margin-top:2px">Short, no spaces: 3 to 20 letters or numbers. Leave it empty to use their first name.</div>
-    <label style="display:block;margin-top:10px"><b>${e.hasPin ? 'New PIN (leave empty to keep the old one)' : 'PIN'}</b><input id="pn-pin" inputmode="numeric" maxlength="8" autocomplete="off" oninput="PINM.pin=this.value.replace(/\\D/g,'');this.value=PINM.pin" onkeydown="if(event.key==='Enter')savePin()" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px"></label>
-    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${e.hasPin ? '<button class="btn danger" onclick="clearPin()">Remove access</button><span class="sp"></span>' : ''}<button class="btn" onclick="closePin()">Close</button><button class="btn pri" onclick="savePin()">Save</button></p>`;
+    <label style="display:block;margin-top:10px"><b>${m.exists ? 'New PIN (leave empty to keep the old one)' : 'PIN'}</b><input id="ac-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" oninput="ACCM.pin=this.value.replace(/\\D/g,'');this.value=ACCM.pin" onkeydown="if(event.key==='Enter')saveAcct()" ${inp}></label>
+    <div class="note" style="margin-top:2px">6 to 8 digits.</div>
+    ${m.exists ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" ${m.active ? 'checked' : ''} onchange="ACCM.active=this.checked" style="width:auto"> <span><b>Account is on</b> <span class="note">(turn off when someone leaves)</span></span></label>` : ''}
+    <p style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" onclick="closePin()">Close</button><button class="btn pri" onclick="saveAcct()">Save</button></p>`;
 }
-async function savePin() {
-  const m = PINM; if (!m) return; const e0 = employees[m.i];
-  if (m.pin ? !/^\d{4,8}$/.test(m.pin) : !e0.hasPin) { toast(m.pin ? 'The PIN must be 4 to 8 digits.' : 'Choose a PIN (4 to 8 digits).', true); return; }
-  const e = e0, o = await api('emp_pin_set', { empId: e.id, pin: m.pin, username: m.username || '' });
+async function saveAcct() {
+  const m = ACCM; if (!m) return;
+  if (m.nameEdit && !String(m.who || '').trim()) { toast('Type the full name.', true); return; }
+  if (m.pin ? !/^\d{6,8}$/.test(m.pin) : !m.exists) { toast(m.pin ? 'The PIN must be 6 to 8 digits.' : 'Choose a PIN (6 to 8 digits).', true); return; }
+  const o = await api('account_save', { userId: m.userId, empId: m.empId, name: m.who, username: m.username, role: m.role, pin: m.pin, active: m.active });
   if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); return; }
-  e.hasPin = true; e.username = o.username || m.username || e.username; closePin(); renderEmployees(); toast((m.pin ? 'Portal PIN saved for ' : 'Username saved for ') + e.name + '. Username: ' + (o.username || e.username) + '.');
+  const un = o.account && o.account.username; closePin(); await loadEmployees(); renderEmployees();
+  toast((o.created ? 'Account added. ' : 'Account saved. ') + (un ? 'Username: ' + un + '.' : ''));
 }
-async function clearPin() {
-  const m = PINM; if (!m) return; const e = employees[m.i]; if (!confirm('Remove portal access for ' + e.name + '?')) return;
-  const o = await api('emp_pin_clear', { empId: e.id }); if (!o.ok) { toast(o.error || 'Could not remove.', true); return; }
-  e.hasPin = false; closePin(); renderEmployees(); toast('Portal access removed.');
+function renderOthers() {
+  const box = $('others-box'); if (!box) return;
+  box.innerHTML = `<div style="margin-top:16px"><b style="font-size:15px">Other accounts</b> <span class="note">People who sign in but are not on the Employees list above, for example the owner.</span></div>
+    ${OTHERS.length ? `<table class="t" style="margin-top:6px"><tr><th>Name</th><th>Username</th><th>Can open</th><th>Status</th><th></th></tr>${OTHERS.map((a, k) => `<tr><td>${esc(a.name)}</td><td>${esc(a.username) || '<span class="note">none yet</span>'}</td><td>${esc(ROLE_SHORT[a.role] || a.role)}</td><td>${a.active ? 'On' : 'Off'}</td><td><button class="btn" onclick="openOther(${k})">Edit</button></td></tr>`).join('')}</table>` : '<div class="note" style="margin-top:4px">None.</div>'}
+    <p style="margin-top:8px"><button class="btn" onclick="openNewOther()">+ Add account</button></p>`;
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (RQM) closeDecide(); else if (PINM) closePin(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (RQM) closeDecide(); else if (ACCM) closePin(); } });
 
 // ============================================================ employees
 async function loadEmployees() {
@@ -552,6 +567,7 @@ async function loadEmployees() {
   // Keep anything typed but not yet saved: edited rows and brand-new rows stay exactly as they are.
   const keep = {}; employees.forEach(e => { if ((e._dirty || e._pending) && e.id) keep[e.id] = e; });
   const fresh = employees.filter(e => !e.id);
+  OTHERS = o.others || []; try { renderOthers(); } catch (e) {}
   o.employees.forEach(e => { e._sb = JSON.stringify(empSched(e)); });   // what the schedule was when loaded, to notice a change
   employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
   Object.values(outGet()).forEach(z => { if (z.action !== 'employee_save') return; const d = z.data, k = employees.findIndex(e => e.id === d.id); const loc = Object.assign({}, d, { _pending: true, _sb: JSON.stringify(empSched(d)) }); delete loc.changeReason; if (k >= 0) { if (!employees[k]._dirty) employees[k] = loc; } else employees.push(loc); });   // changes still waiting on this device
@@ -578,7 +594,7 @@ function empRow(e, i) {
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
     <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
-    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openPin(${i})" title="PIN for the employee portal">${e.hasPin ? 'Portal PIN: on' : e.posLogin ? 'Portal: POS login' : 'Portal PIN'}</button>` : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
 const EVENT_MULT = 1.5;
 const r2c = x => Math.round((+x || 0) * 100) / 100;
