@@ -1135,6 +1135,67 @@
       return fetchPosJson(baseUrl, apiKey, 'ping');
     }
 
+    // ---- Event bookings: what the POS needs to know about a confirmed event, and the venue clash check ----
+    const EV_ACTIVE = ['Confirmed', 'Fully Paid'];
+    function evAddDays(iso, n) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); if (!m) return '';
+      const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
+      return d.toISOString().slice(0, 10);
+    }
+    function evTimes(t) {
+      const str = String(t || '');
+      const m = str.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+      const cv = (h, mi, ap) => { h = +h; if (ap) { ap = ap.toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; } return h * 60 + (+mi || 0); };
+      if (m) {
+        const sAp = m[3] || m[6], eAp = m[6] || m[3];
+        let a = cv(m[1], m[2], sAp), b = cv(m[4], m[5], eAp);
+        if (b <= a && sAp && sAp.toLowerCase() === 'pm') a -= 12 * 60;
+        if (b <= a) return { start: -1, end: -1 };
+        return { start: a, end: b };
+      }
+      const one = str.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
+      if (one) { const a = cv(one[1], one[2], one[3]); return { start: a, end: Math.min(a + 240, 1439) }; }
+      return { start: -1, end: -1 };
+    }
+    function evVenueKey(v) {
+      const k = String(v || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+      if (!k || /client location|delivery|pick-?up|off-?site|your venue|client's/.test(k)) return '';
+      return k;
+    }
+    function evSpan(q) {
+      const from = String(q.eventDate || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
+      let to = evAddDays(from, Math.max(1, Math.floor(Number(q.eventDays) || 1)) - 1);
+      const ret = String(q.rentalReturnDate || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(ret) && ret > to) to = ret;
+      return { from, to };
+    }
+    /** Other active events at the same venue on overlapping dates (and overlapping times when both are known). */
+    function evClashes(q, all) {
+      const sp = evSpan(q), key = evVenueKey(q.eventVenue); if (!sp || !key) return [];
+      const t = evTimes(q.eventTime), out = [];
+      (all || []).forEach(o => {
+        if (String(o.docNumber) === String(q.docNumber) || EV_ACTIVE.indexOf(o.quoteStatus) === -1 || evVenueKey(o.eventVenue) !== key) return;
+        const os = evSpan(o); if (!os || os.from > sp.to || os.to < sp.from) return;
+        const ot = evTimes(o.eventTime);
+        const bothSingle = os.from === os.to && sp.from === sp.to;
+        if (bothSingle && t.start >= 0 && ot.start >= 0 && !(t.start < ot.end && ot.start < t.end)) return;
+        out.push(o);
+      });
+      return out;
+    }
+    function evPayload(q, statusOverride) {
+      const sp = evSpan(q) || { from: '', to: '' }, t = evTimes(q.eventTime);
+      return {
+        id: String(q.docNumber), status: statusOverride || q.quoteStatus || '', client: q.clientName || '', org: q.clientOrg || '', contact: q.clientContact || '', occasion: q.occasion || '',
+        venue: q.eventVenue || '', venueKey: evVenueKey(q.eventVenue), dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
+        pax: Number(q.paxCount) || 0, total: Math.round((Number(q.grandTotal) || 0) * 100) / 100, balance: Math.round((Number(q.balanceDue) || 0) * 100) / 100,
+        accountId: q.posAccountId || '', closed: Boolean(q.eventClose), billed: Boolean(q.eventPosting)
+      };
+    }
+    const evSig = p => JSON.stringify(p);
+    const evNeedsPush = q => (EV_ACTIVE.indexOf(q.quoteStatus) !== -1 || q.quoteStatus === 'Cancelled') && Boolean(evSpan(q)) && q._bkSig !== evSig(evPayload(q));
+
     async function postPosAction(baseUrl, apiKey, sheet, data) {
       const clean = String(baseUrl || '').trim();
       if (!clean) throw new Error('POS Web App URL is not set.');
@@ -1431,6 +1492,11 @@
       const [showExtraDishes, setShowExtraDishes] = useState(false);
       const [reviewMode, setReviewMode] = useState(false);
       const [homeOpen, setHomeOpen] = useState(true);
+      const [calOpen, setCalOpen] = useState(false);
+      const [calMonth, setCalMonth] = useState(() => localIsoDate().slice(0, 7));
+      const [bkTick, setBkTick] = useState(0);
+      const bookingBusyRef = useRef(false);
+      const bookingRetryRef = useRef(0);
       useEffect(() => {
         const onKey = e => { if (e.key === 'Escape') setHomeOpen(false); };
         window.addEventListener('keydown', onKey);
@@ -2002,7 +2068,9 @@
                 const localUnsynced = prevLocal.filter(
                   item => item._pendingCloudSync && !cloudIds.has(String(item.docNumber || '').trim())
                 );
-                return [...localUnsynced, ...cloudList].slice(0, 120);
+                // Keep the "already sent to the POS" marker so a sync does not resend every event.
+                const withMark = cloudList.map(c => { const o = prevLocal.find(x => x.docNumber === c.docNumber); return o && o._bkSig ? { ...c, _bkSig: o._bkSig } : c; });
+                return [...localUnsynced, ...withMark].slice(0, 120);
               });
             } catch (err) {
               nextDiag.quotes = err.message;
@@ -3041,6 +3109,14 @@
         setQuoteHistory(next);
         return next;
       };
+      // Warn before confirming an event whose venue is already taken on those dates.
+      const venueClashOk = (override) => {
+        const rec = { docNumber, eventVenue, eventDate, eventDays, rentalReturnDate, eventTime, ...(override || {}) };
+        const hits = evClashes(rec, savedQuotes);
+        if (!hits.length) return true;
+        const lines = hits.slice(0, 4).map(o => `• ${o.occasion || 'Event'} for ${o.clientName || 'a client'} (${o.docNumber}), ${o.eventDate ? formatPrettyDate(o.eventDate) : ''}${o.eventTime ? ', ' + o.eventTime : ''}`).join('\n');
+        return window.confirm(`VENUE ALREADY BOOKED\n\n${rec.eventVenue || 'This venue'} is already taken on those dates:\n${lines}\n\nOK = confirm this event anyway (double booking).\nCancel = go back and change the date, time or venue.`);
+      };
       const handleQuoteStatusChange = (nextStatus, note, extra) => {
         const changed = nextStatus !== quoteStatus;
         setQuoteStatus(nextStatus);
@@ -3110,6 +3186,31 @@
       const isOwner = myRole === 'owner';
       const canBillEvents = myRole === 'owner' || myRole === 'sales';
       const canCollect = myRole === 'owner' || myRole === 'cashier';
+      // Send confirmed and cancelled events to the POS so its Events board stays current. Safe to repeat; the POS keeps one row per quotation.
+      useEffect(() => {
+        if (!posUrl.trim() || bookingBusyRef.current || Date.now() < bookingRetryRef.current) return;
+        if (authInfo.authRequired && !posAuth.get()) return;
+        const todo = savedQuotes.filter(evNeedsPush);
+        if (!todo.length) return;
+        bookingBusyRef.current = true;
+        (async () => {
+          const clashed = [];
+          try {
+            for (const q of todo) {
+              const payload = evPayload(q);
+              const out = await postPosAction(posUrl, posKey, 'Event_Booking', payload);
+              setSavedQuotes(prev => prev.map(x => (x.docNumber === q.docNumber ? { ...x, _bkSig: evSig(payload) } : x)));
+              if (out && out.clashes && out.clashes.length && EV_ACTIVE.indexOf(q.quoteStatus) !== -1) clashed.push(`${q.docNumber}: ${out.clashes[0]}`);
+            }
+            if (clashed.length) showToast(`Venue clash: ${clashed[0]}`);
+          } catch (e) {
+            bookingRetryRef.current = Date.now() + 60000;
+          } finally {
+            bookingBusyRef.current = false;
+            setBkTick(t => t + 1);
+          }
+        })();
+      }, [savedQuotes, posUrl, posKey, authInfo.authRequired, authUser, bkTick]);
 
       const askForm = cfg => new Promise(resolve => {
         formResolveRef.current = resolve;
@@ -3587,6 +3688,7 @@
       };
       const confirmFromReview = async () => {
         if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; }
+        if (!venueClashOk()) return;
         const acct = await ensureClientAccount();
         if (!acct.ok) { showToast('Not confirmed yet. Add or skip the client account first.'); return; }
         const who = agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : '';
@@ -3653,6 +3755,7 @@
       const handleReinstate = async () => {
         if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reinstate a cancelled event.'); return; }
         if (!window.confirm(`Reinstate ${docNumber}? It becomes the Confirmed quotation again.`)) return;
+        if (!venueClashOk()) return;
         const hist = addHistory('confirmed', 'Reinstated as the Official Confirmed Quotation');
         setQuoteStatus('Confirmed');
         setHubTab('home');
@@ -4006,6 +4109,8 @@
       };
 
       const handleDeleteSavedQuote = async targetDocNumber => {
+        const gone = savedQuotes.find(x => x.docNumber === targetDocNumber);
+        if (gone && gone._bkSig && posUrl.trim()) { postPosAction(posUrl, posKey, 'Event_Booking', evPayload(gone, 'Removed')).catch(() => {}); }
         setSavedQuotes(prev => prev.filter(x => x.docNumber !== targetDocNumber));
         if (!quotesSheetUrl.trim()) {
           showToast(`Deleted ${targetDocNumber}.`);
@@ -4683,7 +4788,10 @@
                     <h1 className="font-serif text-2xl font-bold text-espresso-950">Quotations</h1>
                     <p className="text-sm text-espresso-800/80">Start a new quote, or open a saved one to review and confirm it.</p>
                   </div>
-                  <button type="button" onClick={() => { handleNewQuotationReset(); setHomeOpen(false); }} className="px-5 py-3 rounded-xl bg-espresso-950 hover:bg-espresso-800 text-gold-300 text-sm font-extrabold shadow transition active:scale-95"><i className="fa-solid fa-file-circle-plus mr-2"></i>New quotation</button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setCalOpen(true)} className="px-4 py-3 rounded-xl bg-white border border-espresso-950/30 hover:border-espresso-950 text-espresso-950 text-sm font-extrabold transition active:scale-95">Event calendar</button>
+                                      <button type="button" onClick={() => { handleNewQuotationReset(); setHomeOpen(false); }} className="px-5 py-3 rounded-xl bg-espresso-950 hover:bg-espresso-800 text-gold-300 text-sm font-extrabold shadow transition active:scale-95"><i className="fa-solid fa-file-circle-plus mr-2"></i>New quotation</button>
+                  </div>
                 </div>
                 {!quoteSaved && (clientName || occasion) && (
                   <section className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
@@ -4759,6 +4867,84 @@
               </div>
               </div>
             )}
+            {calOpen && (() => {
+              const [cy, cm] = calMonth.split('-').map(Number);
+              const first = `${calMonth}-01`;
+              const dim = new Date(Date.UTC(cy, cm, 0)).getUTCDate();
+              const lead = new Date(Date.UTC(cy, cm - 1, 1)).getUTCDay();
+              const monthEnd = `${calMonth}-${String(dim).padStart(2, '0')}`;
+              const active = savedQuotes.filter(q => EV_ACTIVE.indexOf(q.quoteStatus) !== -1 && evSpan(q));
+              const clashIds = new Set();
+              active.forEach(q => { evClashes(q, active).forEach(o => { clashIds.add(q.docNumber); clashIds.add(o.docNumber); }); });
+              const inMonth = active.filter(q => { const sp = evSpan(q); return sp.to >= first && sp.from <= monthEnd; }).sort((a, b) => (evSpan(a).from + String(evTimes(a.eventTime).start).padStart(5, '0')).localeCompare(evSpan(b).from + String(evTimes(b.eventTime).start).padStart(5, '0')));
+              const onDay = iso => inMonth.filter(q => { const sp = evSpan(q); return sp.from <= iso && sp.to >= iso; });
+              const cells = [];
+              for (let k = 0; k < lead; k++) cells.push(null);
+              for (let d = 1; d <= dim; d++) cells.push(`${calMonth}-${String(d).padStart(2, '0')}`);
+              const shift = n => { const dt = new Date(Date.UTC(cy, cm - 1 + n, 1)); setCalMonth(dt.toISOString().slice(0, 7)); };
+              const monthName = new Date(Date.UTC(cy, cm - 1, 1)).toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+              const openQ = q => { setCalOpen(false); handleLoadSavedQuote(q); };
+              const chipCls = q => clashIds.has(q.docNumber) ? 'bg-rose-100 text-rose-800 border-rose-300' : q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-emerald-100 text-emerald-900 border-emerald-300';
+              return (
+                <div className="no-print fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label="Event calendar">
+                  <div className="absolute inset-0 bg-espresso-950/50" onClick={() => setCalOpen(false)}></div>
+                  <div className="relative w-full max-w-4xl h-full overflow-y-auto custom-scroll bg-cream-100 shadow-2xl border-l border-cream-200 px-4 sm:px-7 py-6 space-y-5 step-in">
+                    <button type="button" onClick={() => setCalOpen(false)} title="Close" className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-white border border-cream-200 hover:border-espresso-950/50 text-lg font-bold leading-none">×</button>
+                    <div className="pr-10">
+                      <h1 className="font-serif text-2xl font-bold text-espresso-950">Event calendar</h1>
+                      <p className="text-sm text-espresso-800/80">Confirmed events by date and venue. Red means two events share a venue on the same date and time. The POS shows the same events on its Events board.</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button type="button" onClick={() => shift(-1)} className="px-3 py-2 rounded-xl bg-white border border-cream-200 text-sm font-extrabold" aria-label="Previous month">‹</button>
+                      <div className="font-serif text-lg font-bold text-espresso-950">{monthName}</div>
+                      <button type="button" onClick={() => shift(1)} className="px-3 py-2 rounded-xl bg-white border border-cream-200 text-sm font-extrabold" aria-label="Next month">›</button>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-espresso-800/70">
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => <div key={w}>{w}</div>)}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1">
+                      {cells.map((iso, i) => {
+                        if (!iso) return <div key={'b' + i} className="min-h-[3.2rem] sm:min-h-[5.5rem]"></div>;
+                        const list = onDay(iso);
+                        return (
+                          <div key={iso} className={`min-h-[3.2rem] sm:min-h-[5.5rem] rounded-lg border p-1 overflow-hidden ${iso === todayIsoDate ? 'border-gold-500 bg-cream-50' : 'border-cream-200 bg-white'}`}>
+                            <div className="text-[11px] font-bold text-espresso-800/80">{Number(iso.slice(8))}</div>
+                            <div className="space-y-0.5 mt-0.5">
+                              {list.slice(0, 3).map(q => (
+                                <button key={q.docNumber} type="button" onClick={() => openQ(q)} title={`${q.occasion || 'Event'} · ${q.clientName || ''} · ${q.eventVenue || ''}`} className={`hidden sm:block w-full text-left truncate rounded px-1 py-0.5 text-[10px] font-bold border ${chipCls(q)}`}>{q.clientOrg || q.clientName || q.docNumber}</button>
+                              ))}
+                              {list.length > 3 && <div className="hidden sm:block text-[10px] font-bold text-espresso-800/70">+{list.length - 3} more</div>}
+                              {list.length > 0 && <div className={`sm:hidden text-[10px] font-extrabold rounded px-1 text-center border ${list.some(q => clashIds.has(q.docNumber)) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-emerald-100 text-emerald-900 border-emerald-300'}`}>{list.length}</div>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <section className="space-y-2">
+                      <h2 className="font-serif text-lg font-bold text-espresso-950">This month <span className="text-sm font-sans font-bold text-espresso-800/60">({inMonth.length})</span></h2>
+                      {inMonth.length === 0 ? (
+                        <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">No confirmed events this month. Confirm a quotation and it appears here.</p>
+                      ) : inMonth.map(q => {
+                        const sp = evSpan(q);
+                        return (
+                          <div key={q.docNumber} className={`bg-white rounded-2xl p-3 border shadow-sm flex flex-wrap items-center justify-between gap-2 ${clashIds.has(q.docNumber) ? 'border-rose-300' : 'border-cream-200'}`}>
+                            <div className="min-w-0">
+                              <div className="font-bold text-espresso-950 break-words">{q.occasion || 'Event'} · {q.clientOrg || q.clientName || 'Client'}</div>
+                              <div className="text-xs text-espresso-800/75 break-words">{formatPrettyDate(sp.from)}{sp.to !== sp.from ? ` to ${formatPrettyDate(sp.to)}` : ''}{q.eventTime ? ` · ${q.eventTime}` : ''} · {q.eventVenue || 'No venue'}{Number(q.paxCount) ? ` · ${q.paxCount} pax` : ''}</div>
+                              {clashIds.has(q.docNumber) && <div className="text-xs font-extrabold text-rose-700 mt-0.5">Same venue, same date: {evClashes(q, active).map(o => o.docNumber).join(', ')}</div>}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{q.eventClose ? 'Closed' : q.quoteStatus}</span>
+                              <button type="button" onClick={() => openQ(q)} className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Open</button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </section>
+                  </div>
+                </div>
+              );
+            })()}
             <main className={`flex-1 max-w-[1600px] w-full mx-auto px-4 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start`}>
               {/* LEFT PANE: FORM BUILDER */}
               <div className={`no-print ${showRight ? 'xl:col-span-6' : 'xl:col-span-12 xl:max-w-3xl xl:mx-auto'} w-full space-y-5`}>
