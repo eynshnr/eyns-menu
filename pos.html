@@ -1719,7 +1719,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-36</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-39</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -1767,7 +1767,7 @@
       </div>
       <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
         <div id="sup-version-note" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">The Google Sheet script has not been updated yet (it does not know about suppliers). Update it first, or suppliers will not be saved to the sheet.</div>
-        <div id="sup-readonly-note" class="hidden p-3 rounded-xl bg-stone-100 border border-stone-200 text-slate-700 font-semibold">You can pick suppliers when recording a purchase. Only the owner can add or change them.</div>
+        <div id="sup-readonly-note" class="hidden p-3 rounded-xl bg-stone-100 border border-stone-200 text-slate-700 font-semibold">You can pick suppliers when recording a purchase. Only the owner, manager or cashier can add or change them.</div>
         <form id="supplier-form" onsubmit="submitSupplier(event)" class="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3">
           <h4 id="sup-form-title" class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Add Supplier</h4>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1982,7 +1982,7 @@
           <p class="text-slate-600">People, usernames, PINs and what each person can open are now managed in <b>Employee management</b> (Apps page, owner only). One account works for every app.</p>
           <div class="flex flex-wrap gap-2">
             <a href="apps.html" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs inline-block"><i class="fa-solid fa-table-cells-large mr-1"></i>Open the Apps page</a>
-            <button onclick="openApprovalCode()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-xs"><i class="fa-solid fa-key mr-1"></i>Approval code</button>
+            <button onclick="if(!isTrueOwner()){showToast('Only the owner can give approval codes.','warning');return;}openApprovalCode()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-xs"><i class="fa-solid fa-key mr-1"></i>Approval code</button>
           </div>
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
@@ -3093,10 +3093,10 @@
         put(who, role, parts) {
           who = String(who || '').trim().toLowerCase(); if (!who) return;
           let b = read(); if (!b || b.who !== who) b = { who: who };
-          if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+          if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
           Object.assign(b, parts); const s = JSON.stringify(b);
           try { sessionStorage.setItem(K, s); } catch (e) {}
-          try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+          try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
         },
         clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
       };
@@ -3110,12 +3110,12 @@
       get() {
         try { const s = eynsSso.get('pos'); if (s && s.user && s.user.role !== 'sales' && s.user.role !== 'staff') return s; } catch (e) {}   // signed in from the Apps page
         try { const v = JSON.parse(sessionStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now()) return v; } catch (e) {}
-        try { const v = JSON.parse(localStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now() && v.day === getTodayDateStr() && !(v.user && v.user.role === 'owner')) return v; } catch (e) {}
+        try { const v = JSON.parse(localStorage.getItem(this.key) || 'null'); if (v && v.exp > Date.now() && v.day === getTodayDateStr() && !(v.user && (v.user.role === 'owner' || v.user.role === 'manager'))) return v; } catch (e) {}
         return null;
       },
       set(v) {
         try { sessionStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {}
-        try { if (v && v.user && v.user.role === 'owner') localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(Object.assign({}, v, { day: getTodayDateStr() }))); } catch (e) {}
+        try { if (v && v.user && (v.user.role === 'owner' || v.user.role === 'manager')) localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(Object.assign({}, v, { day: getTodayDateStr() }))); } catch (e) {}
       },
       clear() { try { sessionStorage.removeItem(this.key); } catch (e) {} try { localStorage.removeItem(this.key); } catch (e) {} try { eynsSso.clear(); } catch (e) {} }
     };
@@ -3233,7 +3233,7 @@
     let _idleT = null;
     function resetIdle() {
       clearTimeout(_idleT);
-      if (currentRole === 'owner' && authSession.get()) _idleT = setTimeout(() => { if (currentRole === 'owner' && authSession.get()) { showToast('Owner signed out after 5 minutes without use.', 'warning'); switchUser(); } }, 5 * 60 * 1000);
+      if (isOwnerRole() && authSession.get()) _idleT = setTimeout(() => { if (isOwnerRole() && authSession.get()) { showToast('Signed out after 5 minutes without use.', 'warning'); switchUser(); } }, 5 * 60 * 1000);
     }
     ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
     setInterval(resetIdle, 60000);
@@ -3441,12 +3441,12 @@
     function renderTillState() {
       const el = document.getElementById('till-banner');
       const btn = document.getElementById('control-btn');
-      if (btn) btn.classList.toggle('hidden', !isOwnerRole());
+      if (btn) btn.classList.toggle('hidden', !isTrueOwner());
       const ib = document.getElementById('insights-btn'); if (ib) ib.classList.toggle('hidden', !isOwnerRole());
       try { tresBadge(); evbBadge(); } catch (e) {}
-      const pab = document.getElementById('pastar-btn'); if (pab) pab.classList.toggle('hidden', !isOwnerRole());
+      const pab = document.getElementById('pastar-btn'); if (pab) pab.classList.toggle('hidden', !canStaffEntry());
       const fb = document.getElementById('fin-btn'); if (fb) fb.classList.toggle('hidden', !isOwnerRole());
-      const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isOwnerRole() && authSession.get()));
+      const ab = document.getElementById('approval-btn'); if (ab) ab.classList.toggle('hidden', !(isTrueOwner() && authSession.get()));
       if (!el) return;
       if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
       el.className = 'no-print bg-slate-800 text-white text-[11px] font-bold px-4 py-1 text-center';
@@ -3468,7 +3468,7 @@
     }
     setInterval(sendHeartbeat, 60000);
     async function claimTill() {
-      if (!isOwnerRole()) { showToast('Only the owner can choose the POS device.', 'warning'); return; }
+      if (!isTrueOwner()) { showToast('Only the owner can choose the POS device.', 'warning'); return; }
       const name = (window.prompt('Name this device (for example: Tablet or Laptop):', deviceLabel() || (tillAllowed() && !control.posDeviceId ? 'Tablet' : 'Laptop')) || '').trim();
       if (!name) return;
       if (control.posDeviceId && control.posDeviceId !== deviceId && !window.confirm(`The till is now "${control.posDeviceName || control.posDeviceId}". Make THIS device the till instead? Only one device can take sales. Entries still waiting on the old device will still be saved when it reconnects.`)) return;
@@ -3486,7 +3486,7 @@
       if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; if (m < 1440) return `${Math.round(m / 60)} h ago`; return `${Math.round(m / 1440)} d ago`;
     }
     function openControlModal() {
-      if (!isOwnerRole()) { showToast('Only the owner can open Control.', 'warning'); return; }
+      if (!isTrueOwner()) { showToast('Only the owner can open Control.', 'warning'); return; }
       sendHeartbeat().then(() => syncFromGoogleSheets(false)).then(renderControlModal);
       renderControlModal();
       openModal('control-modal');
@@ -3507,7 +3507,7 @@
       warn.textContent = 'Another device still has changes it has not sent. Starting fresh now would throw those away. Wait until its "Unsent" count is 0 if any of it is real.';
     }
     async function startFreshFromApp() {
-      if (!isOwnerRole()) return;
+      if (!isTrueOwner()) return;
       const confirmText = document.getElementById('ctl-confirm').value.trim();
       const pin = document.getElementById('ctl-pin').value;
       if (confirmText.toUpperCase() !== 'START FRESH') { showToast('Type START FRESH in the box to confirm.', 'warning'); return; }
@@ -5665,7 +5665,25 @@
       const a = document.getElementById('co-category'); if (a) a.innerHTML = '<option value="">— Choose what it was for —</option>' + catOptionsHtml(false);
     }
     let editingSupplierId = null;
-    const isOwnerRole = () => currentRole === 'owner';
+    const isOwnerRole = () => currentRole === 'owner' || currentRole === 'manager';   // owner-level access (the manager has it too)
+    const isTrueOwner = () => currentRole === 'owner';
+    // Past A/R and the Supplier's List are open to the owner, the manager and the cashier.
+    const canStaffEntry = () => currentRole === 'owner' || currentRole === 'manager' || currentRole === 'cashier';
+    // The manager does control actions (refund a deposit, shorten a stay, change the opening float) only with the owner's one-time code.
+    async function ownerCodeGate(what) {
+      if (currentRole !== 'manager') return true;
+      for (let i = 0; i < 3; i++) {
+        const ap = await askCredentials({ title: 'Owner approval needed', note: `${what}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+        if (!ap) { showToast('Cancelled. Nothing was changed.', 'warning'); return false; }
+        try {
+          const out = await directPost('Approval_Verify', { purpose: what, approval: { code: String(ap.pin || '').trim() } });
+          if (out && out.ok !== false) return true;
+          showToast((out && out.error) || 'That code did not work.', 'error');
+          if (out && out.code === 'LOGIN_REQUIRED') return false;
+        } catch (e) { showToast('No connection. An approval code needs the internet.', 'error'); return false; }
+      }
+      return false;
+    }                                  // only the owner: Control (devices, Start Fresh)
 
     function nextSupplierId() {
       let max = 0;
@@ -5943,7 +5961,7 @@
     function renderSuppliersDirectory() {
       const tb = document.getElementById('sup-directory-tbody');
       if (!tb) return;
-      const owner = isOwnerRole();
+      const owner = canStaffEntry();
       const form = document.getElementById('supplier-form');
       if (form) form.classList.toggle('hidden', !owner);
       const ro = document.getElementById('sup-readonly-note'); if (ro) ro.classList.toggle('hidden', owner);
@@ -5961,7 +5979,7 @@
 
     function submitSupplier(event) {
       event.preventDefault();
-      if (!isOwnerRole()) { showToast('Only the owner can change the Supplier\'s List.', 'warning'); return; }
+      if (!canStaffEntry()) { showToast('Only the owner, manager or cashier can change the Supplier\'s List.', 'warning'); return; }
       const name = document.getElementById('sup-name').value.trim().replace(/\s+/g, ' ');
       if (!name) return;
       const rec = {
@@ -6019,7 +6037,7 @@
     }
 
     function toggleSupplierHidden(id) {
-      if (!isOwnerRole()) return;
+      if (!canStaffEntry()) return;
       const x = (appState.suppliers || []).find(y => y.id === id);
       if (!x) return;
       const hide = x.active !== false;
@@ -7282,12 +7300,13 @@
       openCheckInModal(room, rec, rec.checkInDate);
     }
     // Cancel a reservation, or mark it a no-show. With a deposit, only the owner can do it, and the deposit is refunded as a cash out.
-    function cancelReservation(resId, kind) {
+    async function cancelReservation(resId, kind) {
       kind = kind === 'No-show' ? 'No-show' : 'Cancelled';
       if (!requireTill()) return;
       const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
       const dep = rec.depositTotal || 0;
-      if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner can end it and refund the deposit.', 'warning'); return; }
+      if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner or manager can end it and refund the deposit.', 'warning'); return; }
+      if (dep > 0 && !(await ownerCodeGate('Refund the reservation deposit'))) return;
       const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. The ${formatPHP(dep)} deposit will be refunded as a cash out.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. No money is held.`;
       showConfirmDialog(kind === 'No-show' ? 'Guest did not arrive?' : 'Cancel reservation?', msg, () => {
         const reason = (window.prompt(`Reason (optional):`, kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
@@ -7912,7 +7931,8 @@
 
     // Guest leaves earlier than booked: owner only. The room sale is reduced; paid nights are refunded (or kept as credit).
     async function shortenRoomStay() {
-      if (!isOwnerRole()) { showToast('Only the owner can shorten a stay.', 'warning'); return; }
+      if (!isOwnerRole()) { showToast('Only the owner or manager can shorten a stay.', 'warning'); return; }
+      if (!(await ownerCodeGate('Shorten the stay'))) return;
       if (!requireTill()) return;
       const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
       if (!room || !room.guest) return;
@@ -8849,9 +8869,10 @@
         : `<p class="col-span-full text-slate-500">${o.manual ? 'The owner typed this amount, so there is no bills-and-coins breakdown.' : o.from ? 'No bills-and-coins breakdown was saved for this opening. Count the bills and coins before closing the day to keep one.' : 'Count the drawer when the day closes to see the bills and coins here.'}</p>`;
       document.getElementById('cb-expected-now').textContent = formatPHP(o.total + cashMovementFor(date));
     }
-    function updateOpeningFloat(val) {
+    async function updateOpeningFloat(val) {
       const date = document.getElementById('summary-date-filter').value || getTodayDateStr();
-      if (!isOwnerRole()) { showToast('Only the owner can change the opening float. It carries over from yesterday\'s closing cash.', 'warning'); renderSalesSummary(); return; }
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change the opening float. It carries over from yesterday\'s closing cash.', 'warning'); renderSalesSummary(); return; }
+      if (!(await ownerCodeGate('Change the opening float'))) { renderSalesSummary(); return; }
       const v = val === '' ? null : Math.max(0, parseFloat(val) || 0);
       const e = appState.dayCash[date] = appState.dayCash[date] || {};
       if (v === null) delete e.opening; else e.opening = v;
@@ -9660,11 +9681,12 @@
       if (r.date !== getTodayDateStr()) showConfirmDialog('Seat these guests now?', `${r.name} is booked for ${prettyDay(r.date)}, not today.`, go); else go();
     }
     // Cancel or no-show. A held deposit is returned as a cash out (owner only), the same as hotel reservations.
-    function tresEnd(id, kind) {
+    async function tresEnd(id, kind) {
       const r = tresFind(id); if (!r || !TRES_ACTIVE.includes(r.status)) return;
       if (!requireTill()) return;
       const dep = tresDepositLeft(r);
-      if (dep > 0 && !isOwnerRole()) { showToast('This booking holds a deposit. Only the owner can end it and return the deposit.', 'warning'); return; }
+      if (dep > 0 && !isOwnerRole()) { showToast('This booking holds a deposit. Only the owner or manager can end it and return the deposit.', 'warning'); return; }
+      if (dep > 0 && !(await ownerCodeGate('Return the table deposit'))) return;
       showConfirmDialog(kind === 'No-show' ? 'Guests did not come?' : 'Cancel this booking?', `${r.table}, ${r.name}, ${prettyDay(r.date)} ${tresClock(r.time)}. ${dep > 0 ? `The ${formatPHP(dep)} deposit is returned as a cash out.` : 'No money is held.'}`, () => {
         const reason = (window.prompt('Reason (optional):', kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
         if (dep > 0) {
@@ -9720,7 +9742,7 @@
     let paOpenPay = '';   // id of a listed entry that is taking one more payment
     function openPastAr() {
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
-      if (!isOwnerRole()) { showToast('Only the owner can type in past A/R.', 'warning'); return; }
+      if (!canStaffEntry()) { showToast('Only the owner, manager or cashier can type in past A/R.', 'warning'); return; }
       const sel = document.getElementById('pa-client');
       const keep = sel.value;
       sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
@@ -9767,7 +9789,7 @@
     }
     function paSave(ev) {
       if (ev) ev.preventDefault();
-      if (!isOwnerRole()) { showToast('Only the owner can type in past A/R.', 'warning'); return; }
+      if (!canStaffEntry()) { showToast('Only the owner, manager or cashier can type in past A/R.', 'warning'); return; }
       const g = id => document.getElementById(id).value;
       const client = g('pa-client'), date = g('pa-date'), amount = paRound(g('pa-amount')), today = getTodayDateStr();
       if (!client) { showToast('Pick the client.', 'warning'); return; }
