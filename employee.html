@@ -583,7 +583,7 @@ function updateEmpBar() {
 let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
-  { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(employees.map(e => String(e.position || '').trim()).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join(''); }
+  { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
   const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
