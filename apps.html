@@ -127,6 +127,11 @@
   }));
   // in edit mode a tap anywhere on a tile ticks it (the link itself is switched off)
   tiles.forEach(t => t.addEventListener('click', e => { if (!document.body.classList.contains('edit')) return; e.preventDefault(); const c = t.querySelector('.pick'); if (e.target !== c) { c.checked = !c.checked; c.dispatchEvent(new Event('change')); } }));
+  // Tapping a tile hands the current sign-in to the app that opens, so an owner (whose sign-in stays in one tab) is not asked again.
+  tiles.forEach(t => t.addEventListener('click', () => {
+    if (document.body.classList.contains('edit')) return;
+    try { const s = eynsSso.read(); if (s) localStorage.setItem('eyns_sso_handoff', JSON.stringify({ until: Date.now() + 15000, v: s })); } catch (e) {}
+  }));
   function net() {
     const on = navigator.onLine !== false, p = $('net'); p.textContent = on ? 'Online' : 'No internet'; p.classList.toggle('off', !on);
     $('lead').textContent = on ? 'Tap one to open it.' : 'No internet right now. The POS still works. The other apps need internet.';
@@ -142,10 +147,10 @@
       put(who, role, parts) {
         who = String(who || '').trim().toLowerCase(); if (!who) return;
         let b = read(); if (!b || b.who !== who) b = { who: who };
-        if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+        if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
         Object.assign(b, parts); const s = JSON.stringify(b);
         try { sessionStorage.setItem(K, s); } catch (e) {}
-        try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+        try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
       },
       clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
     };
@@ -197,7 +202,7 @@
     ]);
     if (!a.ok && a.net) a = await post(POS_URL, { sheet: 'Auth_Login', data: { name, pin }, timestamp: new Date().toISOString() });   // the server can be slow to wake: one more try
     let e = { ok: false };
-    if (a.ok && a.user && a.user.role === 'owner') e = await post(lsg('eyns_emp_api_v1') || EMP_DEFAULT, { action: 'login', data: { name, pin } });
+    if (a.ok && a.user && (a.user.role === 'owner' || a.user.role === 'manager')) e = await post(lsg('eyns_emp_api_v1') || EMP_DEFAULT, { action: 'login', data: { name, pin } });
     $('go').disabled = false; $('go').textContent = 'Sign in'; $('p').value = '';
     if (!a.ok && !c.ok) { err.textContent = a.net ? a.error : (a.code === 'LOCKED' ? a.error : (c.code === 'LOCKED' ? c.error : (a.error || c.error || 'Could not sign in.'))); return; }
     forgetAppSessions();
