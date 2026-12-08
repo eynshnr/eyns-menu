@@ -98,6 +98,10 @@
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
+  <div id="offline-bar" class="hidden sticky top-0 z-[260] no-print px-3 py-2 text-[12px] font-bold text-white flex flex-wrap items-center gap-x-3 gap-y-1">
+    <i class="fa-solid fa-triangle-exclamation"></i><span id="offline-bar-text" class="flex-1 min-w-[200px]"></span>
+    <button type="button" onclick="downloadBackup()" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-extrabold">Backup now</button>
+  </div>
   <div id="boot-loading" class="hidden fixed inset-0 z-[290] bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex flex-col items-center gap-3 text-sm font-bold text-emerald-950 max-w-xs text-center">
       <div class="flex items-center gap-3"><i class="fa-solid fa-circle-notch fa-spin text-emerald-700 text-lg"></i><span id="boot-loading-text">Signing you in…</span></div>
@@ -1715,7 +1719,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-35</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-36</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2640,13 +2644,29 @@
       return seeded;
     }
 
+    // The tablet's own storage is small (about 5 MB). The sheet keeps the full history, so when the tablet runs short it keeps the recent
+    // records and every unpaid A/R charge, and the rest comes back from the sheet on the next sync. Unsent changes are never trimmed.
+    var stateSlim = false, stateFull = false, outboxFull = false, _storageChars = 0;
+    function slimState(st) {
+      const cut = addDaysStr(getTodayDateStr(), -90), recent = x => !x || !x.date || x.date >= cut;
+      const o = Object.assign({}, st);
+      o.transactions = (st.transactions || []).filter(t => recent(t) || (t.arStatus && t.arStatus !== 'Paid' && t.arStatus !== 'Voided' && t.arStatus !== 'Overpaid'));
+      ['cashOuts', 'mgmtCashOuts', 'cashBoxInflows', 'staffDeductions'].forEach(k => { if (Array.isArray(st[k])) o[k] = st[k].filter(recent); });
+      if (Array.isArray(st.collections)) o.collections = st.collections.filter(c => recent(c) || /^Held/i.test(String(c.status || '')));
+      return o;
+    }
+    function storageChars() { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {} return n; }
     function saveAppState(stateToSave = appState) {
       stateToSave.sheetsWebhookUrl = DEFAULT_WEBHOOK_URL;
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
-      } catch (err) {
+      let json = '';
+      try { json = JSON.stringify(stateToSave); } catch (err) { console.error('Could not serialise POS state:', err); return; }
+      try { localStorage.setItem(STORAGE_KEY, json); stateFull = false; stateSlim = false; }
+      catch (err) {
         console.error('Failed to persist POS state:', err);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(stateToSave))); stateSlim = true; stateFull = false; if (_outboxMem) writeOutbox(_outboxMem); }
+        catch (err2) { stateFull = true; }
       }
+      try { renderOfflineBar(); } catch (e) {}
     }
 
     let activeCategory = 'All';
@@ -3031,7 +3051,7 @@
         }
         reapplyUnsaved(syncStartedAt);
         ensureClientAccountsFromTransactions();
-        isSheetConnected = true;
+        isSheetConnected = true; markOnline();
         if (!readOutbox().length) markSaved();
         saveAppState();
         updateSheetsBadge(true);
@@ -3046,7 +3066,7 @@
         }
       } catch (err) {
         console.warn('Google Sheets sync fallback to local cache:', err);
-        isSheetConnected = false;
+        isSheetConnected = false; markFail();
         updateSheetsBadge(false);
         if (menuBadge) {
           menuBadge.textContent = `Offline Cache (${MENU_ITEMS.length} items)`;
@@ -3187,7 +3207,7 @@
 
     // Sign out and let the next person sign in. Anything not yet sent stays saved on this device and goes out under the new sign-in.
     async function switchUser() {
-      authSession.clear(); currentRole = 'cashier';
+      authSession.clear(); currentRole = 'cashier'; _pinMem = null;
       try { renderTillState(); } catch (e) {}
       const sel = document.getElementById('cashier-select'); if (sel) sel.innerHTML = '';
       await requireSignIn();
@@ -3218,31 +3238,135 @@
     ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
     setInterval(resetIdle, 60000);
 
+    // =========================================================================
+    // OFFLINE MODE: what the tablet knows about the connection, and signing in with no internet.
+    // The PIN is checked on the tablet against a salted hash saved the last time that person signed in while online.
+    // The hash never leaves the tablet. It works for 7 days after the tablet last reached the sheet.
+    // =========================================================================
+    const OFFU_KEY = 'eyns_pos_offline_users_v1', ONLINE_KEY = 'eyns_pos_last_online', AUTHREQ_KEY = 'eyns_pos_auth_required', OFFLINE_DAYS = 7;
+    let netOkAt = 0, netFailAt = 0, _netWrote = 0, _pinMem = null, _offTries = 0, _offLockUntil = 0;
+    function markOnline() { netOkAt = Date.now(); if (netOkAt - _netWrote > 30000) { _netWrote = netOkAt; try { localStorage.setItem(ONLINE_KEY, String(netOkAt)); } catch (e) {} } try { renderOfflineBar(); } catch (e) {} }
+    function markFail() { netFailAt = Date.now(); try { renderOfflineBar(); } catch (e) {} }
+    function lastOnlineAt() { try { return Number(localStorage.getItem(ONLINE_KEY)) || 0; } catch (e) { return 0; } }
+    function offlineNow() { return (typeof navigator !== 'undefined' && navigator.onLine === false) || netFailAt > netOkAt; }
+    const _b64 = u8 => btoa(String.fromCharCode.apply(null, Array.from(u8)));
+    const _unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+    async function pinHash(pin, saltB64) {
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+      return _b64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: _unb64(saltB64), iterations: 120000 }, key, 256)));
+    }
+    function readOffUsers() { try { return JSON.parse(localStorage.getItem(OFFU_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    async function saveOfflineUser(username, pin, user) {
+      try {
+        if (!window.crypto || !crypto.subtle || !username || !pin || !user) return;
+        const salt = _b64(crypto.getRandomValues(new Uint8Array(16)));
+        const all = readOffUsers(); all[String(username).trim().toLowerCase()] = { name: user.name, role: user.role, salt, hash: await pinHash(pin, salt), at: Date.now() };
+        localStorage.setItem(OFFU_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+    async function checkOfflineUser(username, pin) {
+      try {
+        const rec = readOffUsers()[String(username || '').trim().toLowerCase()];
+        if (!rec || !window.crypto || !crypto.subtle) return null;
+        return (await pinHash(pin, rec.salt)) === rec.hash ? { name: rec.name, role: rec.role } : null;
+      } catch (e) { return null; }
+    }
+    async function pingOk() {
+      if (navigator.onLine === false) return false;
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+        const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`, { signal: ctl.signal });
+        clearTimeout(tm); const i = await r.json(); if (i) { markOnline(); return true; }
+      } catch (e) { markFail(); }
+      return false;
+    }
+    // Returns true (signed in or setup mode) or 'retry' (the internet came back while the sign-in box was open).
+    async function offlineSignIn(saved) {
+      if (saved && saved.offline) { applySignedInUser(saved.user); return true; }
+      let need = false; try { need = localStorage.getItem(AUTHREQ_KEY) === '1'; } catch (e) {}
+      if (!need) return true;     // this tablet has never seen a sign-in requirement: nothing to check
+      const have = Object.keys(readOffUsers()).length;
+      const expired = () => (Date.now() - lastOnlineAt()) / 86400000 > OFFLINE_DAYS;
+      let note = !have ? 'No internet, and nobody has signed in on this tablet yet. Connect once and sign in so it can work offline. Press Sign in to try again.'
+        : expired() ? `This tablet has been offline for more than ${OFFLINE_DAYS} days. Connect to the internet to sign in.`
+        : 'No internet. Sign in with your usual username and PIN. Your sales are kept on this tablet and sent when the internet is back.';
+      for (;;) {
+        bootLoading(false);
+        const v = await askCredentials({ title: 'Sign in (offline)', note });
+        bootLoading(true, 'Checking…');
+        const back = await pingOk(); bootLoading(false);
+        if (back) return 'retry';
+        if (!have || expired()) continue;
+        if (Date.now() < _offLockUntil) { note = 'Too many wrong PINs. Wait 30 seconds and try again.'; continue; }
+        const u = await checkOfflineUser(v.name, v.pin);
+        if (!u) { if (++_offTries >= 5) { _offTries = 0; _offLockUntil = Date.now() + 30000; note = 'Too many wrong PINs. Wait 30 seconds and try again.'; } else note = 'Wrong username or PIN.'; continue; }
+        _offTries = 0;
+        const sess = { token: '', offline: true, user: { name: u.name, role: u.role }, exp: Date.now() + 12 * 3600 * 1000 - 60000 };
+        authSession.set(sess); _pinMem = { name: v.name.trim(), pin: v.pin };
+        try { localStorage.setItem('eyns_pos_last_username', v.name.trim()); } catch (e) {}
+        applySignedInUser(sess.user);
+        showToast(`Signed in offline as ${u.name} (${u.role}). Sales are saved on this tablet.`, 'warning');
+        return true;
+      }
+    }
+    function renderOfflineBar() {
+      const bar = document.getElementById('offline-bar'), tx = document.getElementById('offline-bar-text'); if (!bar || !tx) return;
+      const n = readOutbox().length; let msg = '', cls = '';
+      const oldest = readOutbox().reduce((m, x) => { const t = Date.parse(x.ts) || Date.now(); return Math.min(m, t); }, Date.now());
+      const stale = n > 0 && Date.now() - oldest > 24 * 3600 * 1000;
+      if (stateFull || outboxFull) { cls = 'bg-rose-700'; msg = outboxFull ? 'STORAGE FULL: unsent sales are only in memory. Keep this page open, press Backup now, then connect to the internet.' : 'STORAGE FULL: this tablet cannot save. Press Backup now and tell the owner.'; }
+      else if (offlineNow()) {
+        const lo = lastOnlineAt(), left = lo ? Math.max(0, OFFLINE_DAYS - (Date.now() - lo) / 86400000) : 0;
+        const ago = lo ? (() => { const m = Math.round((Date.now() - lo) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; })() : 'never';
+        cls = (stale || left < 2) ? 'bg-rose-700' : 'bg-amber-700';
+        msg = `OFFLINE MODE: selling and saving on this tablet. ${n} change${n === 1 ? '' : 's'} not sent yet. Last online ${ago}. Offline sign-in works ${left >= 1 ? Math.floor(left) + ' more day' + (Math.floor(left) === 1 ? '' : 's') : left > 0 ? 'less than a day' : 'no longer'}.` + (stale ? ' Unsent for over a day: press Backup now.' : '');
+      } else if (stateSlim) { cls = 'bg-amber-700'; msg = 'This tablet is running low on storage, so older records are trimmed here. They stay safe in the sheet and return on the next sync.'; }
+      else if (stale) { cls = 'bg-rose-700'; msg = `${n} change${n === 1 ? '' : 's'} have been unsent for over a day. Connect and sign in, or press Backup now.`; }
+      else { _storageChars = storageChars(); if (_storageChars > 2000000) { cls = 'bg-amber-700'; msg = 'Tablet storage is getting full. Press Backup now, then tell the owner.'; } }
+      bar.classList.toggle('hidden', !msg); bar.classList.toggle('flex', !!msg);
+      bar.className = bar.className.replace(/bg-(rose|amber)-700/g, '').trim() + (cls ? ' ' + cls : '');
+      tx.textContent = msg;
+    }
+    setInterval(renderOfflineBar, 20000);
+    window.addEventListener('online', () => { try { renderOfflineBar(); } catch (e) {} });
+    window.addEventListener('offline', () => { markFail(); });
+
     let authFlow = null;
     async function requireSignIn() {
       if (authFlow) return authFlow;
       authFlow = (async () => {
         // Already signed in on this tablet: open straight away. The server check runs quietly behind the screen.
         const saved = authSession.get();
-        if (saved) {
+        if (saved && !saved.offline) {
           applySignedInUser(saved.user);
-          fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`).then(r => r.json()).then(i => { if (i && i.epoch) checkEpoch(i.epoch); }).catch(() => {});
+          fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`).then(r => r.json()).then(i => { markOnline(); if (i && i.epoch) checkEpoch(i.epoch); }).catch(() => { markFail(); });
           return true;
         }
         let info;
-        bootLoading(true, 'Signing you in…');
-        try {
-          const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 10000);
-          const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`, { signal: ctl.signal });
-          clearTimeout(tm);
-          info = await r.json();
-          if (info && info.epoch) checkEpoch(info.epoch);
-        } catch (e) { bootLoading(false); return true; } // offline: work locally, the outbox will retry
+        for (;;) {
+          bootLoading(true, 'Signing you in…');
+          try {
+            const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 10000);
+            const r = await fetch(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=ping&_t=${Date.now()}`, { signal: ctl.signal });
+            clearTimeout(tm);
+            info = await r.json(); markOnline();
+            if (info && info.epoch) checkEpoch(info.epoch);
+            try { localStorage.setItem(AUTHREQ_KEY, info && info.authRequired ? '1' : '0'); } catch (e) {}
+            break;
+          } catch (e) {
+            // No internet: sign in with the PIN saved on this tablet, and work locally. The outbox sends everything when the internet is back.
+            bootLoading(false); markFail();
+            const res = await offlineSignIn(saved);
+            if (res === 'retry') continue;
+            return true;
+          }
+        }
         if (!info || !info.authRequired) { bootLoading(false); return true; }
         let note = 'Enter your username and PIN to open the POS.';
         for (;;) {
-          bootLoading(false);
-          const v = await askCredentials({ title: 'Sign in', note });
+          let v;
+          if (_pinMem) { v = _pinMem; _pinMem = null; }   // signed in offline earlier: sign in again quietly now the internet is back
+          else { bootLoading(false); v = await askCredentials({ title: 'Sign in', note }); }
           bootLoading(true, 'Checking your PIN…');
           try {
             const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
@@ -3253,6 +3377,7 @@
             try { localStorage.setItem('eyns_pos_last_user', out.user.name); localStorage.setItem('eyns_pos_last_username', v.name); } catch (e) {}
             const _s = { token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 };
             authSession.set(_s); try { eynsSso.put(v.name, out.user.role, { name: out.user.name, pos: _s }); } catch (e) {}
+            await saveOfflineUser(v.name, v.pin, out.user); markOnline();
             applySignedInUser(out.user);
             bootLoading(false);
             showToast(`Signed in as ${out.user.name} (${out.user.role}).`);
@@ -3267,8 +3392,18 @@
     const OUTBOX_KEY = 'eyns_pos_outbox_v1';
     const FAILED_KEY = 'eyns_pos_failed_v1';
     const SNAPSHOT_SHEETS = ['Parked_Tabs_Sync', 'Rooms_Master'];
-    function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
-    function writeOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (e) {} updateOutboxPill(); }
+    // If the tablet is out of space the unsent list is held in memory for this session, so nothing is dropped while the page stays open.
+    var _outboxMem = null;
+    function readOutbox() { if (_outboxMem) return _outboxMem; try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
+    function writeOutbox(list) {
+      const json = JSON.stringify(list);
+      try { localStorage.setItem(OUTBOX_KEY, json); _outboxMem = null; outboxFull = false; }
+      catch (e) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(appState))); stateSlim = true; localStorage.setItem(OUTBOX_KEY, json); _outboxMem = null; outboxFull = false; }
+        catch (e2) { _outboxMem = list; outboxFull = true; }
+      }
+      updateOutboxPill();
+    }
     // ---- Owner control: till lock, device status, "start fresh" ----
     function deviceLabel() { try { return localStorage.getItem(DEVNAME_KEY) || ''; } catch (e) { return ''; } }
     function tillAllowed() { return !control.posDeviceId || control.posDeviceId === deviceId; }
@@ -3402,6 +3537,7 @@
       else if (n) { pill.className = base + (stale ? 'bg-rose-600 text-white' : 'bg-amber-500 text-emerald-950'); pill.textContent = `${n} change${n > 1 ? 's' : ''} NOT yet saved to the sheet — tap to retry · last saved ${lastSavedLabel()}`; }
       else { pill.className = base + 'bg-emerald-700 text-white'; pill.textContent = `✓ All saved to the sheet · ${lastSavedLabel()}`; }
       pill.title = persistGranted === false ? 'Warning: the browser may clear this device\'s saved data. Use Backup regularly.' : '';
+      try { renderOfflineBar(); } catch (e) {}
     }
     function downloadBackup() {
       const day = getTodayDateStr();
@@ -3426,11 +3562,12 @@
     // A sync replaces this till's lists with the sheet's. Anything still waiting in the outbox (or sent while the sync was
     // in flight) is not on the sheet copy yet, so put it back — otherwise an unsaved sale would vanish from the totals.
     let _recentSent = [];
-    function reapplyUnsaved(sinceMs) {
+    function reapplyUnsaved(sinceMs, listsOnly) {
       const lists = { POS_Transactions: 'transactions', Cash_Out_Log: 'cashOuts', Collections_Log: 'collections', Staff_Deductions: 'staffDeductions', Cash_Box_Inflows: 'cashBoxInflows', Mgmt_Cash_Out: 'mgmtCashOuts', Supplier_Bills: 'supplierBills', Stock_Movements: 'stockMoves' };
       const items = readOutbox().concat(_recentSent.filter(x => x.at >= sinceMs));
       items.forEach(it => {
         const d = it.data || {};
+        if (listsOnly && !lists[it.sheet] && ['Transaction_Update', 'Purchase_Void', 'Supplier_Bill_Void'].indexOf(it.sheet) < 0) return;
         if (lists[it.sheet] && d.id) {
           const arr = appState[lists[it.sheet]] = appState[lists[it.sheet]] || [];
           if (!arr.some(x => String(x.id) === String(d.id))) arr.push(it.sheet === 'Supplier_Bills' ? { ...d, date: d.invoiceDate, voided: false } : d);
@@ -3478,9 +3615,9 @@
           const item = list[0];
           let out;
           try { out = await sendOne(item); }
-          catch (e) { if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
+          catch (e) { markFail(); if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
           if (out && out.ok !== false) {
-            markSaved(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
+            markSaved(); markOnline(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
             if (item.sheet === 'Rooms_Master' && out.conflicts && out.conflicts.length) {
               alert('DOUBLE BOOKING PREVENTED\n\n' + out.conflicts.join('\n') + '\n\nThe sheet kept the first booking. This screen will now reload the real room status. If you took a deposit or booked a guest here, re-check and tell the owner.');
               syncFromGoogleSheets(false);
@@ -10177,6 +10314,7 @@
       });
 
       showToast(`Z-Reading for ${targetDate} posted to Daily_Sales_Summary!`);
+      try { downloadBackup(); } catch (e) {}   // a copy of the day on this tablet, in case the tablet is lost before it syncs
     }
 
     // =========================================================================
@@ -11196,6 +11334,7 @@
     window.onload = function () {
       startLiveClock();
       refreshAllViews();
+      try { reapplyUnsaved(Infinity, true); } catch (e) {}   // after a reload with no internet, put unsent sales back on screen
       updateOutboxPill();
       onCollectionBasisChange();
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { persistGranted = ok; updateOutboxPill(); }); } catch (e) {}
