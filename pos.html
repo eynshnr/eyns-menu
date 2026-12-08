@@ -54,9 +54,10 @@
       #order-pane { max-height: calc(100vh - 1.5rem); overflow: hidden; display: flex; flex-direction: column; }
     }
     /* The order panel never scrolls as a whole: header and the pay area stay in view, only the dishes list scrolls in the middle. */
+    @media (max-width: 1023px) { body.pane-open #outbox-bar { bottom: 4.8rem; } }
     #order-pane > * { flex: none; }
     #order-pane > #order-scroll { flex: 1 1 auto; min-height: 90px; overflow-y: auto; }
-    #order-pane > #order-bottom { max-height: 66vh; overflow-y: auto; box-shadow: 0 -6px 14px -8px rgba(15, 23, 42, .25); }
+    #order-pane > #order-bottom { flex: 0 1 auto; min-height: 70px; max-height: 55vh; overflow-y: auto; box-shadow: 0 -6px 14px -8px rgba(15, 23, 42, .25); }
     #cart-items-container { max-height: none !important; min-height: 0 !important; }
     #more-menu:not(.hidden) { display: flex; }
     #more-badge:not(.hidden) { display: flex; }
@@ -267,6 +268,7 @@
             <span id="more-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span>
           </button>
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
+            <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
               <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
@@ -547,12 +549,15 @@
             Park this room guest's tab while ordering, or click <strong>Post to Room Folio</strong> when ready to bill out to their room.
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 mt-1">
-            <button type="button" id="park-order-btn" onclick="parkCurrentOrderToTab()" class="sm:col-span-5 py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+        </div>
+        <!-- Park / Bill Out: pinned to the bottom of the order pane so they never move, whatever is open above them -->
+        <div id="order-actions" class="p-2.5 bg-white border-t border-stone-200">
+          <div class="grid grid-cols-12 gap-2">
+            <button type="button" id="park-order-btn" onclick="parkCurrentOrderToTab()" class="col-span-5 py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
               <i class="fa-solid fa-pause-circle"></i>
               <span id="park-btn-text">Park / Add to Tab</span>
             </button>
-            <button type="button" onclick="finalizeOrderSlip()" class="sm:col-span-7 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-900 to-emerald-800 hover:from-emerald-800 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+            <button type="button" onclick="finalizeOrderSlip()" class="col-span-7 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-900 to-emerald-800 hover:from-emerald-800 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-file-invoice-dollar"></i>
               <span id="finalize-btn-text">Bill Out & Settle</span>
             </button>
@@ -1697,7 +1702,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-27</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-29</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2167,6 +2172,58 @@
         <button type="button" onclick="bmHold(true)" class="px-3.5 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-slate-800 font-bold text-xs">Put ticked on hold</button>
         <button type="button" onclick="bmHold(false)" class="px-3.5 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-slate-800 font-bold text-xs">Take ticked off hold</button>
         <button type="button" onclick="bmCreate()" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-print mr-1"></i> Create billing &amp; print</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WEIGHT: dishes sold per gram -->
+  <!-- Find a bill: search every sale ever recorded -->
+  <div id="find-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5">
+        <h3 class="text-base font-extrabold"><i class="fa-solid fa-magnifying-glass text-amber-400 mr-1.5"></i>Find a bill</h3>
+        <p class="text-[11px] text-emerald-300">Type an OS or SI number, a name, a client, an office, a dish or an amount.</p>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <input type="search" id="find-q" oninput="renderFind()" placeholder="e.g. OS-0412, SI-0230, Mayor's Office, 1250" class="w-full px-3 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-emerald-700" />
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">From</span><input type="date" id="find-from" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300" /></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">To</span><input type="date" id="find-to" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300" /></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Kind</span>
+            <select id="find-kind" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Restaurant</option><option>Hotel</option><option>Royalty</option><option>Collection Settlement</option></select></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Paid by</span>
+            <select id="find-pay" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Cash</option><option>GCash</option><option>Card</option><option>Charge / A/R</option><option>Room Charge</option><option>Employee Charge</option></select></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span>
+            <select id="find-state" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">Everything</option><option value="live">Not voided</option><option value="void">Voided only</option><option value="unpaid">Unpaid A/R only</option></select></label>
+        </div>
+        <div id="find-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div id="find-list" class="max-h-[46vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="weight-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5">
+        <p class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Sold by weight</p>
+        <h3 id="wt-name" class="text-base font-extrabold">Dish</h3>
+        <p id="wt-rate" class="text-[11px] text-emerald-300 font-mono"></p>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Weight in grams</label>
+          <input type="number" id="wt-grams" min="0" step="1" inputmode="decimal" oninput="wtRecalc()" onkeydown="if(event.key==='Enter'){event.preventDefault();wtAdd();}" placeholder="e.g., 350" class="w-full px-3 py-3 text-lg font-mono font-extrabold text-center rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+          <p id="wt-kg" class="text-[11px] text-slate-500 mt-1 text-center h-4"></p>
+        </div>
+        <div id="wt-chips" class="flex flex-wrap gap-1.5 justify-center"></div>
+        <div class="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5">
+          <span class="font-bold text-emerald-900">Amount</span>
+          <span id="wt-total" class="font-mono text-lg font-extrabold text-emerald-900">₱0.00</span>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('weight-modal')" class="flex-1 py-2.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold">Cancel</button>
+          <button type="button" onclick="wtAdd()" class="flex-1 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Add to order</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3401,7 +3458,9 @@
       };
 
       document.getElementById('confirm-cancel-btn').onclick = cleanup;
+      let used = false;
       document.getElementById('confirm-ok-btn').onclick = () => {
+        if (used) return; used = true;      // a second tap on OK must never run the action twice
         cleanup();
         onConfirm();
       };
@@ -3482,7 +3541,7 @@
       tx.filter(t => t.source !== 'Hotel' && t.source !== 'Collection Settlement').forEach(t => (t.items || []).forEach(i => {
         const key = i.id || i.name; if (!key) return;
         const a = agg[key] || (agg[key] = { name: i.name || key, qty: 0, rev: 0, cat: nameToCat[key] || nameToCat[i.name] || '' });
-        a.qty += Number(i.qty) || 0; a.rev += (Number(i.qty) || 0) * (Number(i.price) || 0);
+        a.qty += i.unit === 'g' ? 1 : (Number(i.qty) || 0); a.rev += (Number(i.qty) || 0) * (Number(i.price) || 0);
       }));
       const list = Object.values(agg);
       const byQty = [...list].sort((a, b) => b.qty - a.qty).slice(0, 10);
@@ -3949,7 +4008,7 @@
       grid.innerHTML = (query && activeCategory === 'All' ? `<p class="col-span-full text-[11px] text-slate-500 -mb-1">Search results from all categories</p>` : '') + filtered.map(item => `
         <button onclick="addItemToCart('${item.id}')" title="${(item.desc || '').replace(/"/g, '&quot;')}" class="menu-tile group text-left bg-white hover:bg-emerald-50/40 px-2.5 py-2 rounded-xl border border-stone-200 hover:border-emerald-700 shadow-xs transition flex flex-col justify-between gap-1 min-h-[3.75rem] active:scale-[0.97]">
           <h3 class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 group-hover:text-emerald-950">${item.name}</h3>
-          <span class="font-mono font-extrabold text-xs text-emerald-900">${formatPHP(item.price)}</span>
+          <span class="font-mono font-extrabold text-xs text-emerald-900">${formatPHP(item.price)}${item.unit ? `<span class="font-sans font-semibold text-[10px] text-amber-700"> / ${unitLabel(item.unit)}</span>` : ''}</span>
         </button>
       `).join('');
     }
@@ -4099,9 +4158,47 @@
       }
     }
 
+    // ---- Dishes sold by weight (price per g, per 100 g or per kg) ----
+    // The cart line holds the weight in grams as its quantity and the price of ONE gram, so every total, discount, split and report keeps working.
+    function unitLabel(u) { return u === 'kg' ? 'kg' : u === '100g' ? '100 g' : 'g'; }
+    function gramsPerUnit(u) { return u === 'kg' ? 1000 : u === '100g' ? 100 : 1; }
+    function qtyTxt(i) { return i && i.unit === 'g' ? `${Math.round((Number(i.qty) || 0) * 100) / 100} g` : `${Math.round((Number(i.qty) || 0) * 100) / 100}x`; }
+    let _wtItem = null;
+    function openWeightPrompt(menuItem) {
+      _wtItem = menuItem;
+      document.getElementById('wt-name').textContent = menuItem.name;
+      document.getElementById('wt-rate').textContent = `${formatPHP(menuItem.price)} per ${unitLabel(menuItem.unit)}`;
+      const inp = document.getElementById('wt-grams'); inp.value = '';
+      document.getElementById('wt-chips').innerHTML = [100, 250, 500, 1000].map(g => `<button type="button" onclick="wtSet(${g})" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-emerald-100 border border-stone-300 font-bold text-xs">${g >= 1000 ? g / 1000 + ' kg' : g + ' g'}</button>`).join('');
+      wtRecalc(); openModal('weight-modal'); setTimeout(() => inp.focus(), 80);
+    }
+    function wtSet(g) { document.getElementById('wt-grams').value = g; wtRecalc(); }
+    function wtRecalc() {
+      const g = parseFloat(document.getElementById('wt-grams').value) || 0, perG = _wtItem ? _wtItem.price / gramsPerUnit(_wtItem.unit) : 0;
+      document.getElementById('wt-total').textContent = formatPHP(scR2(g * perG));
+      document.getElementById('wt-kg').textContent = g > 0 ? `${Math.round(g * 100) / 100} g = ${Math.round(g / 10) / 100} kg` : '';
+    }
+    function wtAdd() {
+      const g = Math.round((parseFloat(document.getElementById('wt-grams').value) || 0) * 100) / 100;
+      if (!_wtItem || !(g > 0)) { showToast('Type the weight in grams.', 'warning'); return; }
+      const m = _wtItem, perG = m.price / gramsPerUnit(m.unit);
+      const existing = currentOrder.items.find(i => i.id === m.id);
+      if (existing) { existing.qty = Math.round((existing.qty + g) * 100) / 100; logOrderQty(existing, g); }
+      else { const it = { id: m.id, name: m.name, price: perG, qty: g, unit: 'g', rate: `${formatPHP(m.price)} per ${unitLabel(m.unit)}`, note: '' }; logOrderQty(it, g); currentOrder.items.push(it); }
+      closeModal('weight-modal'); renderCart();
+    }
+    function setCartQty(itemId, val) {
+      const it = currentOrder.items.find(i => i.id === itemId); if (!it) return;
+      const q = Math.round((parseFloat(val) || 0) * 100) / 100, delta = q - it.qty;
+      if (q <= 0) { currentOrder.items = currentOrder.items.filter(i => i.id !== itemId); }
+      else { it.qty = q; logOrderQty(it, delta); }
+      renderCart();
+    }
+
     function addItemToCart(itemId) {
       const menuItem = MENU_ITEMS.find(m => m.id === itemId);
       if (!menuItem) return;
+      if (menuItem.unit) { openWeightPrompt(menuItem); return; }
 
       const existing = currentOrder.items.find(i => i.id === itemId);
       if (existing) {
@@ -4130,7 +4227,7 @@
     function describeOrderLog(items) {
       return (items || []).map(i => {
         const parts = (i.log || []).filter(l => l.qty > 0).map(l => `${l.qty}${l.at || l.by ? ' at ' + (l.d && l.d !== getTodayDateStr() ? l.d + ' ' : '') + (l.at || '') + (l.by ? ' by ' + l.by : '') : ''}`);
-        return `${i.qty}× ${i.name}${parts.length && (i.log || []).some(l => l.at || l.by) ? ' (' + parts.join('; ') + ')' : ''}`;
+        return `${i.unit === 'g' ? qtyTxt(i) : i.qty + '×'} ${i.name}${parts.length && (i.log || []).some(l => l.at || l.by) ? ' (' + parts.join('; ') + ')' : ''}`;
       });
     }
     function orderedByOf(items) { const s = new Set(); (items || []).forEach(i => (i.log || []).forEach(l => { if (l.by) s.add(l.by); })); return [...s].join(', '); }
@@ -4365,7 +4462,7 @@
       grid.innerHTML = tabs.map(tab => {
         const subTotal = (tab.items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
         const itemsPreview = (tab.items || [])
-          .map(i => `<div class="flex justify-between text-[11px] py-0.5"><span>${i.qty}x ${i.name}${(i.log || []).some(l => l.at) ? `<br/><span class="text-[9px] text-slate-400">${(i.log || []).filter(l => l.at).map(l => `${l.qty} at ${l.at}${l.by ? ' by ' + l.by : ''}`).join('; ')}</span>` : ''}</span><span class="font-mono">${formatPHP(i.price * i.qty)}</span></div>`)
+          .map(i => `<div class="flex justify-between text-[11px] py-0.5"><span>${qtyTxt(i)} ${i.name}${(i.log || []).some(l => l.at) ? `<br/><span class="text-[9px] text-slate-400">${(i.log || []).filter(l => l.at).map(l => `${l.qty} at ${l.at}${l.by ? ' by ' + l.by : ''}`).join('; ')}</span>` : ''}</span><span class="font-mono">${formatPHP(i.price * i.qty)}</span></div>`)
           .join('');
 
         return `
@@ -4426,7 +4523,6 @@
         currentOrder.roomNumber = tab.roomNumber;
       }
       currentOrder.items = (tab.items || []).map(i => ({ ...i }));
-
       closeModal('parked-tabs-modal');
       setOrderType(currentOrder.orderType);
       autoClassify();
@@ -4457,7 +4553,7 @@
         .map(
           i => `
           <div class="flex justify-between text-[11px] py-0.5">
-            <span>${i.qty}x ${i.name}</span>
+            <span>${qtyTxt(i)} ${i.name}</span>
             <span class="font-mono">${formatPHP(i.price * i.qty)}</span>
           </div>
           ${i.note ? `<div class="text-[10px] text-slate-500 pl-3 italic">* ${i.note}</div>` : ''}
@@ -4496,7 +4592,7 @@
     }
 
     // On wide screens the pane is sticky, so before the page scrolls it starts below the header and used to run off the bottom.
-    // Fit its height to what is actually visible so the Bill Out / cash tendered area is always on screen.
+    // Fit its height to what is actually visible so the Park / Bill Out buttons are always on screen and always in the same place.
     function fitOrderPane() {
       const pane = document.getElementById('order-pane');
       if (!pane) return;
@@ -4504,6 +4600,7 @@
       const top = Math.max(pane.getBoundingClientRect().top, 12);
       const h = Math.max(320, Math.floor(window.innerHeight - top - 12));
       pane.style.maxHeight = h + 'px';
+      pane.style.height = h + 'px';   // always as tall as the screen allows, so Park / Bill Out sit at the same spot on every device and every step
     }
     (function () {
       let raf = 0;
@@ -4529,6 +4626,7 @@
     function toggleOrderPane(open) {
       const pane = document.getElementById('order-pane');
       if (pane) pane.classList.toggle('open', !!open);
+      document.body.classList.toggle('pane-open', !!open);   // on a phone the saved-status chip moves up so it never covers Park / Bill Out
     }
     function updateOrderBar(total) {
       const bar = document.getElementById('order-bar');
@@ -4556,9 +4654,12 @@
             <div class="flex items-start justify-between gap-2">
               <div class="flex-1">
                 <p class="text-xs font-bold text-slate-900 leading-tight">${item.name}</p>
-                <span class="font-mono text-[11px] text-slate-500">${formatPHP(item.price)} each</span>
+                <span class="font-mono text-[11px] text-slate-500">${item.unit === 'g' ? escHtml(item.rate || formatPHP(item.price) + ' per g') : formatPHP(item.price) + ' each'}</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
+              ${item.unit === 'g' ? `<div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="1" inputmode="decimal" value="${item.qty}" onchange="setCartQty('${item.id}', this.value)" class="w-16 text-center font-mono text-xs font-extrabold border border-stone-300 rounded-lg px-1 py-1" title="Weight in grams. Type a new weight, or 0 to remove." />
+                <span class="text-[11px] font-bold text-slate-600">g</span>
+              </div>` : `<div class="flex items-center gap-1.5 shrink-0">
                 <button onclick="updateCartQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold text-xs flex items-center justify-center transition">
                   <i class="fa-solid fa-minus text-[10px]"></i>
                 </button>
@@ -4566,7 +4667,7 @@
                 <button onclick="updateCartQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-bold text-xs flex items-center justify-center transition">
                   <i class="fa-solid fa-plus text-[10px]"></i>
                 </button>
-              </div>
+              </div>`}
               <div class="w-20 text-right font-mono text-xs font-bold text-slate-900">
                 ${formatPHP(item.price * item.qty)}
               </div>
@@ -4889,7 +4990,7 @@
           return;
         }
 
-        const itemsSummary = currentOrder.items.map(i => `${i.qty}x ${i.name}`).join(', ');
+        const itemsSummary = currentOrder.items.map(i => `${qtyTxt(i)} ${i.name}`).join(', ');
         room.guest.roomCharges.push({
           osNumber: consolidatedOsLabel,
           date: today,
@@ -6035,7 +6136,7 @@
       }
 
       tbody.innerHTML = stats.txs.slice().reverse().map(t => {
-        const itemsText = (t.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || t.detail;
+        const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
         return `
           <tr class="hover:bg-stone-50">
             <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${t.office ? ' • ' + escHtml(t.office) : ''}</span></td>
@@ -6075,6 +6176,7 @@
 
     // Records ONE cash payment (one A/R Collection + Service Invoice) covering the given unpaid charges. billing is optional.
     async function settleArCharges(clientName, unpaidTxs, billing) {
+      if (!tapLock('arsettle', 3000)) return;
       const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
       const allHave = unpaidTxs.every(u => u.laterSi && u.laterSi.number);
       if (!allHave && !(await ensureNumbers({ os: false, si: true }))) return;
@@ -6259,7 +6361,7 @@
       bmSel = new Set([...bmSel].filter(id => ids.has(id)));
       const tb = document.getElementById('bm-tbody');
       tb.innerHTML = list.length ? list.map(t => {
-        const st = chargeState(t), items = (t.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || t.detail || '';
+        const st = chargeState(t), items = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || '';
         return `<tr class="${bmSel.has(t.id) ? 'bg-amber-50' : st === 'held' ? 'bg-orange-50/40' : ''}">
           <td class="py-1.5 px-2.5"><input type="checkbox" data-id="${escHtml(t.id)}" ${bmSel.has(t.id) ? 'checked' : ''} onchange="bmToggle(this)" /></td>
           <td class="py-1.5 px-2.5 font-mono text-slate-500 whitespace-nowrap">${escHtml(t.date)}</td>
@@ -6371,7 +6473,7 @@
       const acc = (appState.clientAccounts || []).find(c => c.name === b.client) || { name: b.client, type: 'Client Account', terms: '15 Days' };
       const st = billingStats(b);
       const rows = st.txs.map(t => {
-        const items = (t.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || t.detail || '';
+        const items = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || '';
         return `<tr class="border-b border-slate-200">
           <td class="py-1.5 font-mono whitespace-nowrap">${escHtml(t.date)}</td><td class="py-1.5 font-mono font-bold">${escHtml(t.id)}</td>
           <td class="py-1.5">${escHtml(chargeKind(t))}${t.office ? `<span class="block text-[10px] text-slate-500">${escHtml(t.office)}</span>` : ''}</td>
@@ -6411,7 +6513,7 @@
     function printTransactionSOA(txId) {
       const t = appState.transactions.find(x => x.id === txId); if (!t) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === (t.arAccount || t.detail)) || { name: t.arAccount || t.detail, type: 'Client Account', terms: '15 Days' };
-      const lines = (t.items || []).map(i => `<tr class="border-b border-slate-200"><td class="py-1.5">${escHtml(i.name)}</td><td class="py-1.5 text-center font-mono">${i.qty}</td><td class="py-1.5 text-right font-mono">${formatPHP(i.price)}</td><td class="py-1.5 text-right font-mono">${formatPHP((Number(i.price) || 0) * (Number(i.qty) || 0))}</td></tr>`).join('');
+      const lines = (t.items || []).map(i => `<tr class="border-b border-slate-200"><td class="py-1.5">${escHtml(i.name)}</td><td class="py-1.5 text-center font-mono">${i.unit === 'g' ? i.qty + ' g' : i.qty}</td><td class="py-1.5 text-right font-mono">${formatPHP(i.price)}</td><td class="py-1.5 text-right font-mono">${formatPHP((Number(i.price) || 0) * (Number(i.qty) || 0))}</td></tr>`).join('');
       const paid = Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0);
       const html = `
         <div class="text-xs text-slate-900 space-y-4">
@@ -6443,7 +6545,7 @@
       const stats = getClientConsolidatedSummary(selectedClientAccountName);
 
       const rowsHtml = stats.txs.map(t => {
-        const itemsText = (t.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || t.detail;
+        const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
         return `
           <tr class="border-b border-slate-200">
             <td class="py-1.5 font-mono">${t.date}</td>
@@ -8460,6 +8562,7 @@
         <div class="pt-6 flex justify-between"><span>Cashier: ____________</span><span>Received: ____________</span></div></div>`;
     }
     function saveShiftCount() {
+      if (!tapLock('shiftcount', 2500)) return;
       const total = denomRecalc(), den = {}; document.querySelectorAll('#denom-rows input').forEach(i => { const n = Math.max(0, parseInt(i.value) || 0); if (n) den[i.dataset.d] = n; });
       if (total <= 0) { showToast('Count the bills and coins first.', 'warning'); return; }
       const x = shiftExpected(_denomDate), now = new Date();
@@ -8865,10 +8968,72 @@
     }
 
 
+    // ---- Find a bill: one search over every recorded sale ----
+    function openFind() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      openModal('find-modal'); renderFind();
+      setTimeout(() => { const q = document.getElementById('find-q'); if (q) q.focus(); }, 60);
+    }
+    function findMatches() {
+      const q = String((document.getElementById('find-q') || {}).value || '').trim().toLowerCase();
+      const from = (document.getElementById('find-from') || {}).value || '', to = (document.getElementById('find-to') || {}).value || '';
+      const kind = (document.getElementById('find-kind') || {}).value || '', pay = (document.getElementById('find-pay') || {}).value || '', st = (document.getElementById('find-state') || {}).value || '';
+      const num = parseFloat(q.replace(/[₱,\s]/g, ''));
+      const hits = (appState.transactions || []).filter(t => {
+        if (from && String(t.date) < from) return false;
+        if (to && String(t.date) > to) return false;
+        if (kind && t.source !== kind) return false;
+        if (pay && t.paymentMethod !== pay) return false;
+        if (st === 'live' && t.voided) return false;
+        if (st === 'void' && !t.voided) return false;
+        if (st === 'unpaid' && !(t.paymentMethod === 'Charge / A/R' && !t.voided && arRemaining(t) > 0.004)) return false;
+        if (!q) return true;
+        const hay = [t.id, t.osNumber, t.siNumber, t.laterSi && t.laterSi.number, t.detail, t.arAccount, t.office, t.paymentMethod, t.source, t.subType, t.voidReason, t.roomNumber,
+          (t.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase();
+        if (hay.includes(q)) return true;
+        // a bare number like "412" finds OS-0412 / SI-0412
+        if (/^\d{1,6}$/.test(q) && [t.osNumber, t.siNumber, t.laterSi && t.laterSi.number, t.id].some(x => (String(x || '').match(/\d+/g) || []).some(d => parseInt(d, 10) === parseInt(q, 10)))) return true;
+        if (isFinite(num) && num > 0 && [t.netAmount, t.grossAmount].some(a => Math.abs((Number(a) || 0) - num) < 0.005)) return true;
+        return false;
+      });
+      hits.sort((a, b) => String(b.date + ' ' + (b.time || '')).localeCompare(String(a.date + ' ' + (a.time || ''))));
+      return hits;
+    }
+    function renderFind() {
+      const box = document.getElementById('find-list'), sum = document.getElementById('find-summary'); if (!box || !sum) return;
+      const hits = findMatches(), shown = hits.slice(0, 150);
+      const live = hits.filter(t => !t.voided), total = live.reduce((a, t) => a + (Number(t.netAmount) || 0), 0);
+      const unpaid = live.filter(t => t.paymentMethod === 'Charge / A/R').reduce((a, t) => a + arRemaining(t), 0);
+      sum.innerHTML = `<span>${hits.length} found${hits.length > shown.length ? ` (showing newest ${shown.length})` : ''}</span><span class="font-mono">${formatPHP(total)}${unpaid > 0.004 ? ` <span class="text-rose-700 font-bold">· ${formatPHP(unpaid)} unpaid</span>` : ''}</span>`;
+      if (!shown.length) { box.innerHTML = '<p class="p-5 text-center text-slate-400">Nothing matches. Try fewer words, or clear the dates.</p>'; return; }
+      const esc2 = escHtml;
+      box.innerHTML = shown.map(t => {
+        const safeId = String(t.id).replace(/'/g, "\\'");
+        const tags = [];
+        if (t.voided) tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">Voided</span>');
+        if (t.paymentMethod === 'Charge / A/R' && !t.voided) { const r = arRemaining(t); tags.push(r > 0.004 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${formatPHP(r)} unpaid</span>` : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Paid</span>'); }
+        if (t.laterSi && t.laterSi.number) tags.push(`<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${esc2(t.laterSi.number)} issued later</span>`);
+        if (t.office) tags.push(`<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${esc2(t.office)}</span>`);
+        return `<div class="flex items-center gap-2 px-3 py-2 ${t.voided ? 'bg-rose-50/40' : ''}">
+          <div class="min-w-0 flex-1">
+            <p class="font-bold text-slate-800 truncate ${t.voided ? 'line-through text-rose-700' : ''}">${esc2(t.id)} <span class="font-normal text-slate-500">· ${esc2(t.detail || t.source)}</span></p>
+            <p class="text-[10px] text-slate-500">${esc2(t.date)} ${esc2(t.time || '')} · ${esc2(t.source)} · ${esc2(t.paymentMethod)}</p>
+            ${tags.length ? `<div class="flex flex-wrap gap-1 mt-0.5 text-[10px]">${tags.join('')}</div>` : ''}
+          </div>
+          <span class="font-mono font-extrabold text-slate-900 ${t.voided ? 'line-through' : ''}">${formatPHP(t.netAmount)}</span>
+          <button onclick="reprintTransaction('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Reprint"><i class="fa-solid fa-print"></i></button>
+          ${t.voided || t.source === 'Royalty' ? '' : `<button onclick="closeModal('find-modal');openEditTransactionModal('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Edit / Void / Invoice later"><i class="fa-solid fa-pen-to-square"></i></button>`}
+        </div>`;
+      }).join('');
+    }
+
     // ---- Service Invoice asked for days after an Order Slip sale ----
     // The sale and the money were already counted on the day of the Order Slip. The invoice is only the document, so it adds no sales and moves no cash.
     function canIssueSiLater(tx) {
-      if (!tx || tx.voided || tx.source !== 'Restaurant' || tx.siNumber || tx.laterSi) return false;
+      if (!tx || tx.voided || tx.siNumber || tx.laterSi) return false;
+      // Restaurant sales of any kind; hotel stays only when they were charged to a client and are still unpaid
+      if (tx.source === 'Hotel') return tx.paymentMethod === 'Charge / A/R' && (Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004;
+      if (tx.source !== 'Restaurant') return false;
       if (tx.paymentMethod === 'Charge / A/R') return (Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004;   // charged to a client and nothing paid yet
       return !/^(Employee Charge|Room Charge)$/.test(tx.paymentMethod || '');
     }
@@ -8889,7 +9054,8 @@
         pushToGoogleSheets('Transaction_SI_Later', { txn_id: tx.id, si_number: siTag, si_date: tx.laterSi.date, issued_by: tx.laterSi.by });
         closeModal('edit-tx-modal');
         try { renderSalesSummary(); } catch (e) {}
-        openOrderSlipReceipt({ ...tx, siNumber: siTag, id: `${tx.id} / ${siTag}` });
+        { const copy = { ...tx, siNumber: siTag, id: `${tx.id} / ${siTag}` };
+          if (tx.source === 'Hotel') openGuestFolioReceipt(copy); else openOrderSlipReceipt(copy); }
         showToast(`${siTag} issued for ${tx.id}. No sales or cash added today.`);
         setTimeout(prefetchNumbers, 400);
       });
@@ -8930,14 +9096,14 @@
           <div class="p-2.5 flex items-center justify-between gap-2">
             <div class="flex-1">
               <p class="font-bold text-slate-900">${item.name}</p>
-              <span class="font-mono text-[11px] text-slate-500">${formatPHP(item.price)} each</span>
+              <span class="font-mono text-[11px] text-slate-500">${item.unit === 'g' ? escHtml(item.rate || formatPHP(item.price) + ' per g') : formatPHP(item.price) + ' each'}</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="adjustEditTxItemQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold">
+              <button type="button" onclick="adjustEditTxItemQty(${idx}, ${item.unit === 'g' ? -50 : -1})" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold">
                 <i class="fa-solid fa-minus text-[10px]"></i>
               </button>
-              <span class="font-mono font-extrabold w-6 text-center">${item.qty}</span>
-              <button type="button" onclick="adjustEditTxItemQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-bold">
+              <span class="font-mono font-extrabold ${item.unit === 'g' ? 'min-w-[3.5rem]' : 'w-6'} text-center">${item.unit === 'g' ? item.qty + ' g' : item.qty}</span>
+              <button type="button" onclick="adjustEditTxItemQty(${idx}, ${item.unit === 'g' ? 50 : 1})" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-bold">
                 <i class="fa-solid fa-plus text-[10px]"></i>
               </button>
               <button type="button" onclick="adjustEditTxItemQty(${idx}, -${item.qty})" class="ml-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-[10px] font-bold transition" title="Cancel Dish">
@@ -8985,6 +9151,7 @@
       const reason = document.getElementById('edit-tx-reason').value.trim() || 'Amended order items';
       const tx = appState.transactions.find(t => t.id === editingTxDraft.id);
       if (!tx) return;
+      if (!tapLock('edittx', 2000)) return;
 
       const newGross = editingTxDraft.items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
       let newVatLess = 0;
@@ -9052,6 +9219,7 @@
         `Void Transaction ${tx.id}?`,
         `Cancel ${tx.id} (${formatPHP(tx.netAmount)})? It will remain visible as VOIDED in the audit log and be excluded from Sales, Cash Box, and A/R totals.`,
         () => {
+          if (tx.voided) return;
           tx.voided = true;
           tx.arStatus = 'Voided';
           tx.voidReason = `Voided by ${appState.cashier} (${getCurrentTimeStr()}): ${reason}`;
@@ -9253,7 +9421,7 @@
         .map(
           i => `
           <div class="flex justify-between text-[11px] py-0.5">
-            <span>${Math.round(Number(i.qty) * 100) / 100}x ${i.name}</span>
+            <span>${qtyTxt(i)} ${i.name}</span>
             <span class="font-mono">${formatPHP(i.price * i.qty)}</span>
           </div>
           ${i.note ? `<div class="text-[10px] text-slate-500 pl-3 italic">* ${i.note}</div>` : ''}
@@ -9995,7 +10163,7 @@
       const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
       const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
       const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-27' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
+      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-29' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
       showPrintPreviewModal('Print test', html, 'max-w-[380px]');
       printAsText();
     }
