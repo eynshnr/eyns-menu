@@ -281,7 +281,7 @@
             <button id="approval-btn" onclick="openApprovalCode()" class="hidden more-item" title="Owner: one-time code to approve a void or refund on a till"><i class="fa-solid fa-key"></i><span>Approval code</span></button>
             <div class="border-t border-stone-200 my-1"></div>
             <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="more-item" title="Pull latest data from Google Sheets"><i id="sheets-refresh-icon" class="fa-solid fa-arrows-rotate"></i><span>Sync now</span></button>
-            <button onclick="confirmResetDemoData()" class="more-item more-danger" title="Reset Local Cache & Re-Sync"><i class="fa-solid fa-rotate-right"></i><span>Reset local cache</span></button>
+            <button onclick="confirmResetLocalCache()" class="more-item more-danger" title="Reset Local Cache & Re-Sync"><i class="fa-solid fa-rotate-right"></i><span>Reset local cache</span></button>
           </div>
         </div>
       </div>
@@ -1702,7 +1702,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-29</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-30</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2783,15 +2783,6 @@
             });
         }
 
-        if (Array.isArray(payload.dailySummaries) && payload.dailySummaries.length > 0) {
-          const today = getTodayDateStr();
-          const todayRow = payload.dailySummaries.find(s => formatAnyDate(s.business_date) === today);
-          if (todayRow && todayRow.opening_fund !== '' && todayRow.opening_fund !== undefined) {
-            const cleanFund = parseFloat(String(todayRow.opening_fund).replace(/[^0-9.-]/g, ''));
-            // (Old versions read the opening float back from the sheet here. It is now carried from the day before.)
-          }
-        }
-
         if (Array.isArray(payload.clientAccounts)) {   // the sheet is the master list: after Start Fresh it is empty, and this device must empty its copy too
           appState.clientAccounts = payload.clientAccounts.map((c, idx) => ({
             id: String(c.id || c.client_id || `CLI-${String(idx + 1).padStart(3, '0')}`),
@@ -2868,7 +2859,9 @@
     const eynsSso = (() => {
       const K = 'eyns_sso_v1';
       const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
-      const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+      // An owner's sign-in lives in one tab only. When a tile on the Apps page is tapped, the page leaves it here for a few seconds so the app that opens (even in its own window) can pick it up and sign in without asking again.
+    const adopt = () => { try { const h = JSON.parse(localStorage.getItem('eyns_sso_handoff') || 'null'); if (!h) return; localStorage.removeItem('eyns_sso_handoff'); if (h.until > Date.now() && h.v && h.v.who && !rd(sessionStorage)) sessionStorage.setItem(K, JSON.stringify(h.v)); } catch (e) {} };
+    const read = () => { adopt(); let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
       return {
         read,
         get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
@@ -3718,7 +3711,6 @@
       const foodPct = fbRev > 0 ? ((r.cogs) / fbRev * 100).toFixed(1) + '%' : 'n/a';
       const prime = r.totalRev > 0 ? ((r.cogs + r.payroll) / r.totalRev * 100).toFixed(1) + '%' : 'n/a';
       const labor = r.totalRev > 0 ? (r.payroll / r.totalRev * 100).toFixed(1) + '%' : 'n/a';
-      const employeeShare = Math.max(0, r.remitted - (Number(r.inp.empContrib) || 0));
       return `<table style="width:100%;border-collapse:collapse;font-size:12px">
         <tr><td style="padding:2px 6px;font-weight:800;font-size:14px">EYNS Hotel &amp; Restaurant</td><td colspan="2" style="text-align:right;color:#64748b">${escHtml(r.m)}</td></tr>
         <tr><td colspan="3" style="padding:0 6px 4px;color:#64748b">Income statement for the month. Amounts in pesos; percentages are of total revenue.</td></tr>
@@ -3783,7 +3775,7 @@
       el.classList.remove('flex');
     }
 
-    function confirmResetDemoData() {
+    function confirmResetLocalCache() {
       showConfirmDialog(
         'Reset Local Cache & Re-Sync?',
         readOutbox().length
@@ -5267,7 +5259,6 @@
     const SUPPLIER_TYPES = ['Meat & Seafood', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Utilities'];
     const canonCat = c => { c = String(c || '').trim(); if (!c) return ''; return CAT_LEGACY[c.toLowerCase()] || c; };
     const catNeedsSupplier = c => SUPPLIER_TYPES.includes(canonCat(c));
-    const PURCHASE_TYPES = CAT_TREE.reduce((a, g) => a.concat(g.types), []);
     // A real supplier sells us goods or services. SSS, PhilHealth, Pag-IBIG and personal payments are not suppliers.
     const NOT_SUPPLIER_NAME = /\b(sss|philhealth|phil health|pag-?ibig|hdmf|bir|bureau of internal|personal|owner)\b/i;
     function isRealSupplier(x) {
@@ -5328,7 +5319,6 @@
     // =========================================================================
     const pk = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const clock2min = s => { const m = String(s || '').match(/(\d{1,2}):(\d{2})\s*([ap]m)?/i); if (!m) return 0; let h = Number(m[1]); const ap = (m[3] || '').toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; return h * 60 + Number(m[2]); };
-    const dlOptions = () => { const names = Object.values(inventoryModel().products).map(p => p.name).sort(); return names.map(n => `<option value="${escHtml(n)}"></option>`).join(''); };
     function lineRowHtml() {
       const inp = 'px-2 py-1.5 text-xs rounded-lg border border-stone-300 focus:border-emerald-700 focus:outline-none';
       return `<div class="ln-row border border-stone-200 rounded-lg p-1.5 bg-white">
@@ -9670,7 +9660,6 @@
       const cell = (v, right, extra) => `<td style="${bd}${right ? 'text-align:right;font-family:monospace;' : ''}${extra || ''}">${v}</td>`;
       const block = (title, heads, rows, totals, minRows) => {
         const blank = Math.max(0, (minRows || 4) - rows.length);
-        const colN = heads.length;
         const body = rows.join('') + Array.from({ length: blank }, () => `<tr>${heads.map(() => cell('&nbsp;')).join('')}</tr>`).join('');
         const tot = totals ? `<tr style="font-weight:700;background:#eee">${totals.map((v, i) => cell(v, i > 0)).join('')}</tr>` : '';
         return `<div><div style="text-align:center;font-weight:700;font-size:10px;margin:2px 0">${title}</div><table style="width:100%;border-collapse:collapse"><thead><tr>${heads.map(h => `<th style="${bd}background:#eee;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${body}${tot}</tbody></table></div>`;
@@ -9909,7 +9898,6 @@
       const boxMgmtOut = document.getElementById('box-mgmt-out').textContent;
       const boxExpected = document.getElementById('box-expected-cash').textContent;
       const variance = document.getElementById('box-variance').textContent;
-      const catListHtml = document.getElementById('sec4-category-list').innerHTML;
 
       const html = `
         <div class="text-xs text-slate-900 space-y-4">
@@ -10027,7 +10015,6 @@
       _lastPrintKind = /max-w-\[(3\d\d|4[0-4]\d)px\]/.test(widthClass) ? 'receipt' : 'report';
       { const sel = document.getElementById('paper-select'); if (sel) { sel.value = paperMode; sel.parentElement.classList.toggle('hidden', _lastPrintKind !== 'receipt'); } const pb = document.getElementById('print-pic-btn'); if (pb) pb.classList.toggle('hidden', _lastPrintKind !== 'receipt'); }
       paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full shrink-0 ${widthClass}${_lastPrintKind === 'receipt' && paperMode === '80' ? ' thermal-preview' : ''}`;
-      { const bs = document.getElementById('bt-size'); if (bs) { let v = ''; try { v = localStorage.getItem('eyns_bt_w') || ''; } catch (e) {} if (v) bs.value = v; } }
       syncPaperLenUi();
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
@@ -10157,16 +10144,6 @@
       printAsText();
     }
     function printAsText() { applyPaperStyle(_lastPrintKind === 'receipt'); window.print(); }
-    /** A test slip that shows, on paper, what the tablet's print service really does with the page (page width, ruler bars, text sizes). Print it and send a photo. */
-    function printTestSheet() {
-      const lad = [150, 200, 250, 300, 400, 600, 800].map(n => `<div class="lad lad${n}">page is at least ${n} px wide</div>`).join('');
-      const css = '<style>.lad{display:none;font-size:10px}' + [150, 200, 250, 300, 400, 600, 800].map(n => `@media print and (min-width:${n}px){.lad${n}{display:block}}`).join('') + '</style>';
-      const txt = [8, 11, 14, 18].map(n => `<div style="font-family:monospace;font-size:${n}px;white-space:nowrap;overflow:hidden">${n}px 0123456789012345678901234567890123456789</div>`).join('');
-      const bar = (w, t) => `<div style="width:${w};border:1px solid #000;background:#ddd;font-size:11px;text-align:center;margin:3px 0;box-sizing:border-box">${t}</div>`;
-      const html = css + '<div style="font-family:monospace;font-size:11px"><b>PRINT TEST ' + 'build pr-29' + '</b>' + bar('100%', 'bar 100% of page width') + bar('72mm', 'bar 72 mm') + bar('64mm', 'bar 64 mm') + bar('40mm', 'bar 40 mm') + txt + '<div style="margin-top:4px">Layout check:</div>' + lad + '</div>';
-      showPrintPreviewModal('Print test', html, 'max-w-[380px]');
-      printAsText();
-    }
     /** Prints the slip exactly as the preview shows it, as one picture the width of the roll. The tablet's print service cannot cut it off or re-flow it. */
     /** The slip as a picture drawn narrow (bw px), so on an 80 mm roll its text is a normal receipt size. A picture always fills the page width, so no print service can shrink the text. */
     async function rollPictureBlob(bw) {
@@ -10186,81 +10163,6 @@
       } catch (e) { showToast('Could not make the picture here. Use Print Now.', 'warning'); }
     }
 
-    // ---- DIRECT BLUETOOTH PRINT (no Android print window, so nothing can scale it) ----
-    // The slip is drawn as a picture 576 dots wide (the full 72 mm printing width of an 80 mm roll) and sent as ESC/POS raster data over Bluetooth Low Energy.
-    let _btDev = null, _btChar = null;
-    const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb',
-      'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ae30-0000-1000-8000-00805f9b34fb', '00001800-0000-1000-8000-00805f9b34fb', '0000180a-0000-1000-8000-00805f9b34fb'];
-    async function btFindWritable(server) {
-      let best = null;
-      for (const svc of await server.getPrimaryServices()) {
-        let chars = []; try { chars = await svc.getCharacteristics(); } catch (e) {}
-        for (const c of chars) { const p = c.properties; if (p.write || p.writeWithoutResponse) { if (!best || (p.writeWithoutResponse && !best.properties.writeWithoutResponse)) best = c; } }
-      }
-      return best;
-    }
-    async function btConnect() {
-      if (!navigator.bluetooth) throw new Error('nobt');
-      if (_btChar && _btDev && _btDev.gatt.connected) return _btChar;
-      if (!_btDev) _btDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
-      _btDev.addEventListener('gattserverdisconnected', () => { _btChar = null; });
-      const server = await _btDev.gatt.connect();
-      _btChar = await btFindWritable(server);
-      if (!_btChar) { try { _btDev.gatt.disconnect(); } catch (e) {} _btDev = null; throw new Error('nochar'); }
-      return _btChar;
-    }
-    /** Turns the receipt picture into ESC/POS bytes: reset, raster image in bands, feed, cut. */
-    async function receiptEscPos(blob) {
-      const bmp = await createImageBitmap(blob), W = 576, H = Math.max(1, Math.round(bmp.height * W / bmp.width));
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, W, H);
-      const px = ctx.getImageData(0, 0, W, H).data, bpr = W / 8, out = [0x1B, 0x40];
-      for (let y0 = 0; y0 < H; y0 += 128) {
-        const h = Math.min(128, H - y0); out.push(0x1D, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, h & 255, h >> 8);
-        for (let y = y0; y < y0 + h; y++) for (let bx = 0; bx < bpr; bx++) { let byte = 0; for (let k = 0; k < 8; k++) { const i = (y * W + bx * 8 + k) * 4; const g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; if (g < 150) byte |= 0x80 >> k; } out.push(byte); }
-      }
-      out.push(0x1B, 0x64, 4, 0x1D, 0x56, 0x42, 0x00);
-      return { bytes: new Uint8Array(out), W, H };
-    }
-    async function btSend(ch, bytes) {
-      let size = 120;
-      for (let i = 0; i < bytes.length;) {
-        const part = bytes.slice(i, i + size);
-        try { if (ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); i += part.length; }
-        catch (e) { if (size > 20) { size = 20; continue; } throw e; }
-        if ((i / size) % 4 === 0) await new Promise(r => setTimeout(r, 12));
-      }
-    }
-    async function printViaBluetooth() {
-      const btn = document.getElementById('print-bt-btn');
-      showToast('Bluetooth print: starting…', 'warning');
-      if (!navigator.bluetooth) { showToast('This browser cannot use Bluetooth printers (needs Chrome on Android, from the https address). Browser: ' + String(navigator.userAgent).slice(0, 70), 'error'); return; }
-      try {
-        if (btn) btn.disabled = true;
-        // Connect FIRST: Chrome only opens the printer list straight after a tap.
-        showToast(_btChar ? 'Printer already connected.' : 'Choose the printer from the list…', 'warning');
-        const ch = await btConnect();
-        showToast('Connected. Drawing the slip…', 'warning');
-        const bw = Number((document.getElementById('bt-size') || {}).value) || 288;
-        // Draw the slip narrow (bw px) so that 576 printer dots / bw = a big enough scale: text comes out at a normal receipt size, not shrunk.
-        const src = document.getElementById('receipt-preview-paper'), wrap = document.createElement('div');
-        wrap.style.cssText = 'position:fixed;left:-9999px;top:0;background:#fff;';
-        const el = src.cloneNode(true); el.removeAttribute('id');
-        el.style.cssText = `width:${bw}px;max-width:none;padding:6px;border:0;box-shadow:none;margin:0;background:#fff;`;
-        wrap.appendChild(el); document.body.appendChild(wrap);
-        let blob; try { blob = await receiptPictureBlob('image/png', 1, { el, outW: 576 }); } finally { wrap.remove(); }
-        const { bytes } = await receiptEscPos(blob);
-        showToast('Sending to the printer…', 'warning');
-        await btSend(ch, bytes);
-        showToast('Sent to the printer.');
-      } catch (e) {
-        const m = String((e && e.message) || e);
-        if (e && e.name === 'NotFoundError') showToast('No printer chosen, or none found. Switch the printer on, turn its Bluetooth on, and try again.', 'warning');
-        else if (m === 'nochar') showToast('That device has no print channel for the browser. This printer may use classic Bluetooth only.', 'error');
-        else showToast('Could not print over Bluetooth: ' + m.slice(0, 120), 'error');
-        _btChar = null;
-      } finally { if (btn) btn.disabled = false; }
-    }
     window.addEventListener('afterprint', () => {
       applyPaperStyle(false);
       const pa = document.getElementById('print-area'), pv = document.getElementById('receipt-preview-paper');
