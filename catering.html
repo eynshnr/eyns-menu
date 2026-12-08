@@ -1083,7 +1083,9 @@
     const eynsSso = (() => {
       const K = 'eyns_sso_v1';
       const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
-      const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+      // An owner's sign-in lives in one tab only. When a tile on the Apps page is tapped, the page leaves it here for a few seconds so the app that opens (even in its own window) can pick it up and sign in without asking again.
+    const adopt = () => { try { const h = JSON.parse(localStorage.getItem('eyns_sso_handoff') || 'null'); if (!h) return; localStorage.removeItem('eyns_sso_handoff'); if (h.until > Date.now() && h.v && h.v.who && !rd(sessionStorage)) sessionStorage.setItem(K, JSON.stringify(h.v)); } catch (e) {} };
+    const read = () => { adopt(); let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
       return {
         read,
         get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
@@ -1159,10 +1161,8 @@
     function getPosActor() {
       let a = '';
       try { a = localStorage.getItem(POS_ACTOR_KEY) || ''; } catch (e) {}
-      if (!a) {
-        a = (window.prompt('Your name (recorded on every change you make, for the audit trail):') || '').trim();
-        if (a) { try { localStorage.setItem(POS_ACTOR_KEY, a); } catch (e) {} }
-      }
+      // No pop-up asking for a name: the signed-in account is the audit name. If nobody is signed in yet, use the last username used on this device.
+      if (!a) { try { a = localStorage.getItem('eyns_sso_username') || localStorage.getItem('eyns_pos_last_username') || ''; } catch (e) {} }
       return a || 'Unknown';
     }
 
@@ -1722,10 +1722,6 @@
       const [discountAmount, setDiscountAmount] = useState(() => draft.discountAmount || 0);
       const [taxRatePercent, setTaxRatePercent] = useState(() => draft.taxRatePercent || 0);
       const [payments, setPayments] = useState(() => draft.payments || []);
-      const [newPayDate, setNewPayDate] = useState(() => localIsoDate());
-      const [newPayMethod, setNewPayMethod] = useState('GCash / Bank Transfer');
-      const [newPayRef, setNewPayRef] = useState('');
-      const [newPayAmount, setNewPayAmount] = useState('');
 
       // Final Section: PO / LGU Tracking
       const [isPoOpen, setIsPoOpen] = useState(() => Boolean(draft.poNumber || draft.poApprovedBudget || draft.poNotes));
@@ -1756,11 +1752,6 @@
         const n = wizSteps[Math.max(0, Math.min(wizSteps.length - 1, wizIndex + d))];
         setWiz(n.key);
         try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
-      };
-      const gotoBilling = () => {
-        setActiveTab('builder');
-        setHubTab('billing');
-        setPreviewMode('client');
       };
 
       const stepNumbers = useMemo(() => {
@@ -3111,9 +3102,6 @@
       const [authInfo, setAuthInfo] = useState({ authRequired: false, setupNeeded: false, known: false });
       const [formDlg, setFormDlg] = useState(null);
       const formResolveRef = useRef(null);
-      const [isStaffOpen, setIsStaffOpen] = useState(false);
-      const [staffList, setStaffList] = useState([]);
-      const [staffLoading, setStaffLoading] = useState(false);
       const builderDeviceId = (() => { try { let v = localStorage.getItem('eyns_builder_device_id'); if (!v) { v = 'BLD-' + Math.random().toString(36).slice(2, 8).toUpperCase(); localStorage.setItem('eyns_builder_device_id', v); } return v; } catch (e) { return 'BLD-TEMP'; } })();
       const [payDevice, setPayDevice] = useState({ id: '', name: '' });
       // Payments are taken on the designated POS tablet only (the cashbox is there). Until one is designated, any device may record.
@@ -3521,18 +3509,12 @@
       // ---- Process flow bar: Quote -> Confirmed -> BEO -> Billed -> Paid ----
       const flowConfirmed = quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid';
       const flowArRow = (posData.arLedger || []).find(r => String(r.txn_id) === String(docNumber));
-      const flowPosted = Boolean(eventPosting);
       const flowPaid = quoteStatus === 'Fully Paid' || (eventPosting && eventPosting.mode === 'fully_paid') || Boolean(flowArRow && /^(paid|overpaid)/i.test(String(flowArRow.status || '')));
       const flowBeoStarted = [beoWorksheets.styling, beoWorksheets.catering].some(w => w && (
         Object.keys(w.checkedItems || {}).length > 0 ||
         (w.tools || []).some(t => String(t.item || '').trim()) ||
         (w.prepCrew || []).some(t => String(t.staff || '').trim())
       )) || Object.values(beoTeamNotes || {}).some(v => String(v || '').trim());
-      const openBeo = () => {
-        if (!flowConfirmed) { showToast('Mark the deal as Confirmed first. Then the BEO is ready.'); return; }
-        setPreviewMode('beo');
-        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
-      };
       const openThisClientLedger = () => {
         const owner = posLedger.find(x => String(x.id) === String(posAccountId));
         if (owner) setLedgerExpanded(owner.key);
@@ -4229,19 +4211,6 @@
         lines.push(`⏳ Valid until ${formatPrettyDate(quoteValidUntilDate)}. Thank you!`);
         copyTextFallback(lines.join('\n'));
         showToast('Messenger / Viber quote summary copied!');
-      };
-
-      const handleAddPayment = e => {
-        e.preventDefault();
-        const amt = parseNumericAmount(newPayAmount);
-        if (amt <= 0) return;
-        setPayments(prev => [
-          ...prev,
-          { id: `pay_${Date.now()}`, date: newPayDate || todayIsoDate, method: newPayMethod, reference: newPayRef.trim() || 'Official Receipt', amount: amt }
-        ]);
-        setNewPayAmount('');
-        setNewPayRef('');
-        showToast('Payment entry recorded.');
       };
 
       const handleDownloadJpeg = async () => {
