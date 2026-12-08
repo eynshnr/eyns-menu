@@ -329,10 +329,10 @@ const eynsSso = (() => {
     put(who, role, parts) {
       who = String(who || '').trim().toLowerCase(); if (!who) return;
       let b = read(); if (!b || b.who !== who) b = { who: who };
-      if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : role;
+      if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
       Object.assign(b, parts); const s = JSON.stringify(b);
       try { sessionStorage.setItem(K, s); } catch (e) {}
-      try { if (b.role === 'owner') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
     },
     clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
   };
@@ -390,7 +390,7 @@ async function apiGet0(action, params) {
 // ============================================================ start, sign-in
 function start() {
   API = lsGet(URL_KEY) || DEFAULT_API; TOKEN = ssGet('eyns_emp_tok');
-  if (!TOKEN) { const s = eynsSso.get('emp'); if (s) { TOKEN = s.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', s.name || ''); } }   // signed in from the Apps page
+  if (!TOKEN) { const s = eynsSso.get('emp'); if (s) { TOKEN = s.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', s.name || ''); try { ssSet('eyns_emp_role', (eynsSso.read() || {}).role || ''); } catch (e) {} } }   // signed in from the Apps page
   ['screen-setup', 'screen-login', 'screen-app'].forEach(i => $(i).classList.add('hidden'));
   if (!API) { $('screen-setup').classList.remove('hidden'); return; }
   if (!TOKEN) { $('screen-login').classList.remove('hidden'); return; }
@@ -404,8 +404,8 @@ async function doLogin(ev) {
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', data: { name: $('lg-name').value.trim(), pin: $('lg-pin').value } }) });
     const out = await r.json();
     if (!out.ok) { toast(out.error || 'Could not sign in.', true); return; }
-    TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name);
-    try { eynsSso.put($('lg-name').value, 'owner', { name: out.user.name, emp: { token: out.token, name: out.user.name, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {}
+    TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name); ssSet('eyns_emp_role', (out.user && out.user.role) || 'owner');
+    try { eynsSso.put($('lg-name').value, (out.user && out.user.role) || 'owner', { name: out.user.name, emp: { token: out.token, name: out.user.name, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {}
     $('lg-pin').value = ''; start();
   } catch (e) { toast('No connection, or the address is wrong.', true); } finally { busy(false, '', true); }
 }
@@ -520,8 +520,8 @@ async function confirmDecide() {
   schedChanges = []; await loadSchedChanges(); TAB_AT.ros = Date.now(); renderRoster(); await loadRequests();
 }
 // ---- one account per person: the same username and PIN open every app. The role says which apps. ----
-const ROLE_LABEL = { staff: 'Staff: employee portal only (cook, all-around, ...)', cashier: 'Cashier: POS and employee portal', sales: 'Sales: quotation builder and employee portal', owner: 'Owner: everything' };
-const ROLE_SHORT = { staff: 'Portal only', cashier: 'Cashier', sales: 'Sales', owner: 'Owner' };
+const ROLE_LABEL = { staff: 'Staff: employee portal only (cook, all-around, ...)', cashier: 'Cashier: POS and employee portal', sales: 'Sales: quotation builder and employee portal', manager: 'Manager: everything except Start Fresh, choosing the POS tablet and owner accounts', owner: 'Owner: everything' };
+const ROLE_SHORT = { staff: 'Portal only', cashier: 'Cashier', sales: 'Sales', manager: 'Manager', owner: 'Owner' };
 let OTHERS = [], ACCM = null;
 function openAcct(i) {
   const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
@@ -538,7 +538,7 @@ function renderAcct() {
   $('pin-body').innerHTML = `<h3 style="margin:0 0 4px">${m.nameEdit ? 'New account' : 'Account for ' + esc(m.who)}</h3>
     <div class="note">One username and PIN for every app. The choice below decides which apps this person can open.</div>
     ${m.nameEdit ? `<label style="display:block;margin-top:10px"><b>Full name</b><input id="ac-name" value="${esc(m.who)}" autocomplete="off" oninput="ACCM.who=this.value" ${inp}></label>` : ''}
-    <label style="display:block;margin-top:10px"><b>Can open</b><select id="ac-role" onchange="ACCM.role=this.value" ${inp}>${Object.keys(ROLE_LABEL).map(k => `<option value="${k}" ${m.role === k ? 'selected' : ''}>${esc(ROLE_LABEL[k])}</option>`).join('')}</select></label>
+    <label style="display:block;margin-top:10px"><b>Can open</b><select id="ac-role" onchange="ACCM.role=this.value" ${inp}>${Object.keys(ROLE_LABEL).filter(k => !(ssGet('eyns_emp_role') === 'manager' && (k === 'owner' || k === 'manager'))).map(k => `<option value="${k}" ${m.role === k ? 'selected' : ''}>${esc(ROLE_LABEL[k])}</option>`).join('')}</select></label>
     <label style="display:block;margin-top:10px"><b>Username</b><input id="ac-user" value="${esc(m.username)}" placeholder="for example: ana" autocapitalize="none" spellcheck="false" autocomplete="off" oninput="ACCM.username=this.value.trim().toLowerCase()" ${inp}></label>
     <div class="note" style="margin-top:2px">Short, no spaces: 3 to 20 letters or numbers. Leave it empty to use their first name.</div>
     <label style="display:block;margin-top:10px"><b>${m.exists ? 'New PIN (leave empty to keep the old one)' : 'PIN'}</b><input id="ac-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" oninput="ACCM.pin=this.value.replace(/\\D/g,'');this.value=ACCM.pin" onkeydown="if(event.key==='Enter')saveAcct()" ${inp}></label>
