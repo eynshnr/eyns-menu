@@ -1757,7 +1757,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-56</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-57</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -9706,7 +9706,23 @@
     // ---- EVENTS BOARD (read-only): events confirmed in the Events Builder. Edit them there. ----
     let evb = { mode: 'list', month: '', day: '' };
     const EVB_ACTIVE = ['Confirmed', 'Fully Paid'];
-    const evbHeld = e => (appState.collections || []).filter(c => String(c.notes || '').includes(e.id) && !/void|refund/i.test(String(c.status || ''))).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+    // A collection belongs to an event when its notes carry the quote number as a whole word (Q-1 must not match Q-12).
+    const evbTagged = (c, e) => { const id = String(e.id || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return !!id && new RegExp('(^|[^A-Za-z0-9-])' + id + '(?![A-Za-z0-9-])').test(String(c.notes || '')); };
+    const evbHeld = e => (appState.collections || []).filter(c => evbTagged(c, e) && !/void|refund/i.test(String(c.status || ''))).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+    // The money taken for an event, newest last, with a Void / refund button on each held one.
+    function evbCollectionsHtml(e) {
+      const list = (appState.collections || []).filter(c => evbTagged(c, e) && !/^Collection Refund$/i.test(String(c.type || '')) && !(Number(c.amount) < 0));
+      if (!list.length) return '';
+      const sid = x => String(x).replace(/'/g, "\\'");
+      return `<div class="mt-1.5 rounded-lg border border-stone-200 divide-y divide-stone-100 text-[10px]">${list.map(c => {
+        const st = String(c.status || ''), voided = /^(voided|refunded)/i.test(st), used = /^(converted|applied)/i.test(st);
+        const tail = colVoidable(c) ? `<button type="button" onclick="colVoid('${sid(c.id)}')" class="shrink-0 px-2 py-1 rounded-md border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold">Void / refund</button>`
+          : voided ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Voided</span>`
+          : used ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Applied to bill</span>`
+          : `<span class="shrink-0 px-1.5 py-0.5 rounded bg-stone-100 text-slate-600 font-bold">${escHtml(st)}</span>`;
+        return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 ${voided ? 'text-slate-400' : ''}"><span class="min-w-0 ${voided ? 'line-through' : ''}">${escHtml(c.id)} · ${escHtml(c.basis || 'Collection')} · <b class="font-mono">${formatPHP(c.amount)}</b>${c.method ? ' · ' + escHtml(c.method) : ''} · ${escHtml(prettyDay(c.date))}</span>${tail}</div>`;
+      }).join('')}</div>`;
+    }
     const evbBilled = e => Boolean(e.billed) || (typeof findTx === 'function' && Boolean(findTx(e.id)));
     function evbClashesOf(e, all) {
       if (!e.venueKey || EVB_ACTIVE.indexOf(e.status) === -1) return [];
@@ -9741,6 +9757,7 @@
           ${cancelled ? '' : `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-700 font-semibold">Total ${formatPHP(e.total)}</span><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Collected ${formatPHP(held)}</span>${e.status === 'Fully Paid' ? '' : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Balance ${formatPHP(bal)}</span>`}${billed ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Billed</span>' : ''}`}
           ${clash.length ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">Venue clash with ${escHtml(clash.map(c => c.id).join(', '))}</span>` : ''}
         </div>
+        ${evbCollectionsHtml(e)}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
         </div>`;
@@ -9808,7 +9825,7 @@
     // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
     function evbDeposits(e) {
       const acct = evbAccount(e), nm = String((acct && acct.name) || '').toLowerCase().trim();
-      return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (String(c.notes || '').includes(e.id) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
+      return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (evbTagged(c, e) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
         .map(c => ({ id: String(c.id), amount: Number(c.amount) || 0, date: c.date, basis: c.basis || c.type || 'Payment', method: c.method || '', linked: String(c.notes || '').includes(e.id) }));
     }
     function evbPull(id) {
