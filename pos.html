@@ -1498,10 +1498,10 @@
         </div>
 
         <div id="ci-pay-box" class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
-          <p class="font-bold text-slate-800">Room payment</p>
+          <p class="font-bold text-slate-800">How is the room billed? *</p>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="ci-pay-later" onclick="ciSetPay(false)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Pay later<span class="block text-[11px] font-medium opacity-80">Charged to the room</span></button>
-            <button type="button" id="ci-pay-now" onclick="ciSetPay(true)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Already paid<span class="block text-[11px] font-medium opacity-80">Guest pays the room now</span></button>
+            <button type="button" id="ci-pay-later" onclick="ciSetPay(false)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Charge to room<span class="block text-[11px] font-medium opacity-80">Guest pays at check-out</span></button>
+            <button type="button" id="ci-pay-now" onclick="ciSetPay(true)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Pay now<span class="block text-[11px] font-medium opacity-80">Guest pays the room today</span></button>
           </div>
           <div id="ci-paynow-row" class="hidden grid grid-cols-2 gap-3 items-end">
             <div>
@@ -1515,7 +1515,8 @@
               </select>
             </div>
           </div>
-          <p id="ci-paynow-note" class="hidden text-[11px] text-emerald-900/80 leading-snug">The room is sold and paid now, and an invoice number is asked for. The guest stays checked in, so food can still be charged to the room and settled at check-out.</p>
+          <p id="ci-later-note" class="hidden text-[11px] text-slate-600 leading-snug">The room is sold now on an order slip and charged to the folio. It shows as unpaid until the guest settles it, at check-out or earlier with "Room paid now". The invoice is issued when it is settled. Optional: take an advance deposit below.</p>
+          <p id="ci-paynow-note" class="hidden text-[11px] text-emerald-900/80 leading-snug">The money is counted as a sale today and the guest gets an Order Slip. If the guest asks for a Service Invoice, add it from the room folio (Add invoice) while they are checked in. It can cover one payment or several.</p>
         </div>
 
         <div id="ci-dep-box" class="grid grid-cols-2 gap-3">
@@ -1601,7 +1602,8 @@
             <button type="button" onclick="printRoomPortfolioInHouse()" class="text-[11px] font-bold text-slate-800 bg-white hover:bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-300 transition mr-1"><i class="fa-solid fa-print"></i> Portfolio</button>
             <button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1">+ Extend stay</button>
             <button type="button" onclick="shortenRoomStay()" class="text-[11px] font-bold text-rose-900 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition mr-1" title="Owner only">Leave early</button>
-            <button type="button" onclick="payRoomNow()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="The guest pays the room now. They stay checked in, so food can still be charged to the room.">Room paid now</button>
+            <button type="button" id="folio-si-btn" onclick="openFolioSiModal()" class="hidden text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1" title="The guest asked for a Service Invoice for room payments already made. No sales or cash are added.">Add invoice</button>
+            <button type="button" id="folio-payroom-btn" onclick="payRoomNow()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="The guest pays the room now. They stay checked in, so food can still be charged to the room.">Room paid now</button>
             <button type="button" onclick="receiveRoomPayment()" class="text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition mr-1">
               + Payment received
             </button>
@@ -1680,6 +1682,7 @@
         </button>
         <div class="flex gap-2">
           <button type="button" onclick="closeModal('folio-modal')" class="px-4 py-2.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 text-xs font-bold">Close</button>
+          <label id="folio-cover-row" class="hidden flex items-center gap-1.5 text-[11px] font-bold text-sky-900 bg-sky-50 border border-sky-200 px-2.5 py-2 rounded-xl cursor-pointer" title="Only used when an invoice is issued at check-out. It adds no sales and no cash."><input type="checkbox" id="folio-cover-si" checked class="w-4 h-4 accent-sky-800" /> <span id="folio-cover-txt">Include room payments already made</span></label>
           <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 bg-white border border-stone-300 px-2.5 py-2 rounded-xl cursor-pointer" title="Untick to check out with an Order Slip only. No Service Invoice number is used.">
             <input type="checkbox" id="folio-si-toggle" checked onchange="setFolioSi(this.checked)" class="w-4 h-4 accent-emerald-800" /> Issue SI
           </label>
@@ -1784,7 +1787,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-69</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-75</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2348,6 +2351,23 @@
   </div>
 
   <!-- Void a held reservation fee / downpayment and give the money back -->
+  <div id="folio-si-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
+      <div class="bg-emerald-900 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Add a Service Invoice</h3><p id="fsi-sub" class="text-[11px] text-emerald-200 truncate"></p></div>
+        <button type="button" data-close onclick="closeModal('folio-si-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-slate-600">Tick the room payments the guest wants an invoice for. These were already counted as sales and the money is already received, so this adds <b>no sales and no cash</b>. It only attaches the invoice number.</p>
+        <div id="fsi-list" class="space-y-1.5"></div>
+        <div id="fsi-mode-box" class="rounded-xl bg-stone-50 border border-stone-200 p-2.5 space-y-1.5">
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="one" checked class="accent-emerald-800" /> One invoice for everything ticked</label>
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="each" class="accent-emerald-800" /> A separate invoice for each payment</label>
+        </div>
+        <button type="button" onclick="folioSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
+      </div>
+    </div>
+  </div>
   <div id="col-void-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-rose-900 text-white px-5 py-3.5 flex items-start justify-between gap-3">
@@ -3020,7 +3040,7 @@ const eynsPush = (() => {
               time: extractTimeFromTimestamp(t.timestamp),
               source: String(t.source || 'Restaurant'),
               subType: String(t.order_type || 'Dine-In'),
-              salesClassification: (isTakeoutOnly || (['Royalty', 'Hotel'].includes(String(t.source)) && !siCol && !/SI-/i.test(txnId))) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
+              salesClassification: (isTakeoutOnly || (['Royalty', 'Hotel'].includes(String(t.source)) && !siCol && !t.si_later_number && !/SI-/i.test(txnId))) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
               siNumber: siCol || (txnId.match(/SI-\d+/i) || [''])[0],
               siTyped: !!siCol,
               laterSi: t.si_later_number ? { number: String(t.si_later_number), date: formatAnyDate(t.si_later_date), by: '' } : null,
@@ -7850,7 +7870,7 @@ const eynsPush = (() => {
       document.getElementById('ci-nights').value = rec ? (rec.nights || 1) : 1;
       const inDate = document.getElementById('ci-checkin-date');
       inDate.min = todayStr; inDate.value = date || todayStr;
-      document.getElementById('ci-deposit').value = 0; _ciPayNow = false;
+      document.getElementById('ci-deposit').value = 0; _ciPayNow = null;
       document.getElementById('ci-key').value = 200; document.getElementById('ci-key-method').value = 'Cash';
       document.getElementById('ci-res-status').value = rec ? rec.status : 'Confirmed';
       const banner = document.getElementById('ci-res-banner');
@@ -7908,7 +7928,7 @@ const eynsPush = (() => {
     }
 
     // "Already paid" at check-in. Pay later = the room is charged to the folio. Already paid = sold and paid now. Either way it sits on the folio.
-    let _ciPayNow = false;
+    let _ciPayNow = null;   // null = not chosen yet. The cashier must pick Charge to room or Pay now before checking in.
     function ciRoomDue() {
       const room = appState.rooms.find(r => r.number === document.getElementById('ci-room-number').value); if (!room) return 0;
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
@@ -7916,19 +7936,21 @@ const eynsPush = (() => {
       const rec = rsvFind(document.getElementById('ci-res-id').value);
       return Math.max(0, Math.round(((room.rate + extraBeds * 400) * nights - (rec ? (rec.depositTotal || 0) : 0)) * 100) / 100);
     }
-    function ciSetPay(on) { _ciPayNow = !!on; ciSyncPay(); }
+    function ciSetPay(on) { if (_ciPayNow === true && !on) document.getElementById('ci-deposit').value = 0; _ciPayNow = !!on; ciSyncPay(); }
     function ciSyncPay() {
       const arrival = (document.getElementById('ci-checkin-date') || {}).value || '';
       const future = arrival > getTodayDateStr();
       const box = document.getElementById('ci-pay-box'); if (!box) return;
       box.classList.toggle('hidden', future);
-      const on = _ciPayNow && !future;
+      const on = _ciPayNow === true && !future, later = _ciPayNow === false && !future;
       document.getElementById('ci-paynow-row').classList.toggle('hidden', !on);
       document.getElementById('ci-paynow-note').classList.toggle('hidden', !on);
-      document.getElementById('ci-dep-box').classList.toggle('hidden', on);
+      document.getElementById('ci-later-note').classList.toggle('hidden', !later);
+
+      document.getElementById('ci-dep-box').classList.toggle('hidden', !future && !later);
       const act = 'border-emerald-700 bg-emerald-700 text-white', idle = 'border-stone-300 bg-white text-slate-700 hover:bg-stone-50';
       document.getElementById('ci-pay-now').className = 'px-3 py-2.5 rounded-xl border-2 font-bold text-sm ' + (on ? act : idle);
-      document.getElementById('ci-pay-later').className = 'px-3 py-2.5 rounded-xl border-2 font-bold text-sm ' + (!on ? act : idle);
+      document.getElementById('ci-pay-later').className = 'px-3 py-2.5 rounded-xl border-2 font-bold text-sm ' + (later ? act : idle);
       const due = ciRoomDue();
       document.getElementById('ci-paynow-amt').textContent = formatPHP(due);
       if (on) document.getElementById('ci-deposit').value = due;
@@ -7956,7 +7978,7 @@ const eynsPush = (() => {
       const pax = Math.max(1, parseInt(document.getElementById('ci-pax').value) || 1);
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
-      const payNowOn = _ciPayNow && (document.getElementById('ci-checkin-date').value || getTodayDateStr()) <= getTodayDateStr();
+      const payNowOn = _ciPayNow === true && (document.getElementById('ci-checkin-date').value || getTodayDateStr()) <= getTodayDateStr();
       const deposit = payNowOn ? ciRoomDue() : Math.max(0, parseFloat(document.getElementById('ci-deposit').value) || 0);
       const depositMethod = payNowOn ? document.getElementById('ci-paynow-method').value : document.getElementById('ci-deposit-method').value;
       const keyAmt = Math.max(0, parseFloat(document.getElementById('ci-key').value) || 0);
@@ -7964,6 +7986,7 @@ const eynsPush = (() => {
       const today = getTodayDateStr();
       const arrival = document.getElementById('ci-checkin-date').value || today;
       if (arrival < today) { showToast('Check-in date cannot be before today.', 'warning'); return; }
+      if (arrival <= today && _ciPayNow === null) { showToast('Choose how the room is billed first: Charge to room or Pay now.', 'warning'); return; }
       const resId = document.getElementById('ci-res-id').value;
       const rec = resId ? rsvFind(resId) : null;
       if (arrival <= today && room.status !== 'Available') { showToast(room.status === 'Occupied' ? `Room ${room.number} is occupied today. Pick a later check-in date to reserve it.` : `Room ${room.number} needs cleaning first.`, 'warning'); return; }
@@ -8020,6 +8043,66 @@ const eynsPush = (() => {
       showToast(`Checked in ${guestName} to Room ${room.number}!`);
       if (saleTx) openGuestFolioReceipt(saleTx);
       else showToast('Checked in, but the room sale was not recorded. It will be billed at check-out.', 'warning');
+    }
+
+    // ---- A Service Invoice added to room payments that were first given an Order Slip ----
+    // The sale and the money were counted the day of the Order Slip. The invoice is only the document: no sales, no cash and no A/R payment are added.
+    // The slip moves from "order slip only" to "with invoice" on its own day. Nothing else changes.
+    function uncoveredRoomOs(g) {
+      return ((g && g.roomSales) || []).filter(x => x.paid).map(x => ({ x, t: findTx(x.txId) })).filter(o => o.t && !o.t.voided && !o.t.siNumber && !o.t.laterSi);
+    }
+    function attachRoomSi(t, si) {
+      if (!t || t.voided || t.siNumber || t.laterSi) return false;
+      t.laterSi = { number: si, date: getTodayDateStr(), by: appState.cashier || '' }; t.laterSiTyped = true;
+      if (t.source === 'Hotel') t.salesClassification = 'Sales (OS + Service Invoice)';
+      pushToGoogleSheets('Transaction_SI_Later', { txn_id: t.id, si_number: si, si_date: t.laterSi.date, issued_by: t.laterSi.by });
+      return true;
+    }
+    function folioSiButtons(room) {
+      const g = room && room.guest; const n = g ? uncoveredRoomOs(g).length : 0;
+      const b = document.getElementById('folio-si-btn'); if (b) b.classList.toggle('hidden', !n);
+      const row = document.getElementById('folio-cover-row'); if (row) { row.classList.toggle('hidden', !n); const cb = document.getElementById('folio-cover-si'); if (cb) cb.checked = true; const tt = document.getElementById('folio-cover-txt'); if (tt && n) tt.textContent = `Include the room payment${n > 1 ? 's' : ''} already made (${formatPHP(uncoveredRoomOs(g).reduce((a, o) => a + o.x.amount, 0))}) on this invoice`; }
+    }
+    function openFolioSiModal() {
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
+      const list = uncoveredRoomOs(room.guest);
+      if (!list.length) { showToast('Every room payment already has an invoice.', 'warning'); return; }
+      document.getElementById('fsi-sub').textContent = `Room ${room.number} · ${room.guest.name}`;
+      document.getElementById('fsi-list').innerHTML = list.map((o, i) => `<label class="flex items-center gap-2 border border-stone-200 rounded-xl px-3 py-2 cursor-pointer"><input type="checkbox" class="fsi-pick w-4 h-4 accent-emerald-800" data-tx="${escHtml(o.t.id)}" checked /><span class="flex-1"><b class="font-mono">${escHtml(o.t.id)}</b><br/><span class="text-[11px] text-slate-500">${o.x.nights} night(s) · paid ${escHtml(o.t.paymentMethod || '')} · ${escHtml(o.t.date || '')}</span></span><b class="font-mono">${formatPHP(o.x.amount)}</b></label>`).join('');
+      document.querySelector('input[name="fsi-mode"][value="one"]').checked = true;
+      document.getElementById('fsi-mode-box').classList.toggle('hidden', list.length < 2);
+      openModal('folio-si-modal');
+    }
+    async function folioSiIssue() {
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
+      if (!tapLock('folio-si', 3000)) return;
+      const g = room.guest;
+      const picked = [...document.querySelectorAll('#fsi-list .fsi-pick:checked')].map(c => c.dataset.tx);
+      if (!picked.length) { showToast('Tick at least one payment.', 'warning'); return; }
+      const each = (document.querySelector('input[name="fsi-mode"]:checked') || {}).value === 'each';
+      const pool = uncoveredRoomOs(g).filter(o => picked.includes(o.t.id));
+      if (!pool.length) { showToast('Those already have an invoice.', 'warning'); return; }
+      const groups = each ? pool.map(o => [o]) : [pool];
+      const made = []; let cancelled = false;
+      for (const grp of groups) {
+        const amt = grp.reduce((a, o) => a + o.x.amount, 0);
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} (${grp.map(o => o.t.id).join(', ')})`, amount: amt });
+        if (!r || !r.si) { cancelled = true; break; }
+        // The room may have changed while the number was being typed
+        const live = uncoveredRoomOs(room.guest || {}).map(o => o.t.id);
+        const ok = grp.filter(o => live.includes(o.t.id));
+        if (!ok.length) continue;
+        ok.forEach(o => attachRoomSi(o.t, r.si));
+        made.push({ si: r.si, n: ok.length, amt });
+      }
+      if (!made.length) { if (cancelled) showToast('Cancelled. Nothing was changed.', 'warning'); return; }
+      saveAppState(); closeModal('folio-si-modal');
+      try { renderSalesSummary(); } catch (e) {}
+      if (room.guest) openFolioModal(room);
+      const htmls = made.map(m => guestFolioReceiptHtml({ id: m.si, siNumber: m.si, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: `Room ${room.number} — ${g.name}`, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: 'Paid earlier', cashier: appState.cashier }));
+      showPrintPreviewModal(`Service Invoice — ${made.map(m => m.si).join(', ')}`, htmls.join('<div style="page-break-after:always;border-top:2px dashed #999;margin:14px 0"></div>'), 'max-w-[440px]');
+      showToast(`${made.map(m => m.si).join(', ')} issued. No sales or cash were added: the sales were already counted.`);
+      setTimeout(prefetchNumbers, 400);
     }
 
     // A void must never leave its charge on a folio. Older builds left them, so clean them out whenever a folio is opened, paid or checked out.
@@ -8106,7 +8189,7 @@ const eynsPush = (() => {
       const paidRoom = g.paidRoom || 0;
       (g.roomSales || []).forEach(x => {
         const stx = findTx(x.txId);
-        document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-stone-50"><td class="py-1.5 px-3 text-[11px] text-slate-600">Room sale ${escHtml(x.txId)} · ${x.nights} night(s)</td><td class="py-1.5 px-3 text-[11px] font-bold ${x.paid ? 'text-emerald-800' : 'text-amber-800'}">${x.paid ? 'Paid' + (stx && stx.paymentMethod ? ' (' + escHtml(stx.paymentMethod) + ')' : '') : 'Charged to room'}</td><td class="py-1.5 px-3 text-right font-mono text-[11px] text-slate-600">${formatPHP(x.amount)}</td></tr>`);
+        document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-stone-50"><td class="py-1.5 px-3 text-[11px] text-slate-600">Room sale ${escHtml(x.txId)} · ${x.nights} night(s)</td><td class="py-1.5 px-3 text-[11px] font-bold ${x.paid ? 'text-emerald-800' : 'text-amber-800'}">${x.paid ? 'Paid' + (stx && stx.paymentMethod ? ' (' + escHtml(stx.paymentMethod) + ')' : '') + (stx && (stx.siNumber || (stx.laterSi && stx.laterSi.number)) ? ' · ' + escHtml(stx.siNumber || stx.laterSi.number) : ' · order slip only') : 'Charged to room'}</td><td class="py-1.5 px-3 text-right font-mono text-[11px] text-slate-600">${formatPHP(x.amount)}</td></tr>`);
       });
       if (paidRoom > 0) {
         document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-emerald-50/60"><td class="py-2 px-3 font-semibold text-emerald-900">Room already paid</td><td class="py-2 px-3 text-slate-500">paid when sold</td><td class="py-2 px-3 text-right font-mono font-bold text-emerald-900">-${formatPHP(paidRoom)}</td></tr>`);
@@ -8115,6 +8198,8 @@ const eynsPush = (() => {
       const deposit = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const balanceDue = Math.max(0, grossTotal - deposit);
 
+      try { folioSiButtons(room); } catch (e) { console.error(e); }
+      { const pb = document.getElementById('folio-payroom-btn'); if (pb) pb.classList.toggle('hidden', !(g.roomSales || []).some(x => !x.paid)); }   // only when a room sale is still charged to the room
       document.getElementById('folio-gross-total').textContent = formatPHP(grossTotal);
       document.getElementById('folio-deposit-less').textContent = `-${formatPHP(deposit)} (${g.depositMethod || 'Cash'})`;
       document.getElementById('folio-balance-due').textContent = formatPHP(balanceDue);
@@ -8258,10 +8343,7 @@ const eynsPush = (() => {
       const osNo = `OS-${appState.nextOsNumber}`;
       // Paid now: the guest gets a Service Invoice from the BIR booklet. The cashier types its number (no cancel: the money is already taken).
       let siNo = '';
-      if (paid) {
-        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number}${opts.subType === 'Stay Extension' ? ' (extension)' : ''}`, amount: saleAmt, canSkip: true, noCancel: true });
-        if (r && r.si) siNo = r.si;
-      }
+      // A room paid now is an Order Slip. A Service Invoice is added later from the room folio if the guest asks for one (Add invoice).
       const siId = siNo ? `${osNo} / ${siNo}` : osNo;
       const items = [{ name: `${room.type} (${nights} Night/s)`, qty: nights, price: room.rate }];
       if (g.extraBeds > 0) items.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * nights, price: 400 });
@@ -8499,23 +8581,36 @@ const eynsPush = (() => {
       const depositLeft = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const roomFoodRevenue = (g.roomCharges || []).reduce((sum, c) => sum + c.amount, 0);
       const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((sum, x) => sum + x.amount, 0);
+      // Room paid at check-in with the invoice promised for check-out: the one invoice at the end covers it too (paper only, no new sale, no new cash).
+      const coverOn = wantSi && !!(document.getElementById('folio-cover-si') || {}).checked;
+      const siLaterSales = coverOn ? uncoveredRoomOs(g).map(o => o.x) : [];
+      const siLaterTotal = siLaterSales.reduce((sum, x) => sum + x.amount, 0);
+      const attachCoveringSi = si => siLaterSales.forEach(x => attachRoomSi(findTx(x.txId), si));
       // Food and room nights already recorded as sales are only SETTLED here. Older charges with no sale record are counted here.
       const foodSettled = (g.roomCharges || []).filter(c => c.txId).reduce((sum, c) => sum + c.amount, 0) + pendingRoom;
       const legacyFood = roomFoodRevenue - (g.roomCharges || []).filter(c => c.txId).reduce((sum, c) => sum + c.amount, 0);
       const grandTotal = roomRevenue + legacyFood;
       if (grandTotal <= 0 && foodSettled <= 0) {
         // Everything was sold and paid already. Nothing to bill or collect; just release the room.
+        let coverSi = '';
+        if (wantSi && siLaterSales.length) {
+          const r0 = await askSiNumber({ title: `Service Invoice for Room ${room.number} (room paid at check-in)`, amount: siLaterTotal, canSkip: true });
+          if (!r0) return;
+          if (!r0.skip) coverSi = r0.si;
+        }
         const kEarly = settleKeyDeposit(room, keyReturned);
+        if (coverSi) attachCoveringSi(coverSi);
         room.status = 'Dirty'; room.guest = null;
         saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
         closeModal('folio-modal'); renderRoomRack(); try { renderCollectionsTable(); } catch (e) {}
+        if (coverSi) openGuestFolioReceipt({ id: coverSi, siNumber: coverSi, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: `Room ${room.number} — ${g.name} (check-out)`, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: 'Paid earlier', cashier: appState.cashier });
         showToast(`Room ${room.number} checked out. Everything was already paid.` + (kEarly.refunded ? ` Return ${formatPHP(kEarly.refunded)} key deposit (${g.keyMethod || 'Cash'}) to the guest.` : kEarly.kept ? ` Key deposit ${formatPHP(kEarly.kept)} kept.` : ''));
         return;
       }
       // Nothing new was sold: the SI issued now is the A/R settlement record for earlier OS (room and food). It is not a new sale.
       const settlementOnly = grandTotal <= 0;
       if (wantSi) {
-        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} check-out`, amount: Math.max(grandTotal, foodSettled), canSkip: true });
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} check-out`, amount: Math.max(grandTotal, foodSettled) + siLaterTotal, canSkip: true });
         if (!r) return;
         if (r.skip) wantSi = false; else typedSi = r.si;
       }
@@ -8532,7 +8627,7 @@ const eynsPush = (() => {
         if (g.extraBeds > 0) folioItems.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * g.nights, price: 400 });
       }
       (g.roomSales || []).forEach(x => {
-        if (x.paid) folioItems.push({ name: `Room sold on ${x.txId} (${x.nights} night/s) — paid when booked`, qty: 1, price: 0 });
+        if (x.paid) { if (!(wantSi && siLaterSales.includes(x))) folioItems.push({ name: `Room sold on ${x.txId} (${x.nights} night/s) — paid when booked`, qty: 1, price: 0 }); }
         else folioItems.push({ name: `Room sale (${x.txId}): ${x.nights} night/s, charged to room`, qty: 1, price: x.amount });
       });
       (g.roomCharges || []).forEach(rc => {
@@ -8571,6 +8666,7 @@ const eynsPush = (() => {
 
       appState.transactions.push(txRecord);
       if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
+      else if (siLaterSales.length) attachCoveringSi(typedSi);
 
       room.status = 'Dirty';
       room.guest = null;
@@ -9289,7 +9385,7 @@ const eynsPush = (() => {
       let osOnly = 0, withSI = 0, arPay = 0;
       tx.forEach(t => {
         if (t.source === 'A/R Collection') arPay += t.netAmount;
-        else if (payAmt(t, 'Cash') > 0) { if (t.siNumber) withSI += payAmt(t, 'Cash'); else osOnly += payAmt(t, 'Cash'); }
+        else if (payAmt(t, 'Cash') > 0) { if (t.siNumber || (t.source === 'Hotel' && t.laterSi && t.laterSi.number)) withSI += payAmt(t, 'Cash'); else osOnly += payAmt(t, 'Cash'); }
       });
       const sum = (arr, f) => (arr || []).filter(f).reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const b = {
@@ -10695,7 +10791,7 @@ const eynsPush = (() => {
         const rSi = await askSiNumber({ title: `Service Invoice for ${tx.id}`, amount: tx.netAmount });
         if (!rSi) return;
         const siTag = rSi.si;
-        tx.laterSi = { number: siTag, date: getTodayDateStr(), by: appState.cashier || '' }; tx.laterSiTyped = true;
+        tx.laterSi = { number: siTag, date: getTodayDateStr(), by: appState.cashier || '' }; tx.laterSiTyped = true; if (tx.source === 'Hotel') tx.salesClassification = 'Sales (OS + Service Invoice)';
         saveAppState();
         pushToGoogleSheets('Transaction_SI_Later', { txn_id: tx.id, si_number: siTag, si_date: tx.laterSi.date, issued_by: tx.laterSi.by });
         closeModal('edit-tx-modal');
@@ -11184,6 +11280,9 @@ const eynsPush = (() => {
     }
 
     function openGuestFolioReceipt(tx) {
+      showPrintPreviewModal(`Service Invoice — ${tx.id}`, guestFolioReceiptHtml(tx), 'max-w-[440px]');
+    }
+    function guestFolioReceiptHtml(tx) {
       const itemsHtml = (tx.items || [])
         .map(
           i => `
@@ -11195,8 +11294,12 @@ const eynsPush = (() => {
         )
         .join('');
 
-      const folioTotal = (Number(tx.netAmount) || 0) + (tx.source === 'Hotel' ? (Number(tx.foodSettled) || 0) : 0);
-      const balanceCollected = Math.max(0, folioTotal - (tx.depositPaid || 0));
+      // Room sales paid earlier whose invoice is this one (found by the invoice number, so a reprint after a reload still shows them)
+      const covered = tx.siNumber ? (appState.transactions || []).filter(t => t.source === 'Hotel' && !t.voided && t.laterSi && t.laterSi.number === tx.siNumber && t.id !== tx.id) : [];
+      const coveredTotal = covered.reduce((a, t) => a + (Number(t.netAmount) || 0), 0);
+      const coveredHtml = covered.map(t => `<tr class="border-b border-slate-200"><td class="py-1.5">Room sold on ${escHtml(String(t.id))} (paid ${escHtml(t.paymentMethod || '')} on ${escHtml(t.date || '')})</td><td class="py-1.5 text-right font-mono">${formatPHP(t.netAmount)}</td></tr>`).join('');
+      const folioTotal = (Number(tx.netAmount) || 0) + (tx.source === 'Hotel' ? (Number(tx.foodSettled) || 0) : 0) + coveredTotal;
+      const balanceCollected = Math.max(0, folioTotal - (tx.depositPaid || 0) - coveredTotal);
 
       const html = `
         <div class="text-xs text-slate-900 space-y-3">
@@ -11216,10 +11319,11 @@ const eynsPush = (() => {
                 <th class="py-1 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody>${itemsHtml}</tbody>
+            <tbody>${coveredHtml}${itemsHtml}</tbody>
           </table>
           <div class="space-y-1 text-xs pt-2 border-t border-slate-300">
             <div class="flex justify-between"><span>Total Folio Charges:</span><span class="font-mono font-bold">${formatPHP(folioTotal)}</span></div>
+            ${coveredTotal > 0 ? `<div class="flex justify-between text-slate-600"><span>Less paid earlier (room):</span><span class="font-mono">-${formatPHP(coveredTotal)}</span></div>` : ''}
             <div class="flex justify-between text-slate-600"><span>Less Advance Collection / Deposit:</span><span class="font-mono">-${formatPHP(tx.depositPaid || 0)}</span></div>
             <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-800">
               <span>${tx.paymentMethod === 'Room Charge' ? 'CHARGED TO ROOM (pay at check-out):' : 'BALANCE SETTLED (' + tx.paymentMethod + '):'}</span>
@@ -11233,7 +11337,7 @@ const eynsPush = (() => {
         </div>
       `;
 
-      showPrintPreviewModal(`Service Invoice — ${tx.id}`, html, 'max-w-[440px]');
+      return html;
     }
 
     function printGuestFolioPreview() {
@@ -11385,7 +11489,7 @@ const eynsPush = (() => {
 
       // A/R payments received (cash / gcash / cheque)
       const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided).concat(
-        all.filter(t => !t.voided && foodReceivedNow(t) > 0).map(t => ({ detail: 'Room charges paid at check-out — ' + (t.detail || t.id), paymentMethod: t.paymentMethod, netAmount: foodReceivedNow(t) })));
+        all.filter(t => !t.voided && foodReceivedNow(t) > 0).map(t => ({ detail: 'Room paid after being charged (sale already counted) — ' + (t.detail || t.id), paymentMethod: t.paymentMethod, netAmount: foodReceivedNow(t) })));
       const arPayBlock = block('A/R payments', ['Particular', 'Cash', 'Gcash', 'Cheque'],
         arPays.map(t => `<tr>${cell(escHtml(t.detail))}${cell(P(t.paymentMethod === 'Cash' ? t.netAmount : 0), true)}${cell(P(isDigital(t.paymentMethod) ? t.netAmount : 0), true)}${cell(P(t.paymentMethod === 'Cheque' ? t.netAmount : 0), true)}</tr>`),
         ['Total', T(sum(arPays, t => t.paymentMethod === 'Cash' ? t.netAmount : 0)), T(sum(arPays, t => isDigital(t.paymentMethod) ? t.netAmount : 0)), T(sum(arPays, t => t.paymentMethod === 'Cheque' ? t.netAmount : 0))], 5);
