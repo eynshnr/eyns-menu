@@ -1184,9 +1184,24 @@
       });
       return out;
     }
+    // The rooms a confirmed quotation holds in the hotel (prep room, additional rooms). The component fills EV_ROOMS on every render with the POS room list.
+    const EV_ROOMS = { list: [], posRoomOf: null, loaded: false };
+    function evRoomHolds(q) {
+      const map = q.roomBookingsMap || {}, out = [];
+      Object.keys(map).forEach(id => {
+        const bk = map[id], n = Math.floor(Number(bk && bk.nights) || 0); if (n <= 0) return;
+        const r = (EV_ROOMS.list || []).find(x => x.id === id); if (!r) return;
+        const pr = EV_ROOMS.posRoomOf ? EV_ROOMS.posRoomOf(r) : null;
+        const from = String((bk && bk.checkIn) || q.eventDate || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return;
+        out.push({ roomNo: pr ? String(pr.number) : '', label: String(r.roomNo || ''), checkIn: from, nights: n, kind: bk.kind === 'prep' ? 'prep' : 'extra', notes: String((bk && bk.notes) || '') });
+      });
+      return out.sort((x, y) => x.checkIn.localeCompare(y.checkIn) || x.label.localeCompare(y.label));
+    }
     function evPayload(q, statusOverride) {
       const sp = evSpan(q) || { from: '', to: '' }, t = evTimes(q.eventTime);
+      const st = statusOverride || q.quoteStatus || '';
       return {
+        rooms: EV_ACTIVE.indexOf(st) !== -1 && !q.eventClose ? evRoomHolds(q) : [],
         id: String(q.docNumber), status: statusOverride || q.quoteStatus || '', client: q.clientName || '', org: q.clientOrg || '', contact: q.clientContact || '', occasion: q.occasion || '',
         venue: q.eventVenue || '', venueKey: evVenueKey(q.eventVenue), dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
         pax: Number(q.paxCount) || 0, total: Math.round((Number(q.grandTotal) || 0) * 100) / 100, balance: Math.round((Number(q.balanceDue) || 0) * 100) / 100,
@@ -1194,7 +1209,7 @@
       };
     }
     const evSig = p => JSON.stringify(p);
-    const evNeedsPush = q => (EV_ACTIVE.indexOf(q.quoteStatus) !== -1 || q.quoteStatus === 'Cancelled') && Boolean(evSpan(q)) && q._bkSig !== evSig(evPayload(q));
+    const evNeedsPush = q => (EV_ACTIVE.indexOf(q.quoteStatus) !== -1 || q.quoteStatus === 'Cancelled') && Boolean(evSpan(q)) && (EV_ROOMS.loaded || !Object.keys(q.roomBookingsMap || {}).length) && q._bkSig !== evSig(evPayload(q));
 
     async function postPosAction(baseUrl, apiKey, sheet, data) {
       const clean = String(baseUrl || '').trim();
@@ -1654,7 +1669,7 @@
       const [clientContact, setClientContact] = useState(() => draft.clientContact || '');
       const [posUrl, setPosUrl] = useState(() => { try { return localStorage.getItem(POS_URL_STORAGE_KEY) || POS_BRIDGE_DEFAULT; } catch (e) { return POS_BRIDGE_DEFAULT; } });
       const [posKey, setPosKey] = useState(() => { try { return localStorage.getItem(POS_KEY_STORAGE_KEY) || ''; } catch (e) { return ''; } });
-      const [posData, setPosData] = useState({ clientAccounts: [], clientContacts: [], arLedger: [], arPayments: [], collections: [], syncedAt: '' });
+      const [posData, setPosData] = useState({ clientAccounts: [], clientContacts: [], arLedger: [], arPayments: [], collections: [], rooms: [], reservations: [], syncedAt: '' });
       const [posStatus, setPosStatus] = useState({ ok: false, msg: '', loading: false });
       const [posAccountId, setPosAccountId] = useState(() => draft.posAccountId || '');
       const [posContactId, setPosContactId] = useState(() => draft.posContactId || '');
@@ -2889,24 +2904,67 @@
         [computedServiceLines]
       );
 
+      // Rooms come from the POS sheet: the real rate for each room, and whether it is already booked on the dates chosen.
+      const normRoomKey = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      // When the POS is connected, the room list and the rates are the POS sheet's Rooms_Master (the real hotel rates).
+      // The room sheet of this builder only adds the description (type, capacity, inclusions) to a room with the same name.
+      const roomList = useMemo(() => {
+        const pr = posData.rooms || [];
+        if (!pr.length) return roomCatalog;
+        const used = new Set();
+        const out = pr.map(p => {
+          const label = String(p.type || '').trim() || ('Room ' + p.number);
+          const m = roomCatalog.find(r => normRoomKey(r.roomNo) === normRoomKey(label));
+          if (m) used.add(m.id);
+          return { id: m ? m.id : 'pos_' + normRoomKey(label), roomNo: label, type: m ? m.type : (String(p.floor || '').trim() || 'Hotel room'), rate: Number(p.rate) || 0, capacity: m ? m.capacity : '', inclusions: m ? m.inclusions : '' };
+        });
+        roomCatalog.forEach(r => { if (!used.has(r.id) && (Number(roomBookingsMap[r.id] && roomBookingsMap[r.id].nights) || 0) > 0) out.push(r); });   // an old booking on a room that is not in the POS stays visible
+        return out;
+      }, [roomCatalog, posData.rooms, roomBookingsMap]);
+      const posRoomOf = room => (posData.rooms || []).find(r => normRoomKey(r.type) === normRoomKey(room.roomNo) || normRoomKey(r.number) === normRoomKey(room.roomNo)) || null;
+      const posRoomsLoaded = (posData.rooms || []).length > 0;
+      EV_ROOMS.list = roomList; EV_ROOMS.posRoomOf = posRoomOf; EV_ROOMS.loaded = posRoomsLoaded;
+      const rateOf = room => { const pr = posRoomOf(room); return pr && Number(pr.rate) > 0 ? Number(pr.rate) : Number(room.rate) || 0; };
+      // Returns '' when the room is free for [checkIn, checkOut), otherwise a short reason.
+      const roomBusyReason = (room, checkIn, checkOut) => {
+        const pr = posRoomOf(room); if (!pr || !checkIn) return '';
+        const from = String(checkIn).slice(0, 10), to = String(checkOut || addDaysToIsoDate(from, 1)).slice(0, 10);
+        const clash = (a, b) => a && b && a < to && from < b;
+        const g = pr.guest;
+        if (g && (pr.status === 'Occupied' || pr.status === 'Reserved')) {
+          const a = String(g.checkInDate || '').slice(0, 10); const b = String(g.checkoutDate || '').slice(0, 10) || (a ? addDaysToIsoDate(a, Number(g.nights) || 1) : '');
+          if (clash(a, b)) return `${pr.status === 'Occupied' ? 'In the house' : 'Reserved'}: ${g.name || 'guest'} (${a} to ${b})`;
+        }
+        const myRes = (posData.reservations || []).filter(x => (x.status === 'Tentative' || x.status === 'Confirmed') && (String(x.room_no) === String(pr.number) || (x.room_type && normRoomKey(x.room_type) === normRoomKey(pr.type) && String(x.room_no) === String(pr.number).split('-')[0])));
+        for (const x of myRes) {
+          const a = String(x.checkin_date || '').slice(0, 10); const b = String(x.checkout_date || '').slice(0, 10) || (a ? addDaysToIsoDate(a, Number(x.nights) || 1) : '');
+          if (clash(a, b)) return `Reserved: ${x.guest_name || 'guest'} (${a} to ${b})`;
+        }
+        return '';
+      };
+
       const selectedRoomsList = useMemo(() => {
         if (!showRoomsStep) return [];
-        return roomCatalog
+        return roomList
           .filter(r => (Number(roomBookingsMap[r.id]?.nights) || 0) > 0)
           .map(r => {
             const booking = roomBookingsMap[r.id];
             const nights = Number(booking.nights) || 0;
+            const kind = booking.kind === 'prep' ? 'prep' : 'extra';
+            const rate = rateOf(r);
             return {
               ...r,
+              rate,
+              kind,
               nights,
               checkIn: booking.checkIn || eventDate,
               checkOut: booking.checkOut || addDaysToIsoDate(eventDate, nights),
               notes: booking.notes || '',
-              total: r.rate * nights
+              total: kind === 'prep' ? 0 : rate * nights   // a prep room is part of the package: it blocks the room but adds no charge
             };
           })
           .sort((x, y) => String(x.checkIn).localeCompare(String(y.checkIn)) || String(x.roomNo).localeCompare(String(y.roomNo)));
-      }, [showRoomsStep, roomCatalog, roomBookingsMap, eventDate]);
+      }, [showRoomsStep, roomList, roomBookingsMap, eventDate, posData.rooms]);
 
       const roomsSubtotal = useMemo(
         () => selectedRoomsList.reduce((s, r) => s + r.total, 0),
@@ -3196,15 +3254,18 @@
         if (!todo.length) return;
         bookingBusyRef.current = true;
         (async () => {
-          const clashed = [];
+          const clashed = [], roomMsgs = [];
           try {
             for (const q of todo) {
               const payload = evPayload(q);
               const out = await postPosAction(posUrl, posKey, 'Event_Booking', payload);
               setSavedQuotes(prev => prev.map(x => (x.docNumber === q.docNumber ? { ...x, _bkSig: evSig(payload) } : x)));
               if (out && out.clashes && out.clashes.length && EV_ACTIVE.indexOf(q.quoteStatus) !== -1) clashed.push(`${q.docNumber}: ${out.clashes[0]}`);
+              const rr = out && out.rooms;
+              if (rr && rr.conflicts && rr.conflicts.length) roomMsgs.push(`${q.docNumber}: could not reserve ${rr.conflicts.map(c => c.label || 'Room ' + c.room).join(', ')}. ${rr.conflicts[0].reason}`);
+              if (rr && rr.unmatched && rr.unmatched.length) roomMsgs.push(`${q.docNumber}: ${rr.unmatched.join(', ')} is not in the POS room list, so it was not reserved.`);
             }
-            if (clashed.length) showToast(`Venue clash: ${clashed[0]}`);
+            if (clashed.length || roomMsgs.length) showToast([clashed.length ? `Venue clash: ${clashed[0]}` : '', roomMsgs.length ? `Room not reserved. ${roomMsgs[0]}` : ''].filter(Boolean).join('  '));
           } catch (e) {
             bookingRetryRef.current = Date.now() + 60000;
           } finally {
@@ -3212,7 +3273,7 @@
             setBkTick(t => t + 1);
           }
         })();
-      }, [savedQuotes, posUrl, posKey, authInfo.authRequired, authUser, bkTick]);
+      }, [savedQuotes, posUrl, posKey, authInfo.authRequired, authUser, bkTick, posRoomsLoaded]);
 
       const askForm = cfg => new Promise(resolve => {
         formResolveRef.current = resolve;
@@ -3255,7 +3316,7 @@
         try { localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT); } catch (e) {}
         window.location.reload();
       };
-      const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [] })); showToast('Signed out.'); };
+      const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [], rooms: [], reservations: [] })); showToast('Signed out.'); };
 
       const handleChangePin = async () => {
         const v = await askForm({ title: 'Change my PIN', cancelable: true, submit: 'Change PIN', fields: [{ key: 'old_pin', label: 'Current PIN', type: 'password' }, { key: 'new_pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
@@ -3339,6 +3400,8 @@
             clientContacts: d.clientContacts || [],
             transactions: d.transactions || [],
             cashOuts: d.cashOuts || [],
+            rooms: d.rooms || [],
+            reservations: d.reservations || [],
             syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           });
           const supports = Array.isArray(d.arPayments);
@@ -3398,6 +3461,36 @@
         return owner ? { name: String(owner.name || ''), dept: String(owner.department || '') } : null;
       })();
 
+      // The bill goes to the POS split into its real parts (package, food, services, hotel rooms, discount, tax),
+      // so the client's statement shows what was charged and the rooms can be counted as room revenue.
+      const buildPostBreakdown = total => {
+        const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+        const L = [];
+        const add = (name, qty, price) => { if (Math.abs(r2(qty * price)) > 0.004) L.push({ name, qty, price: r2(price) }); };
+        // 1. The package is bundled: one line, whatever it includes.
+        if (packageBreakdown.total > 0) add(`${(selectedPackage && selectedPackage.name) || 'Event package'}${packageBreakdown.effectivePax ? ` (${packageBreakdown.effectivePax} pax)` : ''}`, 1, packageBreakdown.total);
+        // 2. Food: every dish, or every packed-meal batch.
+        if (bookingCategory === 'packed_meals') {
+          computedPackedMealsSummary.batches.forEach(b => add(`Packed meals: ${b.displayTitle}`, b.packs, b.effectiveRatePerPack));
+        } else {
+          computedMenuSummary.lines.forEach(l => add(`Menu: ${l.name}`, Math.max(1, (Number(l.effectivePax) || 1) * (Number(l.activeDays) || 1)), l.price));
+        }
+        // 3. Event services and rentals, then supplier items kept apart. One line each at the amount on the quote.
+        const svc = computedServiceLines.filter(l => l.subcategory !== 'Suppliers'), sup = computedServiceLines.filter(l => l.subcategory === 'Suppliers');
+        svc.forEach(l => add(`Service: ${l.name}`, 1, l.lineTotal));
+        sup.forEach(l => add(`Supplier: ${l.name}`, 1, l.lineTotal));
+        // 4. Hotel rooms: charged rooms at the POS rate; a prep room is listed at no charge.
+        selectedRoomsList.forEach(r => {
+          if (r.kind === 'prep') L.push({ name: `Prep room ${r.roomNo}, ${r.nights} night(s) from ${r.checkIn} (included in the package)`, qty: 1, price: 0 });
+          else add(`Hotel room ${r.roomNo} (${r.type}), ${r.nights} night(s) from ${r.checkIn}`, r.nights, r.rate);
+        });
+        add('Discount', 1, -(totals.discount || 0));
+        add(`Tax (${Number(taxRatePercent) || 0}%)`, 1, totals.taxAmount || 0);
+        const sum = r2(L.reduce((s, l) => s + l.qty * l.price, 0)), diff = r2(total - sum);
+        if (Math.abs(diff) > 0.004) add(diff < 0 ? 'Security deposit applied' : 'Adjustment', 1, diff);
+        const roomShare = totals.subtotal > 0 ? r2(Math.min(total, Math.max(0, total * (roomsSubtotal / totals.subtotal)))) : 0;
+        return { lines: L, roomAmount: roomShare };
+      };
       const handlePostEvent = async mode => {
         if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (!ok) return; showToast('Signed in. Press the post button again.'); return; }
         if (authInfo.authRequired && !canBillEvents) { showToast('Your role cannot bill events. Ask sales or the owner.'); return; }
@@ -3430,7 +3523,9 @@
           mode === 'charge_ar'
             ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}${postContact ? `\nPoint person: ${postContact.name}${postContact.dept ? ` (${postContact.dept})` : ''}` : ''}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
             : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nService Invoice: ${siDigits ? 'SI-' + siDigits : '(none yet)'}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
-        if (!window.confirm(summary)) return;
+        const postBd = buildPostBreakdown(total);
+        const bdText = postBd.lines.length > 1 ? `\n\nBreakdown sent to the POS:\n${postBd.lines.map(l => `• ${l.name}: ${formatCurrency(Math.round(l.qty * l.price * 100) / 100)}`).join('\n')}${postBd.roomAmount > 0 ? `\nHotel rooms (counted as room revenue): ${formatCurrency(postBd.roomAmount)}` : ''}` : '';
+        if (!window.confirm(summary + bdText)) return;
         let billAp = null;
         if (needsOwnerCode) { billAp = await requestApproval(); if (!billAp) { showToast('Cancelled. Nothing was posted.'); return; } }
         setIsPostingEvent(true);
@@ -3444,6 +3539,8 @@
             department: postContact ? postContact.dept : '',
             total,
             description: `${occasion || 'Event'} (${bookingCategory})${clientName ? ` — ${clientName}` : ''}`,
+            lines: postBd.lines,
+            room_amount: postBd.roomAmount,
             mode,
             payment_method: postPayMethod,
             cr_number: postOrNumber,
@@ -7004,10 +7101,13 @@
                           <span className="w-6 h-6 rounded-lg bg-espresso-950 text-gold-400 text-xs font-sans font-extrabold flex items-center justify-center">
                             {stepNumbers.rooms}
                           </span>
-                          <span>Hotel Rooms ({roomCatalog.length} Rooms)</span>
+                          <span>Hotel Rooms ({roomList.length} Rooms)</span>
                         </h2>
                         <p className="text-[11px] text-espresso-800/75 mt-0.5">
                           Each room has its own Check-In and Check-Out dates — guests can arrive earlier or leave later than the event.
+                          {posRoomsLoaded
+                            ? ' Rates and availability come from the POS hotel booking.'
+                            : ' Connect to the POS (Setup) to use the real room rates and see which rooms are booked.'}
                         </p>
                       </div>
                       <span className="font-mono text-sm font-extrabold text-espresso-950 bg-cream-100 px-2.5 py-1 rounded-xl">
@@ -7015,9 +7115,23 @@
                       </span>
                     </div>
 
+                    {(() => {
+                      // The package itself says whether a prep room is included ("Prep Room Included" in its inclusions).
+                      const pkgPrep = showPackageStep && selectedPackage && (selectedPackage.inclusions || []).some(i => /prep\s*room/i.test(String(i)));
+                      const preps = selectedRoomsList.filter(r => r.kind === 'prep');
+                      if (pkgPrep && preps.length === 0) return <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">{selectedPackage.name} includes a prep room. Choose which room it is below, then set it to “Prep room”. It stays free of charge.</div>;
+                      if (pkgPrep) return <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-900">{selectedPackage.name} includes a prep room. Prep room set: {preps.map(r => r.roomNo).join(', ')}.</div>;
+                      if (preps.length > 0) return <div className="px-3 py-2 rounded-xl bg-stone-100 border border-stone-300 text-[11px] font-bold text-stone-800">{showPackageStep && selectedPackage ? selectedPackage.name : 'This quotation'} does not include a prep room, but {preps.map(r => r.roomNo).join(', ')} is set to “Prep room” at no charge. Check that this was agreed with the client.</div>;
+                      return null;
+                    })()}
+                    {selectedRoomsList.length > 0 && <div className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900">{EV_ACTIVE.indexOf(quoteStatus) !== -1 ? 'Confirmed: these rooms are reserved in the hotel booking (POS). A room that someone else already holds will be reported and not reserved.' : 'When this quotation is Confirmed, these rooms are reserved in the hotel booking (POS) so nobody else can book them.'}</div>}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto custom-scroll pr-1">
-                      {roomCatalog.map(room => {
+                      {roomList.map(room => {
                         const nights = Number(roomBookingsMap[room.id]?.nights) || 0;
+                        const winFrom = roomBookingsMap[room.id]?.checkIn || getEventStartIso() || eventDate;
+                        const winTo = roomBookingsMap[room.id]?.checkOut || (getEventEndIso() ? addDaysToIsoDate(getEventEndIso(), 1) : addDaysToIsoDate(winFrom, 1));
+                        const busy = posRoomsLoaded ? roomBusyReason(room, winFrom, winTo) : '';
+                        const inPos = !!posRoomOf(room);
                         return (
                           <div
                             key={room.id}
@@ -7027,9 +7141,14 @@
                           >
                             <div className="min-w-0">
                               <div className="font-bold text-xs">
-                                {room.roomNo} <span className="font-mono text-[10px] text-gold-500">({formatWholeCurrency(room.rate)})</span>
+                                {room.roomNo} <span className="font-mono text-[10px] text-gold-500">({formatWholeCurrency(rateOf(room))})</span>
                               </div>
                               <div className="text-[10px] truncate opacity-75">{room.type}</div>
+                              {posRoomsLoaded && (
+                                <div title={busy || (inPos ? 'No booking in the POS for these dates' : 'This room is not in the POS sheet')} className={`mt-0.5 inline-block px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${!inPos ? 'bg-stone-200 text-stone-700' : busy ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                  {!inPos ? 'Not in POS' : busy ? 'Booked' : 'Free'}
+                                </div>
+                              )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               <button type="button" onClick={() => handleUpdateRoomBooking(room.id, { nights: Math.max(0, nights - 1) })} className="w-6 h-6 rounded-lg bg-white/15 border border-cream-200/40 font-bold text-xs">
@@ -7078,8 +7197,12 @@
                                 <div className="sm:col-span-4">
                                   <div className="font-bold text-espresso-950">{room.roomNo} — {room.type}</div>
                                   <div className="text-[10px] font-mono text-espresso-800/75">
-                                    {room.nights} {room.nights === 1 ? 'night' : 'nights'} × {formatWholeCurrency(room.rate)} = <strong className="text-espresso-950">{formatWholeCurrency(room.total)}</strong>
+                                    {room.nights} {room.nights === 1 ? 'night' : 'nights'} × {formatWholeCurrency(room.rate)} = <strong className="text-espresso-950">{room.kind === 'prep' ? 'Included (prep room)' : formatWholeCurrency(room.total)}</strong>
                                   </div>
+                                  <select value={room.kind} onChange={e => handleUpdateRoomBooking(room.id, { kind: e.target.value })} className="mt-1 w-full px-2 py-1 rounded-lg border border-cream-200 text-[11px] bg-white">
+                                    <option value="extra">Additional room (charged)</option>
+                                    <option value="prep">Prep room (included in the package, no charge)</option>
+                                  </select>
                                 </div>
                                 <div className="sm:col-span-3">
                                   <label className="block text-[9px] font-bold uppercase text-espresso-800/70">Check-In</label>
@@ -7101,6 +7224,9 @@
                                     <span key={f} className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">{f}</span>
                                   ))}
                                   {flags.length === 0 && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Within event dates</span>}
+                                  {(() => { const why = posRoomsLoaded ? roomBusyReason(room, room.checkIn, room.checkOut) : ''; return why
+                                    ? <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-extrabold">Already booked in the POS. {why}</span>
+                                    : (posRoomsLoaded && posRoomOf(room) ? <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Free in the POS on these dates</span> : null); })()}
                                 </div>
                               </div>
                             </React.Fragment>
