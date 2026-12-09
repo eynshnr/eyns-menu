@@ -2419,10 +2419,6 @@
         setQuoteHistory([]);
         setRevising(false);
         setHubTab('home');
-        setPostDepositIds(null);
-        setPostSaleDate('');
-        setPostOrNumber('');
-        setPostSiNumber('');
         setPoNumber('');
         setPoApprovedBudget('');
         setPoNotes('');
@@ -3698,7 +3694,9 @@
         { key: 'confirmed', label: 'Confirmed: BEO or Billing', hint: 'Make the BEO, record payments, in any order' },
         { key: 'history', label: 'History', hint: 'The whole transaction at a glance' }
       ].map((st, i) => ({ ...st, state: i < trackerIdx ? 'done' : i === trackerIdx ? 'current' : 'todo', go: i === 1 ? () => setHomeOpen(true) : phase === 'hub' && i >= 2 ? () => { setHomeOpen(false); openHub(i === 2 ? 'home' : 'history'); } : () => setHomeOpen(false) }));
-      const billingClientName = posAccountName || clientOrg || clientName || '';
+      // The account the quote is linked to, as it is named on the POS right now (an account can be renamed after the quote was saved).
+      const posAcctLive = posAccountId ? (posData.clientAccounts || []).find(x => String(x.id) === String(posAccountId)) || null : null;
+      const billingClientName = (posAcctLive && posAcctLive.name) || posAccountName || clientOrg || clientName || '';
       const collectionsForQuote = (posData.collections || []).filter(c => String(c.notes || '').includes(String(docNumber)) && !/void|refund/i.test(String(c.status || '')));
       const hubCollected = collectionsForQuote.reduce((t, c) => t + (Number(c.amount_collected) || 0), 0);
       const hubBalance = flowArRow ? Math.max(0, Number(flowArRow.balance) || 0) : Math.max(0, (Number(totals.grandTotal) || 0) - hubCollected);
@@ -4291,10 +4289,6 @@
         setAgreedBy('');
         setRevising(false);
         setHubTab('home');
-        setPostDepositIds(null);
-        setPostSaleDate('');
-        setPostOrNumber('');
-        setPostSiNumber('');
         setPoNumber(asDuplicate ? '' : q.poNumber || '');
         setPoApprovedBudget(q.poApprovedBudget || '');
         setPoNotes(q.poNotes || '');
@@ -5757,8 +5751,7 @@
                         setPosAccountId(a ? String(a.id) : '');
                         setPosAccountName(a ? a.name : '');
                         setPosContactId('');
-                        setPostDepositIds(null);
-                        if (a && !clientOrg.trim()) setClientOrg(a.name);
+                                        if (a && !clientOrg.trim()) setClientOrg(a.name);
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-cream-200 bg-white text-sm disabled:opacity-60"
                     >
@@ -5768,6 +5761,18 @@
                         <option key={a.id} value={String(a.id)}>{a.name}{a.type ? ` · ${a.type}` : ''}</option>
                       ))}
                     </select>
+                    {posAcctLive && posAccountName && posNorm(posAcctLive.name) !== posNorm(posAccountName) && (
+                      <div className="rounded-lg bg-rose-50 border border-rose-300 px-2.5 py-2 text-[11px] text-rose-950 space-y-1.5">
+                        <div className="font-bold">Check the bill-to account.</div>
+                        <div>This quote was saved under <strong>{posAccountName}</strong>, but the account it is linked to is now named <strong>{posAcctLive.name}</strong>. The POS bills and takes payments under <strong>{posAcctLive.name}</strong>.</div>
+                        {!eventPosting && (
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => { setPosAccountName(posAcctLive.name); showToast(`Bill-to kept as ${posAcctLive.name}. Press Save & sync.`); }} className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 font-bold">Yes, keep {posAcctLive.name}</button>
+                            <button type="button" onClick={() => { setPosAccountId(''); setPosAccountName(''); setPosContactId(''); showToast('Unlinked. Pick the right account or leave it as walk-in, then Save & sync.'); }} className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 font-bold">No, unlink it</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {!posAccountId && !eventPosting && (() => {
                       const sim = similarClients(clientOrg || clientName, clientContact);
                       if (!sim.length) return null;
@@ -5775,7 +5780,7 @@
                         <div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
                           <div className="font-bold">This looks like a client on the list:</div>
                           {sim.map(c => (
-                            <div key={c.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{c.name}{c.phone ? ` · ${c.phone}` : ''}{lastDigits(clientContact) && lastDigits(c.phone) === lastDigits(clientContact) && !clientTokens(clientOrg || clientName).some(t => clientTokens(c.name).includes(t)) ? ' (same phone number only)' : ''}</span><button type="button" onClick={() => { setPosAccountId(String(c.id)); setPosAccountName(c.name); setPosContactId(''); setPostDepositIds(null); if (!clientOrg.trim()) setClientOrg(c.name); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Use as Bill-to</button></div>
+                            <div key={c.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{c.name}{c.phone ? ` · ${c.phone}` : ''}{lastDigits(clientContact) && lastDigits(c.phone) === lastDigits(clientContact) && !clientTokens(clientOrg || clientName).some(t => clientTokens(c.name).includes(t)) ? ' (same phone number only)' : ''}</span><button type="button" onClick={() => { setPosAccountId(String(c.id)); setPosAccountName(c.name); setPosContactId(''); if (!clientOrg.trim()) setClientOrg(c.name); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Use as Bill-to</button></div>
                           ))}
                         </div>
                       );
