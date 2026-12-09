@@ -365,6 +365,18 @@
       } catch (e) {}
     }
 
+    // Jump to another EYNS app. Apps hidden on the home screen ("Choose my apps") stay hidden here too.
+    function appSwitchItems() {
+      let hidden = []; try { hidden = JSON.parse(localStorage.getItem('eyns_home_hidden') || '[]') || []; } catch (e) {}
+      const go = href => () => { window.location.href = href; };
+      return [
+        { id: 'pos', label: 'POS', hint: 'sales, rooms, cash', href: 'pos.html' },
+        { id: 'hr', label: 'Employee management', hint: 'payroll', href: 'employee.html' },
+        { id: 'portal', label: 'Employee portal', href: 'portal.html' }
+      ].filter(a => !hidden.includes(a.id)).map(a => ({ label: a.label, hint: a.hint, onClick: go(a.href) }))
+        .concat([{ label: 'All apps', onClick: go('apps.html') }]);
+    }
+
     function HeaderMenu({ icon, label, items, dot, strong }) {
       const [open, setOpen] = useState(false);
       return (
@@ -3710,8 +3722,15 @@
         if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (!ok) return { ok: false }; }
         const sims = similarClients(nm, clientContact);
         if (sims.length) {
-          const pick = await askForm({ title: 'Is this an existing client?', cancelable: true, submit: 'Continue', note: `"${nm}" looks like a client already on the list. Pick it to avoid a duplicate.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', options: [...sims.map(c => ({ value: `use:${c.id}`, label: `Use existing: ${c.name}${c.phone ? ' · ' + c.phone : ''}` })), { value: 'new', label: `No, create a new account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
-          if (!pick) return { ok: false };
+          // Nothing is pre-selected: linking a client by accident (same phone number, similar name) puts the deposit and the bill under the wrong account.
+          const why = c => (lastDigits(clientContact) && lastDigits(c.phone) === lastDigits(clientContact) && !clientTokens(nm).some(t => clientTokens(c.name).includes(t))) ? ' (same phone number only)' : '';
+          let pick = null;
+          for (;;) {
+            pick = await askForm({ title: 'Is this an existing client?', cancelable: true, submit: 'Continue', note: `"${nm}" may already be on the list. Check the name before you pick it: the deposit and the bill go under that account.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', value: '', options: [{ value: '', label: 'Choose one…' }, ...sims.map(c => ({ value: `use:${c.id}`, label: `Yes, it is ${c.name}${c.phone ? ' · ' + c.phone : ''}${why(c)}` })), { value: 'new', label: `No, create a new account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
+            if (!pick) return { ok: false };
+            if (pick.choice) break;
+            showToast('Choose one of the options.');
+          }
           if (String(pick.choice).startsWith('use:')) {
             const c = sims.find(x => `use:${x.id}` === pick.choice);
             if (c) { setPosAccountId(String(c.id)); setPosAccountName(c.name); return { ok: true, extra: { posAccountId: String(c.id), posAccountName: c.name }, note: `linked to client ${c.name}` }; }
@@ -4774,6 +4793,7 @@
                   <i className="fa-solid fa-folder-open text-gold-400"></i>
                   <span className="hidden md:inline">Saved ({savedQuotes.length})</span>
                 </button>
+                <HeaderMenu icon="🧭" label="Apps" items={appSwitchItems()} />
                 <HeaderMenu strong icon="📒" label="Clients & A/R" items={[
                   { label: 'Client List', hint: 'directory', onClick: () => { setLedgerShowAll(true); setLedgerView('directory'); setIsLedgerOpen(true); refreshPosData(true); } },
                   { label: 'Client Ledger', hint: 'statements', onClick: () => { setLedgerView('ledger'); setIsLedgerOpen(true); refreshPosData(true); } },
@@ -5755,7 +5775,7 @@
                         <div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
                           <div className="font-bold">This looks like a client on the list:</div>
                           {sim.map(c => (
-                            <div key={c.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{c.name}{c.phone ? ` · ${c.phone}` : ''}</span><button type="button" onClick={() => { setPosAccountId(String(c.id)); setPosAccountName(c.name); setPosContactId(''); setPostDepositIds(null); if (!clientOrg.trim()) setClientOrg(c.name); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Use as Bill-to</button></div>
+                            <div key={c.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{c.name}{c.phone ? ` · ${c.phone}` : ''}{lastDigits(clientContact) && lastDigits(c.phone) === lastDigits(clientContact) && !clientTokens(clientOrg || clientName).some(t => clientTokens(c.name).includes(t)) ? ' (same phone number only)' : ''}</span><button type="button" onClick={() => { setPosAccountId(String(c.id)); setPosAccountName(c.name); setPosContactId(''); setPostDepositIds(null); if (!clientOrg.trim()) setClientOrg(c.name); }} className="shrink-0 px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Use as Bill-to</button></div>
                           ))}
                         </div>
                       );
