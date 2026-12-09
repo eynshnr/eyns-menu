@@ -1757,7 +1757,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-57</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-59</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -7777,9 +7777,18 @@
       document.getElementById('ci-est-total').textContent = formatPHP(total);
     }
 
+    // One check-in at a time. The button is locked until the whole save has finished, so a second tap or Enter cannot post the room sale twice.
+    let _checkinBusy = false;
     async function confirmHotelCheckIn(event) {
-      event.preventDefault();
-      if (!tapLock('checkin')) return;
+      if (event && event.preventDefault) event.preventDefault();
+      if (_checkinBusy) return;
+      _checkinBusy = true;
+      const btn = document.getElementById('ci-checkin-submit'); const label = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+      try { await confirmHotelCheckInRun(); }
+      finally { _checkinBusy = false; if (btn) { btn.disabled = false; btn.textContent = label; } }
+    }
+    async function confirmHotelCheckInRun() {
       if (!requireTill()) return;
       const roomNum = document.getElementById('ci-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
@@ -7823,6 +7832,7 @@
       // The room is a SALE the day the guest checks in. Paid in full -> paid sale. Otherwise -> charged to the room, settled at check-out.
       // Get the Service Invoice number first, so nothing changes if it cannot be issued.
       if (!(await ensureNumbers({ os: true }))) { showToast('Could not get an order slip number. Check the connection and try again.', 'error'); return; }
+      if (room.status !== 'Available' || room.guest) { showToast(`Room ${room.number} was already checked in. Nothing was charged twice.`, 'warning'); closeModal('checkin-modal'); renderRoomRack(); return; }
 
       room.status = 'Occupied';
       room.guest = {
@@ -8046,7 +8056,14 @@
     }
 
     // A room sale (booking or extension). It is a SALE today. Paid now = cash/GCash/card sale. Not paid = charged to the room.
+    const _roomSaleBusy = {};
     async function postRoomSale(room, opts) {
+      if (_roomSaleBusy[room.number]) return null;   // a sale for this room is already being saved
+      _roomSaleBusy[room.number] = true;
+      try { return await postRoomSaleInner(room, opts); }
+      finally { delete _roomSaleBusy[room.number]; }
+    }
+    async function postRoomSaleInner(room, opts) {
       const g = room.guest; const today = getTodayDateStr();
       const nights = opts.nights;
       const perNight = room.rate + (g.extraBeds || 0) * 400;
@@ -8116,7 +8133,13 @@
     }
 
     // Guest stays longer: the extra nights are a new sale today.
+    let _extendBusy = false;
     async function extendRoomStay() {
+      if (_extendBusy) return;
+      _extendBusy = true;
+      try { await extendRoomStayRun(); } finally { _extendBusy = false; }
+    }
+    async function extendRoomStayRun() {
       if (!requireTill()) return;
       const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
       if (!room || !room.guest) return;
@@ -11094,7 +11117,7 @@
       // Collections: deposits and reservation fees
       const cols = (appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c));
       const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
-        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + escHtml(c.type || '') + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
+        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
         ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
 
       // Cash advances to staff
