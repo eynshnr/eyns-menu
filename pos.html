@@ -1784,7 +1784,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-68</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-69</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -11403,7 +11403,7 @@ const eynsPush = (() => {
         ['Total', T(sum(mo, m => m.amount))], 5);
 
       // Collections: deposits and reservation fees
-      const cols = (appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c));
+      const cols = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c)));
       const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
         cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
         ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
@@ -11553,7 +11553,7 @@ const eynsPush = (() => {
       const tender = {};
       live.forEach(t => { if (t.source === 'A/R Collection') return; if (isSplitTx(t)) { const c = payAmt(t, 'Cash', x => x.netAmount); tender.Cash = (tender.Cash || 0) + c; tender.GCash = (tender.GCash || 0) + (t.netAmount - c); return; } tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
       const arPay = live.filter(t => t.source === 'A/R Collection').reduce((s, t) => s + t.netAmount, 0);
-      const dayCol = (appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c));
+      const dayCol = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c)));
       const colTotal = dayCol.reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const tenderRows = Object.entries(tender).map(([k, v]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${P(v)}</td></tr>`);
       tenderRows.push(`<tr><td class="${td}">A/R payments collected (not a sale)</td><td class="${tdr}">${P(arPay)}</td></tr>`);
@@ -11597,6 +11597,20 @@ const eynsPush = (() => {
     }
 
     // ---- Voids, edits and refunds: listed in the supporting detail of the daily summary, kept off the daily sheet so that stays clean ----
+    // A down payment that was voided and refunded on the SAME day nets to zero, so a clean sheet leaves out both lines. They are listed in the Void History instead.
+    // If the refund fell on another day, both lines stay: the money really came in on one day and went out on the other.
+    function cleanDayCollections(list) {
+      const ids = new Set(list.map(c => String(c.id)));
+      const hide = new Set();
+      list.forEach(c => {
+        if (/^Collection Refund$/i.test(c.type || '') && /^CV-/.test(String(c.id))) {
+          const orig = String(c.id).replace(/^CV-/, '');
+          const o = list.find(x => String(x.id) === orig);
+          if (o && /^voided/i.test(o.status || '') && Math.abs((Number(o.amount) || 0) + (Number(c.amount) || 0)) < 0.005) { hide.add(String(c.id)); hide.add(orig); }
+        }
+      });
+      return list.filter(c => !hide.has(String(c.id)));
+    }
     function voidHistoryRows(from, to) {
       const inR = d => d >= from && d <= to;
       const P = n => formatPHP(n);
