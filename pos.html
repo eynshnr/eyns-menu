@@ -287,6 +287,7 @@
             <span id="more-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span>
           </button>
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
+            <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
             <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
@@ -1756,7 +1757,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-54</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-56</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2308,6 +2309,23 @@
           <select id="evbf-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50"><option value="Cash">Cash</option><option value="GCash">GCash</option></select></div>
         <p class="text-slate-500">The money is held in the Cash Box and tagged to this event. The bill picks it up when you pull the event up.</p>
         <button type="button" id="evbf-save" onclick="evbfSave()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Record reservation fee</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Void a held reservation fee / downpayment and give the money back -->
+  <div id="col-void-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
+      <div class="bg-rose-900 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Void reservation fee</h3><p id="cv-sub" class="text-[11px] text-rose-200 truncate"></p></div>
+        <button type="button" data-close onclick="closeModal('col-void-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-rose-800 hover:bg-rose-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div id="cv-info" class="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div><label class="block font-bold text-slate-700 mb-1">Reason (required)</label>
+          <input type="text" id="cv-reason" maxlength="140" placeholder="e.g. Client cancelled the event" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" /></div>
+        <p id="cv-note" class="text-slate-500"></p>
+        <button type="button" id="cv-save" onclick="colVoidSave()" class="w-full py-3 rounded-xl bg-rose-800 hover:bg-rose-700 text-white font-extrabold text-sm">Void and refund</button>
       </div>
     </div>
   </div>
@@ -5125,9 +5143,28 @@
       setInterval(sched, 1500); // header/banner height can change after sign-in or sync
       window.fitOrderPane = fitOrderPane;
     })();
+    // Jump to another EYNS app. Apps hidden on the home screen ("Choose my apps") stay hidden here too.
+    const APP_LINKS = [
+      { id: 'quote', label: 'Quotation builder', icon: 'fa-file-invoice-dollar', href: 'catering.html' },
+      { id: 'hr', label: 'Employee management', icon: 'fa-users-gear', href: 'employee.html' },
+      { id: 'portal', label: 'Employee portal', icon: 'fa-id-badge', href: 'portal.html' }
+    ];
+    function renderAppSwitch() {
+      const box = document.getElementById('app-switch'); if (!box) return;
+      let hidden = []; try { hidden = JSON.parse(localStorage.getItem('eyns_home_hidden') || '[]') || []; } catch (e) {}
+      box.innerHTML = '<span class="px-2.5 pt-1 pb-0.5 text-[10px] font-bold text-slate-400">Go to another app</span>'
+        + APP_LINKS.filter(a => !hidden.includes(a.id)).concat([{ label: 'All apps', icon: 'fa-grip', href: 'apps.html' }])
+          .map(a => `<button type="button" onclick="goToApp('${a.href}')" class="more-item"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></button>`).join('');
+    }
+    function goToApp(href) {
+      const go = () => { window.location.href = href; };
+      const open = (typeof currentOrder !== 'undefined' && currentOrder && currentOrder.items && currentOrder.items.length);
+      if (open) showConfirmDialog('Leave the POS?', 'The order on screen is not parked yet and will be lost. Press Cancel and use Park / Add to Tab first to keep it.', go);
+      else go();
+    }
     function toggleMoreMenu(ev) {
       if (ev) ev.stopPropagation();
-      const m = document.getElementById('more-menu'); if (m) m.classList.toggle('hidden');
+      const m = document.getElementById('more-menu'); if (m) { renderAppSwitch(); m.classList.toggle('hidden'); }
     }
     document.addEventListener('click', ev => {
       const m = document.getElementById('more-menu'); if (!m || m.classList.contains('hidden')) return;
@@ -8597,10 +8634,12 @@
               c.status === 'Held (Unbilled)'
                 ? `<button type="button" onclick="convertCollectionToSale('${c.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px] shadow-xs transition">
                     Issue SI & Recognize Sale
-                  </button>`
+                  </button>${colVoidable(c) ? `<button type="button" onclick="colVoid('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void / refund</button>` : ''}`
                 : /^reserved/i.test(c.status)
-                  ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">Reserved — bill to A/R</span>`
-                  : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>`
+                  ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">Reserved — bill to A/R</span>${colVoidable(c) ? `<button type="button" onclick="colVoid('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void</button>` : ''}`
+                  : /^(voided|refunded)/i.test(c.status)
+                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${c.status}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>`
             }
           </td>
         </tr>
@@ -9895,6 +9934,57 @@
       const before = (appState.collections || []).length;
       await submitCollectionEntry({ preventDefault() {} });
       if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} }
+    }
+
+    // ---- Void a held reservation fee / downpayment (event or function hall) and give the money back ----
+    // The owner does it directly. Anyone else needs the owner's one-time approval code. Needs a connection and the till.
+    const colVoidable = c => !!c && /^(Held \(Unbilled\)|Reserved)/i.test(String(c.status || '')) && !/^Hotel|Royalty/i.test(String(c.type || '')) && (Number(c.amount) || 0) >= 0;
+    let cvId = '';
+    function colVoid(id) {
+      const c = (appState.collections || []).find(x => x.id === id); if (!colVoidable(c)) { showToast('This one can no longer be voided here.', 'warning'); return; }
+      const money = (Number(c.amount) || 0) > 0;
+      if (money && !requireTill()) return;
+      cvId = id;
+      document.getElementById('cv-sub').textContent = `${c.id} · ${c.clientName}`;
+      document.getElementById('cv-info').innerHTML = money ? `${escHtml(c.type)} · ${formatPHP(c.amount)} by ${escHtml(c.method || 'Cash')}` : `${escHtml(c.type)} · billed-later reservation (no money held)`;
+      document.getElementById('cv-note').textContent = money
+        ? `${formatPHP(c.amount)} is taken out of the Cash Box today and goes back to the client. The line stays on the list as voided. ${currentRole === 'owner' ? '' : 'This needs the owner\'s one-time approval code.'}`
+        : 'The reservation is cancelled. No money moves.';
+      document.getElementById('cv-reason').value = '';
+      openModal('col-void-modal'); setTimeout(() => document.getElementById('cv-reason').focus(), 150);
+    }
+    async function colVoidSave() {
+      const c = (appState.collections || []).find(x => x.id === cvId); if (!colVoidable(c)) return;
+      const reason = document.getElementById('cv-reason').value.trim();
+      if (!reason) { showToast('Type the reason for voiding.', 'warning'); document.getElementById('cv-reason').focus(); return; }
+      if ((Number(c.amount) || 0) > 0 && !requireTill()) return;
+      if (!tapLock('col-void', 3000)) return;
+      const payload = { collection_id: c.id, reason, date: getTodayDateStr(), cashier: appState.cashier || 'POS' };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let approval = null;
+        if (currentRole !== 'owner') {
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `Void ${c.id} (${formatPHP(c.amount)}): ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+          if (!ap) { showToast('Cancelled. Nothing was changed.', 'warning'); return; }
+          approval = { code: String(ap.pin || '').trim() };
+        }
+        let out;
+        try { out = await directPost('Collection_Void', approval ? Object.assign({}, payload, { approval }) : payload); }
+        catch (err) { showToast('No connection. Nothing was changed. Try again when the internet is back.', 'error'); return; }
+        if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
+        if (out && out.code === 'APPROVAL_FAILED') { showToast((out && out.error) || 'That code did not work.', 'error'); continue; }
+        if (out && out.ok !== false) {
+          c.status = out.status || ((Number(c.amount) || 0) > 0 ? 'Voided (refunded)' : 'Voided');
+          if (out.refund_id && !(appState.collections || []).some(x => x.id === out.refund_id)) {
+            appState.collections.push({ id: out.refund_id, date: payload.date, time: getCurrentTimeStr(), clientName: c.clientName, type: 'Collection Refund', basis: 'Refund', amount: -(Number(c.amount) || 0), contractTotal: 0, method: c.method, targetDate: payload.date, notes: `Refund of ${c.id}: ${reason}`, status: 'Refunded', cashier: payload.cashier });
+          }
+          saveAppState(); closeModal('col-void-modal'); renderCollectionsTable();
+          try { renderEventsBoard(); } catch (x) {}
+          showToast(out.duplicate ? `${c.id} was already voided.` : ((Number(c.amount) || 0) > 0 ? `${c.id} voided. Give ${formatPHP(c.amount)} back to ${c.clientName}.` : `${c.id} voided.`), 'warning');
+          try { await syncFromGoogleSheets(false); renderCollectionsTable(); } catch (x) {}
+          return;
+        }
+        showToast((out && out.error) || 'Could not void this one.', 'error'); return;
+      }
     }
 
     function openTableRes() {
