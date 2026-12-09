@@ -109,9 +109,10 @@
 
   <section id="v-app" class="hidden">
     <p class="hello" id="hello"></p><div class="note" id="sub"></div>
-    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-req" onclick="tab('req')">My requests</button></div>
+    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-time" onclick="tab('time')">My time</button><button id="t-req" onclick="tab('req')">My requests</button></div>
     <div id="p-sch"></div>
     <div id="p-team" class="hidden"></div>
+    <div id="p-time" class="hidden"></div>
     <div id="p-req" class="hidden"></div>
     <button class="btn fab" onclick="openReq('')">Request a change</button>
   </section>
@@ -202,7 +203,7 @@ async function signIn() {
 }
 function signOut(expired) { TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); try { eynsSso.clear(); } catch (e) {} $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
 async function enter() { if (await load()) { show('v-app'); render(); } else if (!TOKEN) show('v-login'); }
-function tab(t) { ['sch', 'team', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); }
+function tab(t) { ['sch', 'team', 'time', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); if (t === 'time') loadTimes(); }
 
 function render() {
   const first = ME.employee.name.split(' ')[0]; $('hello').textContent = 'Hi, ' + first;
@@ -227,6 +228,35 @@ function render() {
       <div class="note" style="margin-top:4px">Reason: ${esc(r.reason)}</div>${r.status === 'Declined' && r.note ? `<div class="note"><b>Office:</b> ${esc(r.note)}</div>` : ''}${r.status === 'Approved' ? `<div class="note">Approved by ${esc(r.decidedBy)}. Your schedule is updated.</div>` : ''}
       ${r.status === 'Pending' ? `<button class="btn ghost sm" style="margin-top:8px" onclick="cancelReq('${esc(r.id)}')">Cancel request</button>` : ''}</div>`;
   }).join('') : '<div class="empty">You have not asked for any change yet.<br>Tap <b>Request a change</b> to send one.</div>';
+}
+
+// ---- my time: the time in and out the office recorded for me (only mine)
+let TIMES = null;
+async function loadTimes() {
+  if (!ME) return; const box = $('p-time');
+  if (!TIMES) box.innerHTML = '<div class="empty">Loading your time…</div>';
+  waitOn('Loading your time…');
+  try {
+    const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_times', token: TOKEN, _t: Date.now() })); const o = await r.json();
+    if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return; }
+    if (!o.ok) { if (!TIMES) box.innerHTML = '<div class="empty">' + esc(o.error === 'Unknown request.' ? 'The office has not updated the Employee script yet.' : (o.error || 'Could not load.')) + ' Open this tab again to retry.</div>'; return; }
+    TIMES = o;
+  } catch (e) { if (!TIMES) box.innerHTML = '<div class="empty">No internet. Open this tab again to retry.</div>'; toast('No internet. Check your connection and try again.', true); return; }
+  finally { waitEnd(); }
+  renderTimes();
+}
+const hm = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
+function renderTimes() {
+  const box = $('p-time'), rows = TIMES.days || [];
+  if (!rows.length) { box.innerHTML = '<div class="empty">No time recorded for you in the last 4 weeks.<br>The office enters time in and out for each day.</div>'; return; }
+  const open = rows.some(d => !d.final);
+  box.innerHTML = `<div class="note" style="margin-bottom:10px">Your time in and out as the office recorded it, for the last 4 weeks. If something looks wrong, tell the office.${open ? ' Times in a week that is not closed yet can still change.' : ''}</div>` + rows.map(d => {
+    const sched = (DUTY[d.c] || '') + (shiftTxt(d) ? ', ' + shiftTxt(d) : '') + (d.c2 ? ' + ' + (DUTY[d.c2] || '') + ', ' + shiftTxt({ s: d.s2, st: d.st2, en: d.en2 }) : '');
+    const none = !d.ti && !d.to, part = !none && (!d.ti || !d.to);
+    const chips = (d.lateMin > 0 ? `<span class="chip ${d.graced ? 'dim' : 'wait'}">Late ${hm(d.lateMin)}${d.graced ? ' (forgiven)' : ''}</span>` : '') + (d.earlyMin > 0 ? `<span class="chip wait">Left ${hm(d.earlyMin)} early</span>` : '') + (d.otHrs > 0 ? `<span class="chip ok">Overtime ${d.otHrs} h</span>` : '') + (!d.final ? '<span class="chip dim">Week not closed</span>' : '');
+    const times = none ? '<span class="note">Not recorded yet</span>' : `<span style="font-weight:800;font-size:15px">In ${d.ti ? esc(fmtT(d.ti)) : '—'}</span> &nbsp; <span style="font-weight:800;font-size:15px">Out ${d.to ? esc(fmtT(d.to)) : '—'}</span>${part ? ' <span class="note">(one time missing)</span>' : ''}`;
+    return `<div class="day${d.date === TIMES.today ? ' today' : ''}"><div class="dd"><small>${dowOf(d.date)}${d.date === TIMES.today ? ' · Today' : ''}</small><b>${dnum(d.date)}</b><small>${mon(d.date)}</small></div><div class="what"><small>Scheduled: ${esc(sched)}</small><div style="margin-top:2px">${times}</div><div>${chips}</div></div></div>`;
+  }).join('');
 }
 
 // ---- the team: who works, who is on leave, who has asked for leave
