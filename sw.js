@@ -1,7 +1,7 @@
-/* EYNS offline cache (POS, Employee app and the Apps home page).
+/* EYNS offline cache (POS, Employee app and the Apps home page) and phone notifications.
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v36';
+const CACHE = 'eyns-pos-cache-v38';
 const CORE = [
   './pos.html',
   './manifest.webmanifest',
@@ -73,5 +73,57 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(req);
     const refresh = fetch(req).then(res => { if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone()); return res; }).catch(() => null);
     return hit || (await refresh) || Response.error();
+  })());
+});
+
+/* ---- notifications ----
+   The server sends an empty "wake up". This page then asks the EYNS script for the notices waiting for this device and shows them.
+   The list of scripts to ask is kept in IndexedDB by the apps (service workers cannot read localStorage). */
+function pushSubs() {
+  return new Promise(res => {
+    try {
+      const q = indexedDB.open('eyns-push', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('subs', { keyPath: 'sub_id' });
+      q.onerror = () => res([]);
+      q.onsuccess = () => { try { const g = q.result.transaction('subs').objectStore('subs').getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); } catch (e) { res([]); } };
+    } catch (e) { res([]); }
+  });
+}
+const NOTE_ICON = './icon-192.png';
+self.addEventListener('push', e => {
+  e.waitUntil((async () => {
+    const subs = await pushSubs(), shown = {};
+    let reached = false, count = 0;
+    for (const s of subs) {
+      for (const api of (s.apis || [])) {
+        try {
+          const r = await fetch(api + (api.indexOf('?') < 0 ? '?' : '&') + 'action=push_peek&sub=' + encodeURIComponent(s.sub_id) + '&_t=' + Date.now(), { cache: 'no-store' });
+          const o = await r.json();
+          if (!o || !o.ok) continue;
+          reached = true;
+          for (const n of (o.notices || [])) {
+            if (shown[n.id]) continue; shown[n.id] = 1; count++;
+            await self.registration.showNotification(n.title || 'EYNS', { body: n.body || '', tag: n.id, data: { url: n.url || '' }, icon: NOTE_ICON, badge: NOTE_ICON, renotify: false });
+          }
+          break;
+        } catch (err) { /* try the next script, or fall back below */ }
+      }
+    }
+    if (count) return;
+    // Nothing new (a second wake-up for notices already shown), or the script could not be reached. A phone needs something visible after every wake-up.
+    const open = await self.registration.getNotifications();
+    if (reached && open.length) return;
+    await self.registration.showNotification('EYNS', { body: reached ? 'Nothing new right now.' : 'You have a new notification. Open the app to see it.', tag: 'eyns-generic', icon: NOTE_ICON, data: { url: '' } });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    let target = new URL('./apps.html', self.registration.scope).href;
+    try { const u = new URL((e.notification.data && e.notification.data.url) || './apps.html', self.registration.scope); if (u.origin === self.location.origin) target = u.href; } catch (x) {}
+    const base = target.split('#')[0].split('?')[0];
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if (w.url.split('#')[0].split('?')[0] === base && 'focus' in w) return w.focus(); }
+    return self.clients.openWindow(target);
   })());
 });
