@@ -288,6 +288,7 @@
           </button>
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
             <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
+            <button id="push-btn" onclick="pushToggleUi()" class="hidden more-item" title="Get a notification on this device when someone needs your approval, or a void or refund is made"><i class="fa-solid fa-bell"></i><span id="push-btn-t">Turn on notifications</span></button>
             <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
@@ -1575,6 +1576,7 @@
             <button type="button" onclick="printRoomPortfolioInHouse()" class="text-[11px] font-bold text-slate-800 bg-white hover:bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-300 transition mr-1"><i class="fa-solid fa-print"></i> Portfolio</button>
             <button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1">+ Extend stay</button>
             <button type="button" onclick="shortenRoomStay()" class="text-[11px] font-bold text-rose-900 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition mr-1" title="Owner only">Leave early</button>
+            <button type="button" onclick="payRoomNow()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="The guest pays the room now. They stay checked in, so food can still be charged to the room.">Room paid now</button>
             <button type="button" onclick="receiveRoomPayment()" class="text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition mr-1">
               + Payment received
             </button>
@@ -1757,7 +1759,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-59</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-61</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2584,6 +2586,75 @@
     // =========================================================================
     const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxbI-kLMfQlt3r4SsRVdZfa3GoPKPKTWCiV96IOhBxro0-05GXaQeoFQbAt_8K3tg5K/exec';
 
+/* ---- notifications on this phone, tablet or computer (the same code is in the POS, the Employee app and the portal) ---- */
+const eynsPush = (() => {
+  const VAPID = 'BD-gZGeLGyDKjwI6jwqftvZU7BTtSuaYRIpBwF64g5je_u0VV79iAWw-n2H5cf1njjvX9ldEOrLaiJnJS-KVVgU';
+  const b64 = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const supported = () => { try { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && /^https?:$/.test(location.protocol); } catch (e) { return false; } };
+  const idb = () => new Promise((res, rej) => { const q = indexedDB.open('eyns-push', 1); q.onupgradeneeded = () => q.result.createObjectStore('subs', { keyPath: 'sub_id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const withStore = fn => idb().then(db => new Promise((res, rej) => { const t = db.transaction('subs', 'readwrite'); fn(t.objectStore('subs')); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }));
+  const remember = (subId, api) => withStore(s => { const g = s.get(subId); g.onsuccess = () => { const v = g.result || { sub_id: subId, apis: [] }; if (v.apis.indexOf(api) < 0) v.apis.push(api); s.put(v); }; });
+  const forget = (subId, api) => withStore(s => { const g = s.get(subId); g.onsuccess = () => { const v = g.result; if (!v) return; v.apis = v.apis.filter(a => a !== api); if (v.apis.length) s.put(v); else s.delete(subId); }; });
+  const anyLeft = () => idb().then(db => new Promise(res => { const g = db.transaction('subs').objectStore('subs').count(); g.onsuccess = () => res(g.result > 0); g.onerror = () => res(true); })).catch(() => true);
+  const key = app => 'eyns_push_' + app;
+  const mine = app => { try { return JSON.parse(localStorage.getItem(key(app)) || 'null'); } catch (e) { return null; } };
+  const ready = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('The page is still getting ready. Try again in a moment.')), 8000))]);
+  const label = () => { const u = navigator.userAgent || ''; return (/iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Device') + (/Edg\//.test(u) ? ' Edge' : /Chrome\//.test(u) ? ' Chrome' : /Safari\//.test(u) ? ' Safari' : /Firefox\//.test(u) ? ' Firefox' : ''); };
+  /** post(kind, data) talks to this app's script. kind is 'subscribe', 'unsubscribe' or 'test'. */
+  async function subscribeNow(app, api, post, test) {
+    const reg = await ready();
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+    const out = await post('subscribe', { endpoint: sub.endpoint, app, label: label() });
+    if (!out || !out.ok) throw new Error((out && out.error) || 'Could not turn on notifications. Check your internet and try again.');
+    try { localStorage.setItem(key(app), JSON.stringify({ api, sub_id: out.sub_id })); } catch (e) {}
+    await remember(out.sub_id, api);
+    if (test) { try { await post('test', { sub_id: out.sub_id, url: location.pathname.split('/').pop() || '' }); } catch (e) {} }
+    return out;
+  }
+  return {
+    supported,
+    /** 'unsupported' | 'blocked' | 'on' | 'off' */
+    state(app) { if (!supported()) return 'unsupported'; if (Notification.permission === 'denied') return 'blocked'; return mine(app) && Notification.permission === 'granted' ? 'on' : 'off'; },
+    /** Must be called from a tap or click: the browser only asks for permission after a person's action. */
+    async enable(app, api, post) {
+      if (!supported()) throw new Error(/iPhone|iPad/.test(navigator.userAgent || '') ? 'On an iPhone or iPad, open this page from the Home Screen icon first (Share, then Add to Home Screen), then turn notifications on.' : 'This browser cannot show notifications.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in the browser or phone settings, then try again.');
+      return subscribeNow(app, api, post, true);
+    },
+    async disable(app, post) {
+      const m = mine(app); try { localStorage.removeItem(key(app)); } catch (e) {}
+      if (!m) return;
+      try { await post('unsubscribe', { sub_id: m.sub_id }); } catch (e) {}
+      try { await forget(m.sub_id, m.api); } catch (e) {}
+      try { if (!(await anyLeft())) { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } } catch (e) {}
+    },
+    /** Quietly keeps a working setup working (the phone can change its address). Never asks for anything. */
+    async resync(app, api, post) {
+      if (this.state(app) !== 'on') return;
+      try { await subscribeNow(app, api, post, false); } catch (e) {}
+    }
+  };
+})();
+
+    const pushPost = (kind, data) => directPost({ subscribe: 'Push_Subscribe', unsubscribe: 'Push_Unsubscribe', test: 'Push_Test' }[kind], data);
+    /** The owner's Notifications button (More menu). Only the owner gets POS alerts: approval requests and voids. */
+    function syncPushBtn() {
+      const b = document.getElementById('push-btn'); if (!b) return;
+      b.classList.toggle('hidden', currentRole !== 'owner');
+      const st = eynsPush.state('pos'), t = document.getElementById('push-btn-t');
+      if (t) t.textContent = st === 'on' ? 'Notifications: on' : st === 'blocked' ? 'Notifications blocked' : 'Turn on notifications';
+      if (currentRole === 'owner' && st === 'on' && !window._pushSynced) { window._pushSynced = true; eynsPush.resync('pos', DEFAULT_WEBHOOK_URL, pushPost); }
+    }
+    async function pushToggleUi() {
+      const st = eynsPush.state('pos');
+      try {
+        if (st === 'on') { if (!window.confirm('Turn off notifications on this device?')) return; await eynsPush.disable('pos', pushPost); showToast('Notifications are off on this device.'); }
+        else { await eynsPush.enable('pos', DEFAULT_WEBHOOK_URL, pushPost); showToast('Notifications are on. A test notification is on its way.'); }
+      } catch (e) { showToast((e && e.message) || 'Could not change notifications.', 'error'); }
+      syncPushBtn();
+    }
+
     let MENU_ITEMS = [
       { id: 'M-001', name: 'Crispy Pata (Whole)', category: 'Main Dish', price: 680, desc: 'Best seller' },
       { id: 'M-002', name: 'Bulalo Special', category: 'Main Dish', price: 480, desc: 'Good for 3-4 pax' },
@@ -3270,6 +3341,8 @@
       setTimeout(() => document.getElementById(other ? 'auth-name' : 'auth-pin').focus(), 30);
     }
     function askCredentials({ title, note, needName = true, pinLabel = 'PIN', cancelable = false, names = null }) {
+      // Someone is asking for the owner's approval code: tell the owner's phone (once; the script ignores repeats within a minute).
+      if (title === 'Owner approval needed') { try { directPost('Approval_Request', { what: String(note || '').split(': ask the owner')[0].slice(0, 120) }).catch(() => {}); } catch (e) {} }
       return new Promise(resolve => {
         const ov = document.getElementById('auth-overlay');
         const f = document.getElementById('auth-form');
@@ -3300,7 +3373,7 @@
     }
 
     function applySignedInUser(user) {
-      if (user && user.role) { currentRole = user.role; try { renderSuppliersDirectory(); renderTillState(); } catch (e) {} }
+      if (user && user.role) { currentRole = user.role; try { renderSuppliersDirectory(); renderTillState(); } catch (e) {} try { syncPushBtn(); } catch (e) {} }
       const sel = document.getElementById('cashier-select');
       if (sel && user) {
         sel.innerHTML = '';
@@ -3315,6 +3388,7 @@
 
     // Sign out and let the next person sign in. Anything not yet sent stays saved on this device and goes out under the new sign-in.
     async function switchUser() {
+      try { if (eynsPush.state('pos') === 'on') eynsPush.disable('pos', pushPost); } catch (e) {}   // this device stops getting the owner's alerts when the owner signs out
       authSession.clear(); currentRole = 'cashier'; _pinMem = null;
       try { renderTillState(); } catch (e) {}
       const sel = document.getElementById('cashier-select'); if (sel) sel.innerHTML = '';
@@ -8130,6 +8204,61 @@
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       openFolioModal(room); renderRoomRack(); renderCollectionsTable();
       showToast(`${formatPHP(amount)} received for Room ${room.number}. It is applied at check-out.`);
+    }
+
+    // The guest pays the room while still staying. The room sale (charged to the room at check-in) is settled now with an invoice,
+    // and the guest stays checked in, so food can still be charged to the room and paid at check-out.
+    let _payRoomBusy = false;
+    async function payRoomNow() {
+      if (_payRoomBusy) return;
+      _payRoomBusy = true;
+      try { await payRoomNowRun(); } finally { _payRoomBusy = false; }
+    }
+    async function payRoomNowRun() {
+      if (!requireTill()) return;
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
+      if (!room || !room.guest) return;
+      const g = room.guest;
+      const unpaid = (g.roomSales || []).filter(x => !x.paid);
+      if (!unpaid.length) { showToast('The room is already paid. There is nothing to settle.', 'warning'); return; }
+      const amount = unpaid.reduce((n, x) => n + x.amount, 0);
+      const credit = Math.min(amount, Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
+      const due = Math.round((amount - credit) * 100) / 100;
+      let method = '';
+      if (due > 0.004) {
+        const mRaw = (window.prompt(`Room ${room.number}: ${formatPHP(amount)}${credit > 0.004 ? ` (${formatPHP(credit)} comes from money already held, so the guest pays ${formatPHP(due)})` : ''}.\n\nPaid by: Cash, GCash or Card?`, 'Cash') || '').trim().toLowerCase();
+        if (!mRaw) return;
+        method = mRaw === 'gcash' ? 'GCash' : mRaw === 'card' ? 'Card' : mRaw === 'cash' ? 'Cash' : '';
+        if (!method) { showToast('Payment method must be Cash, GCash or Card. Nothing was recorded.', 'warning'); return; }
+      } else method = ['Cash', 'GCash', 'Card'].includes(g.depositMethod) ? g.depositMethod : 'Cash';
+      let wantSi = !!folioIssueSI, typedSi = '';
+      if (wantSi) {
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} (room paid, guest stays)`, amount, canSkip: true });
+        if (!r) return;
+        if (r.skip) wantSi = false; else typedSi = r.si;
+      }
+      if (!(await ensureNumbers(wantSi ? {} : { os: true }))) { showToast('Could not get a number. Check the connection and try again.', 'error'); return; }
+      // The room may have been checked out or settled while the numbers were being fetched
+      if (!room.guest || room.guest !== g || !(g.roomSales || []).some(x => !x.paid)) { showToast('That room was already settled. Nothing was charged twice.', 'warning'); openFolioModal(room); return; }
+      const osNo = `OS-${appState.nextOsNumber}`, siId = wantSi ? typedSi : osNo;
+      const txRecord = {
+        id: siId, siNumber: wantSi ? siId : '', osNumber: wantSi ? '' : osNo, date: getTodayDateStr(), time: getCurrentTimeStr(), source: 'Hotel',
+        subType: 'Room Payment (A/R settlement)', salesClassification: wantSi ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
+        detail: `Room ${room.number} — ${g.name} (room paid, still in-house)`,
+        items: unpaid.map(x => ({ name: `Room sale (${x.txId}): ${x.nights} night/s, now paid`, qty: 1, price: x.amount })),
+        roomRevenue: 0, roomFoodRevenue: 0, foodSettled: amount, depositPaid: credit, grossAmount: 0, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: 0,
+        paymentMethod: method, refNumber: '', arAccount: '', arStatus: 'Paid', roomNumber: room.number, cashier: appState.cashier
+      };
+      appState.transactions.push(txRecord);
+      if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
+      unpaid.forEach(x => { x.paid = true; });
+      g.paidRoom = (g.paidRoom || 0) + amount; g.depositUsed = (g.depositUsed || 0) + credit;
+      saveAppState();
+      pushToGoogleSheets('POS_Transactions', txRecord);
+      pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      openFolioModal(room); renderRoomRack(); try { renderCollectionsTable(); } catch (e) {}
+      openGuestFolioReceipt(txRecord);
+      showToast(`Room ${room.number} paid: ${formatPHP(due)} by ${method}. ${wantSi ? 'Invoice' : 'Order slip'} ${siId} recorded. ${g.name} stays checked in.`);
     }
 
     // Guest stays longer: the extra nights are a new sale today.
