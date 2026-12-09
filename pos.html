@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-49</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-50</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2269,7 +2269,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
-          <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. To change an event, open it in the Events Builder.</p></div>
+          <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. Take the reservation fee here and bill the event with Pull up. To change an event, open it in the Events Builder.</p></div>
         <a href="catering.html" target="_blank" rel="noopener" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</a>
       </div>
       <div class="p-4 space-y-3 text-xs">
@@ -2283,6 +2283,17 @@
         <div id="evb-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
         <div id="evb-body"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Events board: pull up an event's itemised bill and post it as a sale -->
+  <div id="evb-bill-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 sticky top-0">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Bill this event</h3><p id="evbb-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
+        <button type="button" onclick="closeModal('evb-bill-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div id="evbb-body" class="p-4 space-y-3 text-xs"></div>
     </div>
   </div>
 
@@ -2931,7 +2942,9 @@
             venue: String(r.venue || ''), venueKey: String(r.venue_key || ''), dateFrom: formatAnyDate(r.date_from), dateTo: formatAnyDate(r.date_to || r.date_from), timeText: String(r.time_text || ''),
             startMin: r.start_min === '' || r.start_min == null ? -1 : Number(r.start_min), endMin: r.end_min === '' || r.end_min == null ? -1 : Number(r.end_min),
             pax: Number(r.pax) || 0, total: Number(r.total) || 0, balance: Number(r.balance) || 0, accountId: String(r.account_id || ''), closed: String(r.closed || '') === 'yes', billed: String(r.billed || '') === 'yes',
-            notes: String(r.notes || ''), updatedAt: String(r.updated_at || '')
+            notes: String(r.notes || ''), updatedAt: String(r.updated_at || ''),
+            billedState: String(r.billed || ''), billedMode: String(r.billed_mode || ''), billedDate: String(r.billed_date || '').slice(0, 10),
+            bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
         if (Array.isArray(payload.reservations)) {
@@ -5393,7 +5406,6 @@
       currentOrder.salesClassification = autoClass();
       {
         const tabNow = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
-        const needSi = currentOrder.salesClassification === 'Sales (OS + Service Invoice)' && currentOrder.orderType !== 'Room Charge' && currentOrder.paymentMethod !== 'Room Charge';
         if (!(await ensureNumbers({ os: !tabNow }))) return;
       }
 
@@ -9627,7 +9639,10 @@
         <div class="flex flex-wrap gap-1 mt-1 text-[10px]">
           ${cancelled ? '' : `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-700 font-semibold">Total ${formatPHP(e.total)}</span><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Collected ${formatPHP(held)}</span>${e.status === 'Fully Paid' ? '' : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Balance ${formatPHP(bal)}</span>`}${billed ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Billed</span>' : ''}`}
           ${clash.length ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">Venue clash with ${escHtml(clash.map(c => c.id).join(', '))}</span>` : ''}
-        </div></div>`;
+        </div>
+        ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
+          : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
+        </div>`;
     }
     function renderEventsBoard() {
       const body = document.getElementById('evb-body'), sum = document.getElementById('evb-summary'); if (!body || !sum) return;
@@ -9676,6 +9691,122 @@
         last = e.dateFrom; return head + evbCard(e, act);
       }).join('')}</div>`;
       evbBadge();
+    }
+
+    // ---- Pull up an event from the Events board: show the itemised bill, apply held deposits, post it as a sale or a charge to A/R ----
+    const evbb = { id: '', mode: 'fully_paid', method: 'Cash', date: '', or: '', dep: new Set() };
+    const evbFind = id => (appState.eventBookings || []).find(x => x.id === id);
+    function evbAccount(e) {
+      const list = appState.clientAccounts || [];
+      const byId = e.accountId ? list.find(c => String(c.id) === String(e.accountId)) : null;
+      if (byId) return { id: String(byId.id), name: byId.name };
+      const nm = String((e.bill && e.bill.accountName) || e.org || e.client || '').toLowerCase().trim();
+      const byName = nm ? list.find(c => String(c.name || '').toLowerCase().trim() === nm) : null;
+      return byName ? { id: String(byName.id), name: byName.name } : null;
+    }
+    // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
+    function evbDeposits(e) {
+      const acct = evbAccount(e), nm = String((acct && acct.name) || '').toLowerCase().trim();
+      return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (String(c.notes || '').includes(e.id) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
+        .map(c => ({ id: String(c.id), amount: Number(c.amount) || 0, date: c.date, basis: c.basis || c.type || 'Payment', method: c.method || '', linked: String(c.notes || '').includes(e.id) }));
+    }
+    function evbPull(id) {
+      const e = evbFind(id); if (!e) return;
+      evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
+      renderEvbBill(); openModal('evb-bill-modal');
+    }
+    function renderEvbBill() {
+      const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
+      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const lines = e.bill && e.bill.lines.length ? e.bill.lines : [{ name: `${e.occasion || 'Event'} ${e.id}`, qty: 1, price: e.total }];
+      const itemised = Boolean(e.bill && e.bill.lines.length);
+      const total = scR2(e.total), deps = evbDeposits(e), depAmt = scR2(deps.filter(d => evbb.dep.has(d.id)).reduce((t, d) => t + d.amount, 0)), bal = scR2(total - depAmt);
+      const sum = scR2(lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
+      document.getElementById('evbb-sub').textContent = `${e.occasion || 'Event'} · ${who} · ${e.id}`;
+      const row = l => `<div class="flex justify-between gap-3 py-1 border-b border-stone-100"><span class="min-w-0 break-words">${escHtml(l.name)}${Number(l.qty) !== 1 ? ` <span class="text-slate-400">× ${Number(l.qty)}</span>` : ''}</span><span class="font-mono shrink-0">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span></div>`;
+      const modeBtn = (m, t) => `<button type="button" onclick="evbb.mode='${m}';renderEvbBill()" class="flex-1 px-3 py-2.5 rounded-xl font-extrabold border ${evbb.mode === m ? 'bg-emerald-900 text-white border-emerald-900' : 'bg-white text-slate-700 border-stone-300'}">${t}</button>`;
+      box.innerHTML = `
+        ${itemised ? '' : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">This quotation has not sent its itemised bill yet, so the sale will be one line. To post it itemised, open the quotation in the Events Builder and press Save &amp; sync, then pull it up again.</div>'}
+        <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Bill</div>${lines.map(row).join('')}
+          <div class="flex justify-between pt-1.5 font-extrabold text-sm"><span>Total</span><span class="font-mono">${formatPHP(total)}</span></div>
+          ${itemised && Math.abs(sum - total) > 0.05 ? `<p class="mt-1 text-rose-700 font-semibold">The lines add up to ${formatPHP(sum)}, not ${formatPHP(total)}. Save the quotation again in the Events Builder before billing.</p>` : ''}</div>
+        <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Money already received for this event</div>
+          ${deps.length ? deps.map(d => `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${evbb.dep.has(d.id) ? 'checked' : ''} onchange="evbToggleDep('${d.id}')" class="w-4 h-4 accent-emerald-700" /><span class="min-w-0">${escHtml(d.basis)} · ${escHtml(prettyDay(d.date))}${d.method ? ' · ' + escHtml(d.method) : ''} <span class="text-slate-400">${d.id}${d.linked ? '' : ' · not tagged to this quotation'}</span></span></span><span class="font-mono font-bold shrink-0">${formatPHP(d.amount)}</span></label>`).join('') : '<p class="text-slate-500">Nothing held yet. Use Take reservation fee / downpayment on the board to record it.</p>'}
+          <div class="flex justify-between pt-1.5 border-t border-stone-100 mt-1 font-bold"><span>Applied to this bill</span><span class="font-mono">${formatPHP(depAmt)}</span></div>
+          <div class="flex justify-between font-extrabold text-sm"><span>${evbb.mode === 'fully_paid' ? 'Still to collect now' : 'Left on the client\'s A/R'}</span><span class="font-mono text-emerald-900">${formatPHP(bal)}</span></div></div>
+        <div class="flex gap-2">${modeBtn('fully_paid', 'Fully paid now')}${modeBtn('charge_ar', 'Charge to A/R')}</div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
+          ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
+          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : '<span class="text-rose-700 font-semibold">No client account. Link this client in the Events Builder first.</span>'}</div>`}
+        </div>
+        <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'You will be asked for the Service Invoice number from the BIR booklet. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the owner\'s one-time approval code.'}</p>
+        <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
+    }
+    function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
+    function evbPost() {
+      const e = evbFind(evbb.id); if (!e) return;
+      const mode = evbb.mode, total = scR2(e.total), acct = evbAccount(e);
+      if (!(total > 0)) { showToast('The bill total is zero. Nothing to post.', 'warning'); return; }
+      const deps = evbDeposits(e).filter(d => evbb.dep.has(d.id)), depAmt = scR2(deps.reduce((t, d) => t + d.amount, 0));
+      if (depAmt > total + 0.004) { showToast('The deposits ticked are more than the bill. Untick one.', 'warning'); return; }
+      if (mode === 'charge_ar' && !acct) { showToast('Charging to A/R needs a client account. Link the client in the Events Builder first.', 'warning'); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
+      if (mode === 'fully_paid' && !requireTill()) return;
+      if (!tapLock('evb-post', 3000)) return;
+      const who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const go = async () => {
+        let si = '';
+        if (mode === 'fully_paid') { const r = await askSiNumber({ title: `Service Invoice for ${who}`, amount: total }); if (!r || !r.si) return; si = r.si; }
+        showConfirmDialog(mode === 'fully_paid' ? 'Post as fully paid sale?' : 'Post as charge to A/R?',
+          `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}\nDeposits applied: ${formatPHP(depAmt)}\n${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt))} by ${evbb.method}\nService Invoice: ${si}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
+          () => evbSend(e, mode, who, si, deps, acct));
+      };
+      go();
+    }
+    async function evbSend(e, mode, who, si, deps, acct) {
+      const b = e.bill || {};
+      const payload = {
+        doc_number: e.id, date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: scR2(e.total),
+        description: b.description || `${e.occasion || 'Event'}${e.client ? ' — ' + e.client : ''}`, lines: Array.isArray(b.lines) ? b.lines : [], room_amount: Number(b.roomAmount) || 0,
+        mode, payment_method: mode === 'fully_paid' ? evbb.method : '', cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS'
+      };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let approval = null;
+        if (currentRole !== 'owner') {
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `Bill event ${e.id}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+          if (!ap) { showToast('Cancelled. Nothing was posted.', 'warning'); return; }
+          approval = { code: String(ap.pin || '').trim() };
+        }
+        let out;
+        try { out = await directPost('Event_Charge', approval ? Object.assign({}, payload, { approval }) : payload); }
+        catch (err) { showToast('No connection. Nothing was posted. Try again when the internet is back.', 'error'); return; }
+        if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
+        if (out && out.code === 'APPROVAL_FAILED') { showToast((out && out.error) || 'That code did not work.', 'error'); continue; }
+        if (out && out.ok !== false) {
+          if (out.siDuplicate) showToast(`Warning: ${si} is already on ${out.siDuplicate}. The sale was saved and flagged. Check the booklet.`, 'warning');
+          else showToast(out.duplicate ? `${e.id} was already billed.` : `${e.id} billed: ${formatPHP(payload.total)} ${mode === 'fully_paid' ? 'fully paid' : 'to A/R'}.`);
+          e.billed = true; e.billedState = 'yes'; e.billedMode = out.mode || mode; e.billedDate = payload.date;
+          closeModal('evb-bill-modal');
+          try { await syncFromGoogleSheets(false); } catch (x) {}
+          try { renderEventsBoard(); } catch (x) {}
+          return;
+        }
+        showToast((out && out.error) || 'Could not post this event.', 'error'); return;
+      }
+    }
+    function evbTakePayment(id) {
+      const e = evbFind(id); if (!e) return;
+      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || '');
+      closeModal('evb-modal'); switchTab('hotel'); setHotelSection('resv');
+      const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v; };
+      set('col-type', 'Event / Catering Downpayment'); try { onCollectionTypeChange(); } catch (x) {}
+      const r = document.querySelector('input[name="col-basis"][value="Reservation Fee"]'); if (r) { r.checked = true; try { onCollectionBasisChange(); } catch (x) {} }
+      set('col-client-name', who); set('col-contract-total', e.total || ''); set('col-target-date', e.dateFrom || ''); set('col-notes', `${e.id} · ${e.occasion || 'Event'}`);
+      setTimeout(() => { const a = document.getElementById('col-amount'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); } }, 150);
+      showToast('Type the amount received and press save. It is tagged to this event, so the bill picks it up.');
     }
 
     function openTableRes() {
