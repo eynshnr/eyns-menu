@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-50</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-52</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2436,8 +2436,9 @@
       </div>
       <div class="p-5 space-y-3 text-xs">
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Weight in grams</label>
-          <input type="number" id="wt-grams" min="0" step="1" inputmode="decimal" oninput="wtRecalc()" onkeydown="if(event.key==='Enter'){event.preventDefault();wtAdd();}" placeholder="e.g., 350" class="w-full px-3 py-3 text-lg font-mono font-extrabold text-center rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+          <div class="flex items-center justify-between mb-1"><label id="wt-label" class="block font-bold text-slate-700">Weight in grams</label>
+            <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold"><button type="button" id="wt-u-g" onclick="wtUnit('g')" class="px-3 py-1">g</button><button type="button" id="wt-u-kg" onclick="wtUnit('kg')" class="px-3 py-1 border-l border-stone-300">kg</button></span></div>
+          <input type="number" id="wt-grams" min="0" step="any" inputmode="decimal" oninput="wtRecalc()" onkeydown="if(event.key==='Enter'){event.preventDefault();wtAdd();}" placeholder="e.g., 350" class="w-full px-3 py-3 text-lg font-mono font-extrabold text-center rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
           <p id="wt-kg" class="text-[11px] text-slate-500 mt-1 text-center h-4"></p>
         </div>
         <div id="wt-chips" class="flex flex-wrap gap-1.5 justify-center"></div>
@@ -2791,6 +2792,12 @@
       return maxNum + 1;
     }
 
+    // Dishes always sit under their own category, A to Z, wherever they were typed in the sheet. Categories keep the order they first appear in the sheet.
+    function sortMenuItems(list) {
+      const rank = new Map(); list.forEach(i => { if (!rank.has(i.category)) rank.set(i.category, rank.size); });
+      return list.map((i, n) => [i, n]).sort((a, b) => rank.get(a[0].category) - rank.get(b[0].category)
+        || String(a[0].name).localeCompare(String(b[0].name), undefined, { numeric: true, sensitivity: 'base' }) || a[1] - b[1]).map(x => x[0]);
+    }
     async function syncFromGoogleSheets(showToastOnComplete = false) {
       const url = DEFAULT_WEBHOOK_URL;
       const refreshIcon = document.getElementById('sheets-refresh-icon');
@@ -2824,7 +2831,7 @@
         }
 
         if (Array.isArray(payload.menu) && payload.menu.length > 0) {
-          MENU_ITEMS = payload.menu;
+          MENU_ITEMS = sortMenuItems(payload.menu);
           CATEGORIES = ['All', ...new Set(MENU_ITEMS.map(i => i.category).filter(Boolean))];
           if (!CATEGORIES.includes(activeCategory)) activeCategory = 'All';
         }
@@ -4611,29 +4618,44 @@
     // The cart line holds the weight in grams as its quantity and the price of ONE gram, so every total, discount, split and report keeps working.
     function unitLabel(u) { return u === 'kg' ? 'kg' : u === '100g' ? '100 g' : 'g'; }
     function gramsPerUnit(u) { return u === 'kg' ? 1000 : u === '100g' ? 100 : 1; }
-    function qtyTxt(i) { return i && i.unit === 'g' ? `${Math.round((Number(i.qty) || 0) * 100) / 100} g` : `${Math.round((Number(i.qty) || 0) * 100) / 100}x`; }
+    function qtyTxt(i) { return i && i.unit === 'g' ? (i.disp === 'kg' ? `${Math.round(Number(i.qty) || 0) / 1000} kg` : `${Math.round((Number(i.qty) || 0) * 100) / 100} g`) : `${Math.round((Number(i.qty) || 0) * 100) / 100}x`; }
     let _wtItem = null;
+    let _wtU = 'g';
+    const wtGrams = () => (parseFloat(document.getElementById('wt-grams').value) || 0) * (_wtU === 'kg' ? 1000 : 1);
+    function wtChips() {
+      const set = _wtU === 'kg' ? [0.25, 0.5, 1, 2] : [100, 250, 500, 1000];
+      document.getElementById('wt-chips').innerHTML = set.map(g => `<button type="button" onclick="wtSet(${g})" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-emerald-100 border border-stone-300 font-bold">${g} ${_wtU}</button>`).join('');
+    }
+    function wtUnit(u, keep) {
+      const inp = document.getElementById('wt-grams');
+      if (keep && inp.value) { const g = wtGrams(); inp.value = u === 'kg' ? Math.round(g) / 1000 : Math.round(g * 100) / 100; }
+      _wtU = u;
+      const on = 'px-3 py-1 bg-emerald-900 text-white', off = 'px-3 py-1 bg-white text-slate-700';
+      document.getElementById('wt-u-g').className = u === 'g' ? on : off; document.getElementById('wt-u-kg').className = (u === 'kg' ? on : off) + ' border-l border-stone-300';
+      document.getElementById('wt-label').textContent = u === 'kg' ? 'Weight in kilograms (as shown on the scale)' : 'Weight in grams';
+      inp.placeholder = u === 'kg' ? 'e.g., 0.45' : 'e.g., 350';
+      wtChips(); wtRecalc();
+    }
     function openWeightPrompt(menuItem) {
       _wtItem = menuItem;
       document.getElementById('wt-name').textContent = menuItem.name;
       document.getElementById('wt-rate').textContent = `${formatPHP(menuItem.price)} per ${unitLabel(menuItem.unit)}`;
-      const inp = document.getElementById('wt-grams'); inp.value = '';
-      document.getElementById('wt-chips').innerHTML = [100, 250, 500, 1000].map(g => `<button type="button" onclick="wtSet(${g})" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-emerald-100 border border-stone-300 font-bold text-xs">${g >= 1000 ? g / 1000 + ' kg' : g + ' g'}</button>`).join('');
-      wtRecalc(); openModal('weight-modal'); setTimeout(() => inp.focus(), 80);
+      document.getElementById('wt-grams').value = '';
+      wtUnit(menuItem.unit === 'kg' ? 'kg' : 'g'); openModal('weight-modal'); setTimeout(() => document.getElementById('wt-grams').focus(), 80);
     }
-    function wtSet(g) { document.getElementById('wt-grams').value = g; wtRecalc(); }
+    function wtSet(v) { document.getElementById('wt-grams').value = v; wtRecalc(); }
     function wtRecalc() {
-      const g = parseFloat(document.getElementById('wt-grams').value) || 0, perG = _wtItem ? _wtItem.price / gramsPerUnit(_wtItem.unit) : 0;
+      const g = wtGrams(), perG = _wtItem ? _wtItem.price / gramsPerUnit(_wtItem.unit) : 0;
       document.getElementById('wt-total').textContent = formatPHP(scR2(g * perG));
-      document.getElementById('wt-kg').textContent = g > 0 ? `${Math.round(g * 100) / 100} g = ${Math.round(g / 10) / 100} kg` : '';
+      document.getElementById('wt-kg').textContent = g > 0 ? `${Math.round(g * 100) / 100} g = ${Math.round(g) / 1000} kg` : '';
     }
     function wtAdd() {
-      const g = Math.round((parseFloat(document.getElementById('wt-grams').value) || 0) * 100) / 100;
-      if (!_wtItem || !(g > 0)) { showToast('Type the weight in grams.', 'warning'); return; }
+      const g = Math.round(wtGrams() * 100) / 100;
+      if (!_wtItem || !(g > 0)) { showToast(`Type the weight in ${_wtU === 'kg' ? 'kilograms' : 'grams'}.`, 'warning'); return; }
       const m = _wtItem, perG = m.price / gramsPerUnit(m.unit);
       const existing = currentOrder.items.find(i => i.id === m.id);
       if (existing) { existing.qty = Math.round((existing.qty + g) * 100) / 100; logOrderQty(existing, g); }
-      else { const it = { id: m.id, name: m.name, price: perG, qty: g, unit: 'g', rate: `${formatPHP(m.price)} per ${unitLabel(m.unit)}`, note: '' }; logOrderQty(it, g); currentOrder.items.push(it); }
+      else { const it = { id: m.id, name: m.name, price: perG, qty: g, unit: 'g', disp: _wtU, rate: `${formatPHP(m.price)} per ${unitLabel(m.unit)}`, note: '' }; logOrderQty(it, g); currentOrder.items.push(it); }
       closeModal('weight-modal'); renderCart();
     }
     function setCartQty(itemId, val) {
@@ -5107,8 +5129,8 @@
                 <span class="font-mono text-[11px] text-slate-500">${item.unit === 'g' ? escHtml(item.rate || formatPHP(item.price) + ' per g') : formatPHP(item.price) + ' each'}</span>
               </div>
               ${item.unit === 'g' ? `<div class="flex items-center gap-1 shrink-0">
-                <input type="number" min="0" step="1" inputmode="decimal" value="${item.qty}" onchange="setCartQty('${item.id}', this.value)" class="w-16 text-center font-mono text-xs font-extrabold border border-stone-300 rounded-lg px-1 py-1" title="Weight in grams. Type a new weight, or 0 to remove." />
-                <span class="text-[11px] font-bold text-slate-600">g</span>
+                <input type="number" min="0" step="any" inputmode="decimal" value="${item.disp === 'kg' ? Math.round(item.qty) / 1000 : item.qty}" onchange="setCartQty('${item.id}', ${item.disp === 'kg' ? 'this.value * 1000' : 'this.value'})" class="w-16 text-center font-mono text-xs font-extrabold border border-stone-300 rounded-lg px-1 py-1" title="Weight in ${item.disp === 'kg' ? 'kilograms' : 'grams'}. Type a new weight, or 0 to remove." />
+                <span class="text-[11px] font-bold text-slate-600">${item.disp === 'kg' ? 'kg' : 'g'}</span>
               </div>` : `<div class="flex items-center gap-1.5 shrink-0">
                 <button onclick="updateCartQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold text-xs flex items-center justify-center transition">
                   <i class="fa-solid fa-minus text-[10px]"></i>
