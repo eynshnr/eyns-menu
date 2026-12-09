@@ -1174,7 +1174,7 @@
         <!-- SECTION 1: 2-TIER SALES BREAKDOWN -->
         <div class="lg:col-span-4 bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden flex flex-col">
           <div class="bg-emerald-950 text-white px-4 py-2.5 flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider">1. Sales Breakdown (2 Tiers)</span>
+            <span class="text-xs font-bold uppercase tracking-wider">1. Sales Breakdown</span>
             <i class="fa-solid fa-chart-pie text-amber-400 text-xs"></i>
           </div>
           <div class="p-4 flex-1 flex flex-col justify-between space-y-2.5 text-xs">
@@ -1188,8 +1188,12 @@
                 <span id="sum-tier-resto-si" class="font-mono font-semibold text-slate-900">₱0.00</span>
               </div>
               <div class="flex justify-between py-1 border-b border-stone-100">
-                <span class="text-slate-700 font-medium">2b) Hotel & Full-Paid Collections (SI)</span>
+                <span class="text-slate-700 font-medium">2b) Hotel (rooms and check-outs)</span>
                 <span id="sum-tier-hotel-si" class="font-mono font-semibold text-slate-900">₱0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-stone-100">
+                <span class="text-slate-700 font-medium">2c) Catering & Events</span>
+                <span id="sum-tier-catering" class="font-mono font-semibold text-slate-900">₱0.00</span>
               </div>
               <div class="flex justify-between py-1.5 font-bold text-slate-800 bg-stone-50 px-2 rounded-lg">
                 <span>Total Gross Recognized Sales</span>
@@ -1759,7 +1763,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-61</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-62</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -5858,6 +5862,8 @@ const eynsPush = (() => {
     function backOn(date) { return backList().filter(t => t.date === date); }
     const backHotelTier = t => !!(t && t.backEntry) && /^(Hotel|Event|Rental)/i.test(String(t.backKind || ''));
     const hotelTierTx = t => !!t && (t.source === 'Hotel' || t.source === 'Collection Settlement' || backHotelTier(t));
+    // Catering and events (full-paid collections and past event bills). The sales summary shows them on their own line, apart from the hotel.
+    const cateringTx = t => !!t && (t.source === 'Collection Settlement' || (!!t.backEntry && /^Event/i.test(String(t.backKind || ''))));
     function findTx(id) { return (appState.transactions || []).find(t => t.id === id) || backList().find(t => t.id === id); }
 
     function ensureClientAccountsFromTransactions() {
@@ -9400,12 +9406,15 @@ const eynsPush = (() => {
       let tier1Takeouts = 0;
       let tier2RestoSI = 0;
       let tier2HotelSI = 0;
+      let tier2Catering = 0;
       let totalDiscounts = 0;
 
       activeDayTx.forEach(t => {
         if (t.source === 'A/R Collection') return;
         totalDiscounts += t.discountAmount || 0;
-        if (hotelTierTx(t)) {
+        if (cateringTx(t)) {
+          tier2Catering += t.grossAmount;
+        } else if (hotelTierTx(t)) {
           tier2HotelSI += t.grossAmount;
         } else if (t.salesClassification === 'Takeouts (OS Only)') {
           tier1Takeouts += t.grossAmount;
@@ -9414,12 +9423,13 @@ const eynsPush = (() => {
         }
       });
 
-      const totalGross = tier1Takeouts + tier2RestoSI + tier2HotelSI;
+      const totalGross = tier1Takeouts + tier2RestoSI + tier2HotelSI + tier2Catering;
       const netSales = totalGross - totalDiscounts;
 
       document.getElementById('sum-tier-takeouts').textContent = formatPHP(tier1Takeouts);
       document.getElementById('sum-tier-resto-si').textContent = formatPHP(tier2RestoSI);
       document.getElementById('sum-tier-hotel-si').textContent = formatPHP(tier2HotelSI);
+      document.getElementById('sum-tier-catering').textContent = formatPHP(tier2Catering);
       document.getElementById('sum-gross-total').textContent = formatPHP(totalGross);
       document.getElementById('sum-discounts').textContent = `-${formatPHP(totalDiscounts)}`;
       document.getElementById('sum-net-sales').textContent = formatPHP(netSales);
@@ -11442,6 +11452,7 @@ const eynsPush = (() => {
       const tierTakeouts = document.getElementById('sum-tier-takeouts').textContent;
       const tierRestoSI = document.getElementById('sum-tier-resto-si').textContent;
       const tierHotelSI = document.getElementById('sum-tier-hotel-si').textContent;
+      const tierCatering = document.getElementById('sum-tier-catering').textContent;
       const grossTotal = document.getElementById('sum-gross-total').textContent;
       const discounts = document.getElementById('sum-discounts').textContent;
       const netSales = document.getElementById('sum-net-sales').textContent;
@@ -11475,11 +11486,12 @@ const eynsPush = (() => {
 
           <div class="grid grid-cols-2 gap-4">
             <div class="border border-slate-300 p-3 rounded">
-              <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">1. Sales Breakdown (2 Tiers)</h3>
+              <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">1. Sales Breakdown</h3>
               <div class="space-y-1 text-[11px]">
                 <div class="flex justify-between"><span>1) Charged orders (OS only):</span><span class="font-mono">${tierTakeouts}</span></div>
                 <div class="flex justify-between"><span>2a) Resto Sales (OS + SI):</span><span class="font-mono">${tierRestoSI}</span></div>
-                <div class="flex justify-between"><span>2b) Hotel & Collections (SI):</span><span class="font-mono">${tierHotelSI}</span></div>
+                <div class="flex justify-between"><span>2b) Hotel (rooms, check-outs):</span><span class="font-mono">${tierHotelSI}</span></div>
+                <div class="flex justify-between"><span>2c) Catering & Events:</span><span class="font-mono">${tierCatering}</span></div>
                 <div class="flex justify-between font-bold border-t pt-1"><span>Gross Recognized:</span><span class="font-mono">${grossTotal}</span></div>
                 <div class="flex justify-between"><span>Less SC/PWD Disc:</span><span class="font-mono">${discounts}</span></div>
                 <div class="flex justify-between font-extrabold text-xs border-t border-slate-800 pt-1"><span>NET SALES:</span><span class="font-mono">${netSales}</span></div>
