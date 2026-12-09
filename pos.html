@@ -907,7 +907,15 @@
             <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
             <p class="text-[10px] text-slate-500 mt-1">Pick the supplier. Needed for meat, groceries, drinks and utilities. For a palengke or fare trip, leave it blank.</p>
           </div>
-          <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left">+ More details (receipt no., items bought, notes). Optional.</button>
+          <div class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
+            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">What did you buy? <span class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
+            <div id="co-chips" class="mb-2"></div>
+            <div id="co-lines" data-lines class="flex flex-col gap-1.5"></div>
+            <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline">+ Add item</button>
+            <p id="co-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
+            <p class="text-[10px] text-slate-500 mt-1">Leave this empty for plain expenses like fare, an ecobag or a utility bill. Goods delivered now and paid later: use Payables, or Inventory → Receive delivery.</p>
+          </div>
+          <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left">+ More details (receipt no., notes). Optional.</button>
           <div id="co-more" class="hidden flex-col gap-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -918,14 +926,6 @@
               <label class="block text-xs font-bold text-slate-700 mb-1">OR / Invoice / Voucher #</label>
               <input type="text" id="co-ref" placeholder="e.g., OR#119 / CV-042" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
             </div>
-          </div>
-          <div class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
-            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">Items bought <span class="font-normal text-slate-500">(optional, adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
-            <div id="co-chips" class="mb-2"></div>
-            <div id="co-lines" data-lines class="flex flex-col gap-1.5"></div>
-            <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline">+ Add item</button>
-            <p id="co-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
-            <p class="text-[10px] text-slate-500 mt-1">Skip this for plain expenses like fare or ecobag. Goods delivered now and paid later: use Inventory → Receive delivery.</p>
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Particulars / Item Details</label>
@@ -1497,7 +1497,28 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <div id="ci-pay-box" class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+          <p class="font-bold text-slate-800">Room payment</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="ci-pay-later" onclick="ciSetPay(false)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Pay later<span class="block text-[11px] font-medium opacity-80">Charged to the room</span></button>
+            <button type="button" id="ci-pay-now" onclick="ciSetPay(true)" class="px-3 py-2.5 rounded-xl border-2 font-bold text-sm">Already paid<span class="block text-[11px] font-medium opacity-80">Guest pays the room now</span></button>
+          </div>
+          <div id="ci-paynow-row" class="hidden grid grid-cols-2 gap-3 items-end">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Amount received</label>
+              <p id="ci-paynow-amt" class="px-3 py-2 rounded-xl bg-white border border-emerald-300 font-mono font-extrabold text-emerald-900">₱0.00</p>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Paid by</label>
+              <select id="ci-paynow-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:border-emerald-700 focus:outline-none">
+                <option value="Cash">Cash</option><option value="GCash">GCash</option><option value="Card">Card</option>
+              </select>
+            </div>
+          </div>
+          <p id="ci-paynow-note" class="hidden text-[11px] text-emerald-900/80 leading-snug">The room is sold and paid now, and an invoice number is asked for. The guest stays checked in, so food can still be charged to the room and settled at check-out.</p>
+        </div>
+
+        <div id="ci-dep-box" class="grid grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Advance Deposit (Collection ₱)</label>
             <input type="number" id="ci-deposit" min="0" step="0.01" value="0" oninput="updateCheckInEstimate()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:border-emerald-700 focus:outline-none" />
@@ -1527,7 +1548,7 @@
         </div>
 
         <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex justify-between items-center">
-          <span class="font-semibold text-amber-950">Estimated Room Total (Recognized at Check-Out):</span>
+          <span class="font-semibold text-amber-950">Room total for the stay:</span>
           <span id="ci-est-total" class="font-mono text-base font-extrabold text-amber-900">₱1,400.00</span>
         </div>
 
@@ -1763,7 +1784,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-63</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-68</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -1896,7 +1917,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
             <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-1">Type of purchase *</label><select id="bill-type" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
               <label class="flex items-center gap-2 mt-1.5 text-[11px] font-bold text-slate-700"><input type="checkbox" id="bill-split-on" onchange="coSplitToggle('bill')" class="rounded" /> One invoice, several kinds of goods. Split it.</label></div>
-            <div><label class="block font-bold text-slate-700 mb-1">Amount (₱) *</label><input type="number" step="0.01" min="0.01" id="bill-amount" oninput="coSplitNote('bill')" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold focus:outline-none" /></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Amount (₱) *</label><input type="number" step="0.01" min="0.01" id="bill-amount" oninput="this.dataset.touched=1; coSplitNote('bill'); billLinesNote()" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold focus:outline-none" /></div>
             <div><label class="block font-bold text-slate-700 mb-1">Due date (worked out from their terms)</label><input type="date" id="bill-due" required class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
           </div>
           <div id="bill-split-box" class="hidden border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
@@ -1904,8 +1925,15 @@
             <div id="bill-split-rows" class="space-y-1.5"></div>
             <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd('', '', 'bill')" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="bill-split-note" class="text-xs font-bold"></span></div>
           </div>
+          <div class="border border-stone-200 rounded-xl p-2.5 bg-white">
+            <div class="flex items-center justify-between mb-1.5"><label class="font-bold text-slate-700">What was delivered? <span class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="bill-lines-total" class="font-mono">₱0.00</b></span></div>
+            <div id="bill-chips" class="mb-2"></div>
+            <div id="bill-lines" data-lines class="flex flex-col gap-1.5"></div>
+            <button type="button" onclick="addLineRow('bill-lines')" class="mt-1.5 font-bold text-emerald-800 underline">+ Add item</button>
+            <p id="bill-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
-            <div class="sm:col-span-3"><label class="block font-bold text-slate-700 mb-1">Notes (items, delivery fee, etc.)</label><input type="text" id="bill-notes" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></div>
+            <div class="sm:col-span-3"><label class="block font-bold text-slate-700 mb-1">Notes (delivery fee, etc.)</label><input type="text" id="bill-notes" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></div>
             <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">+ Save Bill</button>
           </div>
         </form>
@@ -6023,7 +6051,7 @@ const eynsPush = (() => {
         return { name: g('.ln-name'), qty, unit: g('.ln-unit'), price, total, mode: whole ? 'total' : 'each' };
       }).filter(l => l.name || l.qty || l.price);
     }
-    const whereOfLines = cid => cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : (((document.getElementById('co-payee') || {}).value || '') || supplierNameOf((document.getElementById('co-supplier') || {}).value, ''));
+    const whereOfLines = cid => cid === 'bill-lines' ? supplierNameOf((document.getElementById('bill-sup') || {}).value, '') : cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : (((document.getElementById('co-payee') || {}).value || '') || supplierNameOf((document.getElementById('co-supplier') || {}).value, ''));
     // Show a price the way it was bought: "₱6,500 for 50 kg" when entered for the whole line, otherwise "₱300 / kg".
     const pbMult = x => (x.mode === 'total' && x.qty > 0) ? x.qty : 1;
     const pbShow = (x, v) => { const m = pbMult(x); return m === 1 ? `${formatPHP(v)}${x.unit ? ' / ' + x.unit : ''}` : `${formatPHP(v * m)} for ${qtyFmt(m)} ${x.unit || ''}`.trim(); };
@@ -6070,19 +6098,26 @@ const eynsPush = (() => {
           }
         }
       }
-      ['co-lines', 'rc-lines'].forEach(cid => {
+      ['co-lines', 'rc-lines', 'bill-lines'].forEach(cid => {
         const tot = readLines(cid).reduce((a, l) => a + l.total, 0);
         const t = document.getElementById(cid + '-total'); if (t) t.textContent = formatPHP(tot);
         if (cid === 'co-lines') { const a = document.getElementById('co-amount'); if (a && tot > 0 && !a.dataset.touched) a.value = tot.toFixed(2); coLinesNote(); }
+        if (cid === 'bill-lines') { const a = document.getElementById('bill-amount'); if (a && tot > 0 && !a.dataset.touched) { a.value = tot.toFixed(2); try { coSplitNote('bill'); } catch (e) {} } billLinesNote(); }
         priceFlags(cid);
       });
+    }
+    function billLinesNote() {
+      const n = document.getElementById('bill-lines-note'); if (!n) return;
+      const tot = readLines('bill-lines').reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('bill-amount').value) || 0;
+      n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? (amt > tot ? `Items total ${formatPHP(tot)}; ${formatPHP(amt - tot)} is not itemized (delivery fee, rounding, etc.).` : `Items total ${formatPHP(tot)}, which is more than the invoice amount ${formatPHP(amt)}. Check the prices.`) : '';
     }
     function coLinesNote() {
       const n = document.getElementById('co-lines-note'); if (!n) return;
       const tot = readLines('co-lines').reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('co-amount').value) || 0;
       n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? `Items total ${formatPHP(tot)}; ${formatPHP(amt - tot)} is not itemized (delivery fee, rounding, etc.).` : '';
     }
-    function resetLineEditors() { ['co-lines', 'rc-lines'].forEach(c => { const e = document.getElementById(c); if (e) e.innerHTML = ''; }); const a = document.getElementById('co-amount'); if (a) delete a.dataset.touched; }
+    function ensureBlankLine(cid) { const c = document.getElementById(cid); if (c && !c.querySelector('.ln-row')) addLineRow(cid); }
+    function resetLineEditors() { ['co-lines', 'rc-lines', 'bill-lines'].forEach(c => { const e = document.getElementById(c); if (e) e.innerHTML = ''; }); const a = document.getElementById('co-amount'); if (a) delete a.dataset.touched; const b = document.getElementById('bill-amount'); if (b) delete b.dataset.touched; ensureBlankLine('co-lines'); ensureBlankLine('bill-lines'); }
     function checkLines(lines) {
       for (const l of lines) {
         if (!l.name) return 'Every item line needs a product name.';
@@ -6358,7 +6393,7 @@ const eynsPush = (() => {
       const m = document.getElementById('co-more'), b = document.getElementById('co-more-btn'); if (!m) return;
       const open = force === undefined ? m.classList.contains('hidden') : !!force;
       m.classList.toggle('hidden', !open); m.classList.toggle('flex', open);
-      b.textContent = open ? '− Hide details' : '+ More details (receipt no., items bought, notes). Optional.';
+      b.textContent = open ? '− Hide details' : '+ More details (receipt no., notes). Optional.';
     }
     function coCatChanged() {
       if (document.getElementById('co-category').value === 'Online Orders (COD)') coMoreToggle(true);
@@ -6470,6 +6505,7 @@ const eynsPush = (() => {
       document.getElementById('chk-sup').innerHTML = '<option value="">— Choose a supplier —</option>' + (appState.suppliers || []).map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('');
       document.getElementById('bill-type').innerHTML = '<option value="">— Choose —</option>' + '' + catOptionsHtml(true);
       document.getElementById('bill-date').value = getTodayDateStr();
+      ensureBlankLine('bill-lines'); try { renderChips('bill-lines'); } catch (e) {}
       document.getElementById('chk-month').value = getTodayDateStr().slice(0, 7);
       renderPayables();
       openModal('payables-modal');
@@ -6477,6 +6513,7 @@ const eynsPush = (() => {
 
     function onBillSupplierChange() {
       const sup = (appState.suppliers || []).find(x => x.id === document.getElementById('bill-sup').value);
+      try { renderChips('bill-lines'); lineChanged(null); } catch (e) {}
       const date = document.getElementById('bill-date').value || getTodayDateStr();
       if (sup) {
         const t = document.getElementById('bill-type');
@@ -6532,12 +6569,20 @@ const eynsPush = (() => {
         if (Math.abs(splitParts.reduce((x, y) => x + y.amount, 0) - amount) > 0.009) { showToast('The parts must add up to the bill amount.', 'warning'); return; }
       } else if (!category) { showToast('Choose the type of purchase.', 'warning'); return; }
       if (amount <= 0) { showToast('Enter the bill amount.', 'warning'); return; }
+      const billLines = readLines('bill-lines');
+      if (billLines.length) {
+        const le = checkLines(billLines); if (le) { showToast(le, 'warning'); return; }
+        const lt = billLines.reduce((a, l) => a + l.total, 0);
+        if (lt > amount + 0.009) { showToast(`The items add up to ${formatPHP(lt)}, more than the invoice amount ${formatPHP(amount)}. Check the prices.`, 'warning'); return; }
+      }
       if (invoiceNo && (appState.supplierBills || []).some(b => !b.voided && b.supplierId === supplierId && String(b.invoiceNo).toLowerCase() === invoiceNo.toLowerCase())) { showToast(`Invoice ${invoiceNo} from ${sup.name} is already recorded.`, 'warning'); return; }
       const entry = { id: localId('BILL'), supplierId, supplierName: sup.name, invoiceNo, invoiceDate, dueDate, category: splitOn ? 'Split receipt' : category, split: splitParts, amount, notes, cashier: appState.cashier };
       appState.supplierBills.push({ ...entry, date: invoiceDate, voided: false });
+      // The exact items go into Inventory the same way "Receive delivery" does. The bill id is kept in the note so a void can reverse them.
+      billLines.forEach(l => pushMove({ product: l.name, unit: l.unit, type: 'Received', qty: l.qty, price: l.price, mode: l.mode, supplierId, supplierName: sup.name, ref: invoiceNo, date: invoiceDate, category: (splitOn ? '' : category) || canonCat(sup.supplies) || '', notes: `[${entry.id}]` }));
       saveAppState();
       pushToGoogleSheets('Supplier_Bills', entry);
-      document.getElementById('bill-form').reset(); coSplitToggle('bill');
+      document.getElementById('bill-form').reset(); coSplitToggle('bill'); resetLineEditors();
       document.getElementById('bill-date').value = getTodayDateStr();
       renderPayables();
       showToast(`Bill from ${sup.name} recorded (${formatPHP(amount)}), due ${dueDate}.`);
@@ -6585,10 +6630,13 @@ const eynsPush = (() => {
       const reason = (window.prompt(`Void bill ${b.invoiceNo || b.id} (${formatPHP(b.amount)}, ${supplierNameOf(b.supplierId, b.supplierName)})?\n\nType the reason. It needs the owner's approval.`) || '').trim();
       if (!reason) { showToast('Void cancelled: a reason is required.', 'warning'); return; }
       b.voided = true; b.voidReason = `Voided by ${appState.cashier} (${getCurrentTimeStr()}): ${reason}`;
+      // Take the delivered items back out of Inventory (a reversing entry, so the history still shows both).
+      const tag = `[${b.id}]`; let undone = 0;
+      (appState.stockMoves || []).filter(m => m.type === 'Received' && m.notes === tag && Number(m.qty) > 0).forEach(m => { pushMove({ product: m.product, unit: m.unit, type: 'Received', qty: -Number(m.qty), price: m.price, mode: m.mode, supplierId: m.supplierId, supplierName: m.supplierName, ref: m.ref, category: m.category, notes: `[${b.id} voided]` }); undone++; });
       saveAppState();
       pushToGoogleSheets('Supplier_Bill_Void', { bill_id: b.id, reason: b.voidReason });
       renderPayables();
-      showToast('Bill voided.', 'warning');
+      showToast(undone ? `Bill voided. ${undone} item(s) were taken back out of Inventory.` : 'Bill voided.', 'warning');
     }
 
     function runStatementCheck() {
@@ -7641,6 +7689,7 @@ const eynsPush = (() => {
 
     function renderRoomRack() {
       try { rsvMigrate(); } catch (e) { console.error(e); }
+      try { purgeAllVoidedFolios(); } catch (e) { console.error(e); }
       try { renderHistories(); } catch (e) {}
       renderCheckoutBanner();
       try { renderReservationBoard(); } catch (e) { console.error(e); }
@@ -7801,7 +7850,7 @@ const eynsPush = (() => {
       document.getElementById('ci-nights').value = rec ? (rec.nights || 1) : 1;
       const inDate = document.getElementById('ci-checkin-date');
       inDate.min = todayStr; inDate.value = date || todayStr;
-      document.getElementById('ci-deposit').value = 0;
+      document.getElementById('ci-deposit').value = 0; _ciPayNow = false;
       document.getElementById('ci-key').value = 200; document.getElementById('ci-key-method').value = 'Cash';
       document.getElementById('ci-res-status').value = rec ? rec.status : 'Confirmed';
       const banner = document.getElementById('ci-res-banner');
@@ -7855,6 +7904,34 @@ const eynsPush = (() => {
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
       const total = (room.rate + extraBeds * 400) * nights;
       document.getElementById('ci-est-total').textContent = formatPHP(total);
+      ciSyncPay();
+    }
+
+    // "Already paid" at check-in. Pay later = the room is charged to the folio. Already paid = sold and paid now. Either way it sits on the folio.
+    let _ciPayNow = false;
+    function ciRoomDue() {
+      const room = appState.rooms.find(r => r.number === document.getElementById('ci-room-number').value); if (!room) return 0;
+      const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
+      const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
+      const rec = rsvFind(document.getElementById('ci-res-id').value);
+      return Math.max(0, Math.round(((room.rate + extraBeds * 400) * nights - (rec ? (rec.depositTotal || 0) : 0)) * 100) / 100);
+    }
+    function ciSetPay(on) { _ciPayNow = !!on; ciSyncPay(); }
+    function ciSyncPay() {
+      const arrival = (document.getElementById('ci-checkin-date') || {}).value || '';
+      const future = arrival > getTodayDateStr();
+      const box = document.getElementById('ci-pay-box'); if (!box) return;
+      box.classList.toggle('hidden', future);
+      const on = _ciPayNow && !future;
+      document.getElementById('ci-paynow-row').classList.toggle('hidden', !on);
+      document.getElementById('ci-paynow-note').classList.toggle('hidden', !on);
+      document.getElementById('ci-dep-box').classList.toggle('hidden', on);
+      const act = 'border-emerald-700 bg-emerald-700 text-white', idle = 'border-stone-300 bg-white text-slate-700 hover:bg-stone-50';
+      document.getElementById('ci-pay-now').className = 'px-3 py-2.5 rounded-xl border-2 font-bold text-sm ' + (on ? act : idle);
+      document.getElementById('ci-pay-later').className = 'px-3 py-2.5 rounded-xl border-2 font-bold text-sm ' + (!on ? act : idle);
+      const due = ciRoomDue();
+      document.getElementById('ci-paynow-amt').textContent = formatPHP(due);
+      if (on) document.getElementById('ci-deposit').value = due;
     }
 
     // One check-in at a time. The button is locked until the whole save has finished, so a second tap or Enter cannot post the room sale twice.
@@ -7879,8 +7956,9 @@ const eynsPush = (() => {
       const pax = Math.max(1, parseInt(document.getElementById('ci-pax').value) || 1);
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
-      const deposit = Math.max(0, parseFloat(document.getElementById('ci-deposit').value) || 0);
-      const depositMethod = document.getElementById('ci-deposit-method').value;
+      const payNowOn = _ciPayNow && (document.getElementById('ci-checkin-date').value || getTodayDateStr()) <= getTodayDateStr();
+      const deposit = payNowOn ? ciRoomDue() : Math.max(0, parseFloat(document.getElementById('ci-deposit').value) || 0);
+      const depositMethod = payNowOn ? document.getElementById('ci-paynow-method').value : document.getElementById('ci-deposit-method').value;
       const keyAmt = Math.max(0, parseFloat(document.getElementById('ci-key').value) || 0);
       const keyMethod = document.getElementById('ci-key-method').value;
       const today = getTodayDateStr();
@@ -7944,8 +8022,30 @@ const eynsPush = (() => {
       else showToast('Checked in, but the room sale was not recorded. It will be billed at check-out.', 'warning');
     }
 
+    // A void must never leave its charge on a folio. Older builds left them, so clean them out whenever a folio is opened, paid or checked out.
+    function purgeVoidedFolio(room) {
+      if (!room || !room.guest) return false;
+      const g = room.guest; let changed = false;
+      const voided = id => { const t = id ? findTx(id) : null; return !!(t && t.voided); };
+      const keepC = (g.roomCharges || []).filter(c => !voided(c.txId || c.osNumber));
+      if (keepC.length !== (g.roomCharges || []).length) { g.roomCharges = keepC; changed = true; }
+      (g.roomSales || []).filter(x => voided(x.txId)).forEach(sale => {
+        const t = findTx(sale.txId);
+        g.roomSales = g.roomSales.filter(x => x !== sale); g.saleVoided = true; changed = true;
+        g.billedRoom = Math.max(0, (g.billedRoom || 0) - (Number(sale.amount) || 0));
+        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - (Number(sale.amount) || 0));
+        g.depositUsed = Math.max(0, (g.depositUsed || 0) - (Number(t && t.depositPaid) || 0));
+      });
+      return changed;
+    }
+    function purgeAllVoidedFolios() {
+      let any = false; (appState.rooms || []).forEach(r => { try { if (purgeVoidedFolio(r)) any = true; } catch (e) { console.error(e); } });
+      if (any) { saveAppState(); try { pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); } catch (e) {} }
+    }
+
     function openFolioModal(room) {
       if (!room || !room.guest) return;
+      if (purgeVoidedFolio(room)) { saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
       const g = room.guest;
 
       document.getElementById('folio-room-number').value = room.number;
@@ -8004,10 +8104,10 @@ const eynsPush = (() => {
       document.getElementById('folio-items-tbody').innerHTML = rowsHtml;
 
       const paidRoom = g.paidRoom || 0;
-      const roomSalesTxt = (g.roomSales || []).map(x => x.txId + (x.paid ? '' : ' (charged)')).join(', ');
-      if (roomSalesTxt) {
-        document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-stone-50"><td colspan="3" class="py-1.5 px-3 text-[10px] text-slate-500">Room sold on: ${escHtml(roomSalesTxt)}</td></tr>`);
-      }
+      (g.roomSales || []).forEach(x => {
+        const stx = findTx(x.txId);
+        document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-stone-50"><td class="py-1.5 px-3 text-[11px] text-slate-600">Room sale ${escHtml(x.txId)} · ${x.nights} night(s)</td><td class="py-1.5 px-3 text-[11px] font-bold ${x.paid ? 'text-emerald-800' : 'text-amber-800'}">${x.paid ? 'Paid' + (stx && stx.paymentMethod ? ' (' + escHtml(stx.paymentMethod) + ')' : '') : 'Charged to room'}</td><td class="py-1.5 px-3 text-right font-mono text-[11px] text-slate-600">${formatPHP(x.amount)}</td></tr>`);
+      });
       if (paidRoom > 0) {
         document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-emerald-50/60"><td class="py-2 px-3 font-semibold text-emerald-900">Room already paid</td><td class="py-2 px-3 text-slate-500">paid when sold</td><td class="py-2 px-3 text-right font-mono font-bold text-emerald-900">-${formatPHP(paidRoom)}</td></tr>`);
       }
@@ -8224,6 +8324,7 @@ const eynsPush = (() => {
       if (!requireTill()) return;
       const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
       if (!room || !room.guest) return;
+      if (purgeVoidedFolio(room)) saveAppState();
       const g = room.guest;
       const unpaid = (g.roomSales || []).filter(x => !x.paid);
       if (!unpaid.length) { showToast('The room is already paid. There is nothing to settle.', 'warning'); return; }
@@ -8375,6 +8476,7 @@ const eynsPush = (() => {
       const roomNum = document.getElementById('folio-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
+      if (purgeVoidedFolio(room)) saveAppState();
 
       const pm = document.getElementById('folio-payment-method').value;
       const arAccount = (document.getElementById('folio-ar-select')?.value || '').trim();
@@ -8808,7 +8910,7 @@ const eynsPush = (() => {
     // 8. MODULE 3: CASH BOX, PURCHASES, MGMT CASH-OUT & EMPLOYEE ADVANCES
     // =========================================================================
     function setDrawerFormMode(mode) {
-      if (mode === 'purchase') setTimeout(() => { try { renderChips('co-lines'); } catch (e) {} }, 0);
+      if (mode === 'purchase') setTimeout(() => { try { ensureBlankLine('co-lines'); renderChips('co-lines'); } catch (e) {} }, 0);
       document.querySelectorAll('.dmode-btn').forEach(btn => {
         btn.classList.remove('bg-white', 'text-emerald-950', 'shadow-xs');
         btn.classList.add('text-slate-600');
@@ -10747,6 +10849,49 @@ const eynsPush = (() => {
       showToast(`Transaction ${tx.id} updated to ${formatPHP(newNet)}!`);
     }
 
+    // A voided room sale or room charge must also come off the room. Without this, the sale was voided but the guest stayed checked in.
+    // Returns a short sentence about what happened to the room, or '' if the transaction had nothing to do with a room.
+    function unwindRoomForVoidedTx(tx) {
+      const rooms = appState.rooms || [];
+      let room = rooms.find(r => r.guest && (r.guest.roomSales || []).some(x => x.txId === tx.id));
+      let sale = null, note = '';
+      if (room) {
+        const g = room.guest; sale = g.roomSales.find(x => x.txId === tx.id);
+        g.roomSales = g.roomSales.filter(x => x !== sale);
+        g.saleVoided = true;   // remembered, so the room can still be released later when the last leftover transaction is voided
+        g.billedRoom = Math.max(0, (g.billedRoom || 0) - (Number(sale.amount) || 0));
+        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - (Number(sale.amount) || 0));
+        g.depositUsed = Math.max(0, (g.depositUsed || 0) - (Number(tx.depositPaid) || 0));
+        if (g.roomSales.length) {   // another sale remains: this was an extension, so the stay gets shorter
+          const n = Number(sale.nights) || 0;
+          if (n > 0) g.nights = Math.max(1, (g.nights || 1) - n);
+          return `Room ${room.number} stays checked in; the stay is now ${g.nights} night(s).`;
+        }
+      } else if (tx.roomNumber != null) {
+        room = rooms.find(r => r.guest && String(r.number) === String(tx.roomNumber)) || null;
+        if (room) {
+          const before = (room.guest.roomCharges || []).length;
+          room.guest.roomCharges = (room.guest.roomCharges || []).filter(c => (c.txId || c.osNumber) !== tx.id);
+          if (before !== room.guest.roomCharges.length) note = `It was also taken off Room ${room.number}'s folio. `;
+        }
+      }
+      if (!room) return '';
+      // The room is let go only when nothing is left on the booking: no room sale, no food charge, no money held, no other live transaction.
+      const g = room.guest;
+      const foodN = (g.roomCharges || []).length;
+      const held = (Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)) > 0.004) || (Number(g.keyDeposit) || 0) > 0;
+      const others = (appState.transactions || []).filter(t => t !== tx && !t.voided && String(t.roomNumber) === String(room.number) && (!g.checkInDate || String(t.date) >= String(g.checkInDate)));
+      if ((g.roomSales || []).length) return note.trim();
+      if (!g.saleVoided) return note.trim();   // an older stay with no room sale on record is never released by a void
+      if (others.length) return note + `Room ${room.number} stays checked in because ${others.length} other transaction(s) (${others.slice(0, 3).map(t => t.id).join(', ')}) are still on this booking. Void those too to release the room.`;
+      if (foodN) return note + `Room ${room.number} stays checked in because ${foodN} food charge(s) are still on its folio. Settle or move those charges, then check the room out.`;
+      if (held) return note + `Room ${room.number} stays checked in because money is held for the guest (deposit or key deposit). Check the room out to hand it back, or refund it first.`;
+      const rec = g.resId ? rsvFind(g.resId) : null;
+      if (rec) { rec.status = 'Confirmed'; delete rec.checkedInOn; rsvNote(rec, `Check-in voided (${tx.id}); the room was released`); rsvSave(rec); }
+      room.status = 'Available'; room.guest = null;
+      return note + `Room ${room.number} is released and available again.`;
+    }
+
     function voidEntireTransaction() {
       if (!editingTxDraft) return;
       const reason = document.getElementById('edit-tx-reason').value.trim();
@@ -10772,7 +10917,9 @@ const eynsPush = (() => {
             appState.staffDeductions = (appState.staffDeductions || []).filter(d => !d.type.includes(tx.id));
           }
 
+          let roomNote = ''; try { roomNote = unwindRoomForVoidedTx(tx); } catch (e) { console.error(e); }
           saveAppState();
+          if (roomNote) { pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); try { renderRoomRack(); } catch (e) {} }
           pushToGoogleSheets('Transaction_Update', {
             txn_id: tx.id,
             action: 'VOID',
@@ -10788,7 +10935,7 @@ const eynsPush = (() => {
           closeModal('edit-tx-modal');
           renderSalesSummary();
           renderStaffDeductionsTable();
-          showToast(`Transaction ${tx.id} has been voided.`, 'warning');
+          showToast(`Transaction ${tx.id} has been voided.${roomNote ? ' ' + roomNote : ''}`, 'warning');
         }
       );
     }
@@ -11207,7 +11354,9 @@ const eynsPush = (() => {
     function dailySheetLayout(targetDate) {
       const P = n => (Number(n) || 0) ? formatPHP(n) : '';
       const T = n => formatPHP(n);
-      const all = (appState.transactions || []).filter(t => t.date === targetDate).concat(backOn(targetDate));
+      const allDay = (appState.transactions || []).filter(t => t.date === targetDate).concat(backOn(targetDate));
+      const all = allDay.filter(t => !t.voided);   // a clean sheet: voided and edited-away entries live in the Void History
+      const nVoidedDay = allDay.length - all.length;
       const isDigital = m => m === 'GCash' || m === 'Card';
       // One SI at check-out covers the room and the food charged to the room. The food was already counted as a sale on the day it was ordered, so show that on the sheet.
       const hotelFoodNote = t => {
@@ -11300,7 +11449,7 @@ const eynsPush = (() => {
 
       return `<div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:6px">${cashBox}${arPayBlock}${chargesBlock}${cashOutBlock}${colsBlock}${advBlock}</div>
         <div style="display:grid;grid-template-columns:1.05fr 1.6fr 0.9fr;gap:6px;margin-top:6px">${take}${salesBlock}${purBlock}</div>
-        <p style="font-size:9px;color:#555;margin-top:3px">Same blocks as the handwritten daily sheet. Card payments are shown under Gcash. Voided sales are struck through and not totalled. Charged-to-employee sales are listed under Charges.</p>`;
+        <p style="font-size:9px;color:#555;margin-top:3px">Same blocks as the handwritten daily sheet. Card payments are shown under Gcash. Charged-to-employee sales are listed under Charges.${nVoidedDay ? ' ' + nVoidedDay + ' voided or edited entr' + (nVoidedDay === 1 ? 'y is' : 'ies are') + ' not listed here. See the Void History.' : ''}</p>`;
     }
 
     function purchaseBreakdown(targetDate) {
@@ -11414,17 +11563,17 @@ const eynsPush = (() => {
       const tenderHtml = sect('6. Payment Methods and Money Received', table(['Item', 'Amount'], tenderRows, ''));
 
       // 4. Every transaction
-      const txRows = day.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map(t =>
+      const txRows = live.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map(t =>
         `<tr${t.voided ? ' style="text-decoration:line-through;color:#64748b"' : ''}><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.time)}</td><td class="${td}">${escHtml(srcLabel(t))}</td><td class="${td}">${escHtml(t.detail || t.subType || '')}</td><td class="${td}">${escHtml(t.paymentMethod)}${t.refNumber ? ' #' + escHtml(t.refNumber) : ''}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.cashier)}</td></tr>`);
-      const txHtml = sect(`7. All Transactions (${day.length}; struck-through lines are voided)`, table(['No.', 'Time', 'Source', 'Detail', 'Payment', 'Net', 'Cashier'], txRows, 'No transactions on this date.'));
+      const txHtml = sect(`7. All Transactions (${live.length})`, table(['No.', 'Time', 'Source', 'Detail', 'Payment', 'Net', 'Cashier'], txRows, 'No transactions on this date.'));
 
       // 5. Voids
-      const vPur = (appState.cashOuts || []).filter(c => c.date === targetDate && c.voided);
-      const vBill = (appState.supplierBills || []).filter(b => b.date === targetDate && b.voided);
-      const voidRows = voided.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.voidReason || 'Reason is on the sheet audit log')}</td></tr>`)
-        .concat(vPur.map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)} (purchase)</td><td class="${tdr}">${P(c.amount)}</td><td class="${td}">${escHtml(c.voidReason || 'Reason is on the sheet audit log')}</td></tr>`))
-        .concat(vBill.map(b => `<tr><td class="${td} font-mono">${escHtml(b.id)} (supplier bill)</td><td class="${tdr}">${P(b.amount)}</td><td class="${td}">${escHtml(b.voidReason || 'Reason is on the sheet audit log')}</td></tr>`));
-      const voidHtml = sect(`8. Voided Transactions, Purchases and Bills (${voided.length + vPur.length + vBill.length})`, table(['No.', 'Amount', 'Reason'], voidRows, 'None.'));
+      const vRows = voidHistoryRows(targetDate, targetDate);
+      const vTotal = vRows.filter(r => r.kind !== 'Refund given').reduce((a, r) => a + r.amount, 0);
+      const voidHtml = sect(`8. Voids, Edits and Refunds (${vRows.length}) — not counted in any figure above`, table(['Time', 'No.', 'What happened', 'Detail', 'Amount', 'Reason (who, when)'],
+        vRows.map(r => `<tr><td class="${td} font-mono" style="white-space:nowrap">${escHtml(r.time)}</td><td class="${td} font-mono" style="white-space:nowrap">${escHtml(r.doc)}</td><td class="${td}" style="white-space:nowrap"><strong>${escHtml(r.kind)}</strong></td><td class="${td}">${escHtml(r.what)}</td><td class="${tdr}" style="white-space:nowrap">${P(r.amount)}</td><td class="${td}">${escHtml(r.reason)}</td></tr>`)
+          .concat(vRows.length > 1 ? [`<tr style="font-weight:700;background:#eee"><td class="${td}" colspan="4">Total voided or edited away (refunds not included)</td><td class="${tdr}">${P(vTotal)}</td><td class="${td}"></td></tr>`] : []),
+        'None today.'));
 
       // 6. Deposits
       const colRows = dayCol.map(c => `<tr><td class="${td} font-mono">${escHtml(c.id)}</td><td class="${td}">${escHtml(c.clientName)}</td><td class="${td}">${escHtml(c.type)}</td><td class="${td}">${escHtml(c.method || '')}</td><td class="${tdr}">${P(c.amount)}</td><td class="${td}">${escHtml(c.status || '')}</td></tr>`);
@@ -11447,6 +11596,19 @@ const eynsPush = (() => {
       return `<div class="space-y-3">${srcHtml}${numHtml}${tenderHtml}${txHtml}${voidHtml}${colHtml}${arHtml}${outHtml}${payHtml}</div>`;
     }
 
+    // ---- Voids, edits and refunds: listed in the supporting detail of the daily summary, kept off the daily sheet so that stays clean ----
+    function voidHistoryRows(from, to) {
+      const inR = d => d >= from && d <= to;
+      const P = n => formatPHP(n);
+      const why = (txt, fallback) => String(txt || fallback || 'Reason is on the sheet audit log');
+      const kindOf = r => /^Edited/i.test(r) ? 'Edited' : /^Adjusted/i.test(r) ? 'Adjusted' : /^Cancelled/i.test(r) ? 'Cancelled' : 'Voided';
+      const rows = [];
+      (appState.transactions || []).concat(backList()).filter(t => t.voided && inR(t.date)).forEach(t => rows.push({ date: t.date, time: t.time || '', doc: t.id, kind: kindOf(String(t.voidReason || '')), what: (t.source === 'Collection Settlement' ? 'Catering: ' : t.source === 'Hotel' ? 'Hotel: ' : '') + (t.detail || t.subType || ''), amount: Number(t.netAmount) || 0, reason: why(t.voidReason) }));
+      (appState.cashOuts || []).filter(c => c.voided && inR(c.date)).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: 'Voided purchase', what: (c.category || '') + ' - ' + (c.payee || ''), amount: Number(c.amount) || 0, reason: why(c.voidReason) }));
+      (appState.supplierBills || []).filter(b => b.voided && inR(b.date)).forEach(b => rows.push({ date: b.date, time: b.time || '', doc: b.id, kind: 'Voided supplier bill', what: b.supplierName || b.payee || '', amount: Number(b.amount) || 0, reason: why(b.voidReason) }));
+      (appState.collections || []).filter(c => inR(c.date) && (/^voided/i.test(c.status || '') || /^Collection Refund$/i.test(c.type || ''))).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: /^Collection Refund$/i.test(c.type || '') ? 'Refund given' : 'Voided collection', what: c.clientName || '', amount: Number(c.amount) || 0, reason: why(c.voidReason || c.notes, /^Collection Refund$/i.test(c.type || '') ? 'Refund of ' + String(c.id).replace(/^CV-/, '') : '') }));
+      return rows.sort((a, b) => (a.date + ' ' + a.time).localeCompare(b.date + ' ' + b.time));
+    }
     function printDailySummary() {
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
       const tierTakeouts = document.getElementById('sum-tier-takeouts').textContent;
