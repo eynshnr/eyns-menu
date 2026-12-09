@@ -196,6 +196,7 @@
     </div>
     <div class="sp"></div>
     <span class="sub" id="who"></span>
+    <button class="btn" id="push-btn" onclick="pushToggleUi()" title="Get a notification on this device when an employee asks for a schedule change">Turn on notifications</button>
     <a class="btn" href="apps.html" style="text-decoration:none;color:inherit" title="Back to the list of apps">All apps</a>
     <button class="btn" onclick="signOut()">Sign out</button>
   </div>
@@ -387,6 +388,69 @@ async function apiGet0(action, params) {
   if (out && out.code === 'LOGIN_REQUIRED') signOut(true); return out;
 }
 
+
+/* ---- notifications on this phone, tablet or computer (the same code is in the POS, the Employee app and the portal) ---- */
+const eynsPush = (() => {
+  const VAPID = 'BD-gZGeLGyDKjwI6jwqftvZU7BTtSuaYRIpBwF64g5je_u0VV79iAWw-n2H5cf1njjvX9ldEOrLaiJnJS-KVVgU';
+  const b64 = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const supported = () => { try { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && /^https?:$/.test(location.protocol); } catch (e) { return false; } };
+  const idb = () => new Promise((res, rej) => { const q = indexedDB.open('eyns-push', 1); q.onupgradeneeded = () => q.result.createObjectStore('subs', { keyPath: 'sub_id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const withStore = fn => idb().then(db => new Promise((res, rej) => { const t = db.transaction('subs', 'readwrite'); fn(t.objectStore('subs')); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }));
+  const remember = (subId, api) => withStore(s => { const g = s.get(subId); g.onsuccess = () => { const v = g.result || { sub_id: subId, apis: [] }; if (v.apis.indexOf(api) < 0) v.apis.push(api); s.put(v); }; });
+  const forget = (subId, api) => withStore(s => { const g = s.get(subId); g.onsuccess = () => { const v = g.result; if (!v) return; v.apis = v.apis.filter(a => a !== api); if (v.apis.length) s.put(v); else s.delete(subId); }; });
+  const anyLeft = () => idb().then(db => new Promise(res => { const g = db.transaction('subs').objectStore('subs').count(); g.onsuccess = () => res(g.result > 0); g.onerror = () => res(true); })).catch(() => true);
+  const key = app => 'eyns_push_' + app;
+  const mine = app => { try { return JSON.parse(localStorage.getItem(key(app)) || 'null'); } catch (e) { return null; } };
+  const ready = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('The page is still getting ready. Try again in a moment.')), 8000))]);
+  const label = () => { const u = navigator.userAgent || ''; return (/iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Device') + (/Edg\//.test(u) ? ' Edge' : /Chrome\//.test(u) ? ' Chrome' : /Safari\//.test(u) ? ' Safari' : /Firefox\//.test(u) ? ' Firefox' : ''); };
+  /** post(kind, data) talks to this app's script. kind is 'subscribe', 'unsubscribe' or 'test'. */
+  async function subscribeNow(app, api, post, test) {
+    const reg = await ready();
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+    const out = await post('subscribe', { endpoint: sub.endpoint, app, label: label() });
+    if (!out || !out.ok) throw new Error((out && out.error) || 'Could not turn on notifications. Check your internet and try again.');
+    try { localStorage.setItem(key(app), JSON.stringify({ api, sub_id: out.sub_id })); } catch (e) {}
+    await remember(out.sub_id, api);
+    if (test) { try { await post('test', { sub_id: out.sub_id, url: location.pathname.split('/').pop() || '' }); } catch (e) {} }
+    return out;
+  }
+  return {
+    supported,
+    /** 'unsupported' | 'blocked' | 'on' | 'off' */
+    state(app) { if (!supported()) return 'unsupported'; if (Notification.permission === 'denied') return 'blocked'; return mine(app) && Notification.permission === 'granted' ? 'on' : 'off'; },
+    /** Must be called from a tap or click: the browser only asks for permission after a person's action. */
+    async enable(app, api, post) {
+      if (!supported()) throw new Error(/iPhone|iPad/.test(navigator.userAgent || '') ? 'On an iPhone or iPad, open this page from the Home Screen icon first (Share, then Add to Home Screen), then turn notifications on.' : 'This browser cannot show notifications.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in the browser or phone settings, then try again.');
+      return subscribeNow(app, api, post, true);
+    },
+    async disable(app, post) {
+      const m = mine(app); try { localStorage.removeItem(key(app)); } catch (e) {}
+      if (!m) return;
+      try { await post('unsubscribe', { sub_id: m.sub_id }); } catch (e) {}
+      try { await forget(m.sub_id, m.api); } catch (e) {}
+      try { if (!(await anyLeft())) { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } } catch (e) {}
+    },
+    /** Quietly keeps a working setup working (the phone can change its address). Never asks for anything. */
+    async resync(app, api, post) {
+      if (this.state(app) !== 'on') return;
+      try { await subscribeNow(app, api, post, false); } catch (e) {}
+    }
+  };
+})();
+
+const pushPost = (kind, data) => api0({ subscribe: 'push_subscribe', unsubscribe: 'push_unsubscribe', test: 'push_test' }[kind], data);
+function syncPushBtn() { const b = $('push-btn'); if (!b) return; const st = eynsPush.state('emp'); b.textContent = st === 'on' ? 'Notifications: on' : st === 'blocked' ? 'Notifications blocked' : 'Turn on notifications'; }
+async function pushToggleUi() {
+  const st = eynsPush.state('emp');
+  try {
+    if (st === 'on') { if (!confirm('Turn off notifications on this device?')) return; await eynsPush.disable('emp', pushPost); toast('Notifications are off on this device.'); }
+    else { await eynsPush.enable('emp', API, pushPost); toast('Notifications are on. A test notification is on its way.'); }
+  } catch (e) { toast((e && e.message) || 'Could not change notifications.', true); }
+  syncPushBtn();
+}
+
 // ============================================================ start, sign-in
 function start() {
   API = lsGet(URL_KEY) || DEFAULT_API; TOKEN = ssGet('eyns_emp_tok');
@@ -409,9 +473,10 @@ async function doLogin(ev) {
     $('lg-pin').value = ''; start();
   } catch (e) { toast('No connection, or the address is wrong.', true); } finally { busy(false, '', true); }
 }
-function signOut(expired) { TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); try { eynsSso.clear(); } catch (e) {} if (expired) toast('Please sign in again.', true); start(); }
+function signOut(expired) { if (!expired) { try { if (eynsPush.state('emp') === 'on') eynsPush.disable('emp', pushPost); } catch (e) {} } TOKEN = ''; TAB_AT = {}; ssSet('eyns_emp_tok', ''); try { eynsSso.clear(); } catch (e) {} if (expired) toast('Please sign in again.', true); start(); }
 async function enterApp() {
   $('screen-app').classList.remove('hidden'); $('who').textContent = ssGet('eyns_emp_who');
+  syncPushBtn(); if (eynsPush.state('emp') === 'on') eynsPush.resync('emp', API, pushPost);
   await loadEmployees(); await loadRuns(); renderEmployees(); await loadSchedChanges();
   renderRun();   // no week opens by itself: the list of weeks is shown, and you press Open
   { const ob = outGet(); let any = false; Object.keys(ob).forEach(k => { if (ob[k].err) { delete ob[k].err; any = true; } }); if (any) outPut(ob); }   // anything the sheet refused earlier is sent once more
