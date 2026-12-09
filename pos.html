@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-52</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-53</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2270,7 +2270,10 @@
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
           <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. Take the reservation fee here and bill the event with Pull up. To change an event, open it in the Events Builder.</p></div>
-        <a href="catering.html" target="_blank" rel="noopener" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</a>
+        <div class="shrink-0 flex flex-wrap items-center justify-end gap-2">
+          <a href="catering.html" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</a>
+          <button type="button" data-close onclick="closeModal('evb-modal')" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+        </div>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div class="flex flex-wrap items-center gap-2">
@@ -2291,7 +2294,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 sticky top-0">
         <div class="min-w-0"><h3 class="text-base font-extrabold">Bill this event</h3><p id="evbb-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
-        <button type="button" onclick="closeModal('evb-bill-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+        <button type="button" data-close onclick="closeModal('evb-bill-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
       </div>
       <div id="evbb-body" class="p-4 space-y-3 text-xs"></div>
     </div>
@@ -4222,10 +4225,24 @@
       // Never taller than the screen (it scrolls inside), and a Close button that is always in reach.
       const box = el.firstElementChild;
       if (box && box.tagName === 'DIV') { box.style.maxHeight = 'calc(100dvh - 1.5rem)'; box.style.overflowY = 'auto'; }
-      if (!el.querySelector(':scope > .modal-x')) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'modal-x';
+      // A popup with its own Close button in the header does not need the floating one.
+      if (box && box.querySelector('[data-close]')) return;
+      let b = el.querySelector(':scope > .modal-x');
+      if (!b) {
+        b = document.createElement('button'); b.type = 'button'; b.className = 'modal-x';
         b.textContent = 'Close \u2715'; b.onclick = () => closeModal(id); el.appendChild(b);
       }
+      // Keep the Close button at the corner of the popup itself, not at the far corner of a wide screen.
+      const place = () => {
+        if (!box || el.classList.contains('hidden')) return;
+        const r = box.getBoundingClientRect(); if (!r.width) return;
+        const bh = b.offsetHeight || 32, room = r.top >= bh + 10;
+        b.style.top = (room ? r.top - bh - 6 : r.top + 8) + 'px';
+        b.style.right = 'auto';
+        b.style.left = Math.max(8, r.right - (b.offsetWidth || 80) - (room ? 0 : 8)) + 'px';
+      };
+      b.style.position = 'fixed'; place(); requestAnimationFrame(place);
+      if (!el._modalXWatch && window.ResizeObserver) { el._modalXWatch = new ResizeObserver(place); el._modalXWatch.observe(box); window.addEventListener('resize', place); }
     }
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
