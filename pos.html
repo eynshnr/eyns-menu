@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-53</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-54</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2285,6 +2285,29 @@
         </div>
         <div id="evb-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
         <div id="evb-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Events board: take a reservation fee or downpayment without leaving the board -->
+  <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Take reservation fee</h3><p id="evbf-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
+        <button type="button" data-close onclick="closeModal('evb-fee-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div id="evbf-info" class="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer"><input type="radio" name="evbf-basis" value="Reservation Fee" checked onchange="evbfBasis()" class="mt-0.5" /><span><b class="block">Reservation fee</b><span class="text-slate-500">An amount you set</span></span></label>
+          <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer"><input type="radio" name="evbf-basis" value="50% Downpayment" onchange="evbfBasis()" class="mt-0.5" /><span><b class="block">50% downpayment</b><span class="text-slate-500">Half of the total</span></span></label>
+        </div>
+        <div><label class="block font-bold text-slate-700 mb-1">Amount received (₱)</label>
+          <input type="number" step="0.01" min="1" id="evbf-amount" inputmode="decimal" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold text-base focus:outline-none" /></div>
+        <div><label class="block font-bold text-slate-700 mb-1">Payment method</label>
+          <select id="evbf-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50"><option value="Cash">Cash</option><option value="GCash">GCash</option></select></div>
+        <p class="text-slate-500">The money is held in the Cash Box and tagged to this event. The bill picks it up when you pull the event up.</p>
+        <button type="button" id="evbf-save" onclick="evbfSave()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Record reservation fee</button>
       </div>
     </div>
   </div>
@@ -9836,16 +9859,42 @@
         showToast((out && out.error) || 'Could not post this event.', 'error'); return;
       }
     }
+    // Take a reservation fee or downpayment right on the Events board (a small popup, no switching tabs).
+    let evbfId = '';
     function evbTakePayment(id) {
       const e = evbFind(id); if (!e) return;
+      evbfId = id;
+      const held = evbHeld(e);
+      document.getElementById('evbf-sub').textContent = `${e.client || e.org || 'Event'} · ${e.occasion || 'Event'}`;
+      document.getElementById('evbf-info').innerHTML = `Total ${formatPHP(e.total)} · Already collected ${formatPHP(held)} · Balance ${formatPHP(Math.max(0, e.total - held))}`;
+      const r = document.querySelector('input[name="evbf-basis"][value="Reservation Fee"]'); if (r) r.checked = true;
+      document.getElementById('evbf-amount').value = ''; document.getElementById('evbf-method').value = 'Cash';
+      evbfBasis(); openModal('evb-fee-modal');
+      setTimeout(() => { const a = document.getElementById('evbf-amount'); if (a && !a.readOnly) a.focus(); }, 150);
+    }
+    function evbfBasis() {
+      const e = evbFind(evbfId); if (!e) return;
+      const half = (document.querySelector('input[name="evbf-basis"]:checked') || {}).value === '50% Downpayment';
+      const a = document.getElementById('evbf-amount');
+      a.readOnly = half; a.classList.toggle('bg-stone-100', half);
+      if (half) a.value = (Math.round((Number(e.total) || 0) * 50) / 100).toFixed(2);
+      else if (a.readOnly === false && a.value === (Math.round((Number(e.total) || 0) * 50) / 100).toFixed(2)) a.value = '';
+    }
+    async function evbfSave() {
+      const e = evbFind(evbfId); if (!e) return;
+      const half = (document.querySelector('input[name="evbf-basis"]:checked') || {}).value === '50% Downpayment';
+      const amt = parseFloat(document.getElementById('evbf-amount').value) || 0;
+      if (amt <= 0) { showToast('Enter the amount received.', 'warning'); return; }
       const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || '');
-      closeModal('evb-modal'); switchTab('hotel'); setHotelSection('resv');
       const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v; };
+      // Reuse the one collection form, so numbering, the sheet push and the Cash Box all behave exactly as before.
       set('col-type', 'Event / Catering Downpayment'); try { onCollectionTypeChange(); } catch (x) {}
-      const r = document.querySelector('input[name="col-basis"][value="Reservation Fee"]'); if (r) { r.checked = true; try { onCollectionBasisChange(); } catch (x) {} }
+      const r = document.querySelector(`input[name="col-basis"][value="${half ? '50% Downpayment' : 'Reservation Fee'}"]`); if (r) { r.checked = true; try { onCollectionBasisChange(); } catch (x) {} }
       set('col-client-name', who); set('col-contract-total', e.total || ''); set('col-target-date', e.dateFrom || ''); set('col-notes', `${e.id} · ${e.occasion || 'Event'}`);
-      setTimeout(() => { const a = document.getElementById('col-amount'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); } }, 150);
-      showToast('Type the amount received and press save. It is tagged to this event, so the bill picks it up.');
+      set('col-amount', amt); set('col-method', document.getElementById('evbf-method').value);
+      const before = (appState.collections || []).length;
+      await submitCollectionEntry({ preventDefault() {} });
+      if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} }
     }
 
     function openTableRes() {
