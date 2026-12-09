@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-47</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-49</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -5333,16 +5333,6 @@
       const sel = document.getElementById('split-si').value, parts = [['payment 1', p.a, p.m1], ['payment 2', p.b, p.m2]];
       const withSi = sel === 'p1' ? [0] : sel === 'p2' ? [1] : sel === 'both' ? [0, 1] : [];
       if (note) { note.classList.toggle('hidden', !withSi.length); note.textContent = withSi.length ? withSi.map(i => `SI for ${formatPHP(parts[i][1])} (${parts[i][2]})`).join(' and ') + (withSi.length < 2 ? `. The other ${formatPHP(parts[1 - withSi[0]][1])} is Order Slip only.` : '. Each payment is saved as its own sale.') : ''; }
-    }
-    /** A second Service Invoice number for the same bill (the first one is the number already held). */
-    async function extraSiNumber() {
-      let out = null;
-      try { out = await issueNumberFromSheet('SI'); } catch (e) { out = null; }
-      if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); try { out = await issueNumberFromSheet('SI'); } catch (e) { out = null; } }
-      if (out && out.ok) return Math.max(out.number, (appState.nextFolioReceiptNumber || 0) + 1);
-      if (!out && isClaimedTill()) return (appState.nextFolioReceiptNumber || 0) + 1;   // offline: this tablet carries on with its own next number
-      showToast((out && out.error) || 'Could not get a second Service Invoice number. Check the connection and try again.', 'error');
-      return 0;
     }
     /** Pays one bill in two payments and puts the Service Invoice on one payment or on both. Each payment is its own sale record, so the sales reports stay right. */
     function commitSplitSale(c) {
@@ -10673,7 +10663,6 @@
             <div class="flex justify-between font-extrabold text-sm text-emerald-950"><span>${d.inHouse ? 'BALANCE TO PAY' : 'BALANCE'}:</span><span class="font-mono">${P(balance)}</span></div>
           </div></div>
           ${refunds}
-          ${d.keyLine ? `<p class="text-[11px] text-slate-700">${escHtml(d.keyLine)}</p>` : ''}
           <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared By: ${escHtml(appState.cashier)}</div><div class="border-t border-slate-800 pt-1">Guest signature</div></div>
         </div>`;
     }
@@ -11255,7 +11244,7 @@
       const m = document.getElementById('slipprn-more'); if (m) m.classList.toggle('hidden', slipDest() === 'window');
       const h = document.getElementById('slipprn-help'); if (h) h.innerHTML = '<p class="font-bold">One-time setup on this tablet</p>' + (SLIP_HELP[slipDest()] || []).map((t, i) => `<p>${i + 1}. ${t}</p>`).join('');
       const f = document.getElementById('slipprn-forget'); if (f) f.classList.toggle('hidden', slipDest() === 'rawbt' || slipDest() === 'window');
-      const l = document.getElementById('print-now-label'); if (l) l.textContent = (_lastPrintKind === 'receipt' && slipDest() !== 'window') ? 'Print to POS printer' : 'Print Now';
+      const l = document.getElementById('print-now-label'); if (l) l.textContent = _lastPrintKind !== 'receipt' ? 'Print on A4' : slipDest() !== 'window' ? 'Print to POS printer' : 'Print Now';
     }
     function openSlipPrinter() { try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {} syncSlipUi(); openModal('slipprn-modal'); }
 
@@ -11437,6 +11426,8 @@
       if (_lastPrintKind === 'receipt' && slipDest() !== 'window') { rawbtPrintSlip(); return; }   // POS printer, no print window
       // On the 80 mm roll, always print the slip as a picture: tablet print services re-lay-out text pages on A4 and shrink them. A picture cannot be shrunk that way.
       if (paperMode === '80' && _lastPrintKind === 'receipt') { printReceiptPicture(); return; }
+      // Reports (daily summary, statements, portfolios) are A4. The tablet's print screen remembers the last printer used, which is usually the POS roll printer, so staff are told to check it.
+      if (_lastPrintKind !== 'receipt') { showConfirmDialog('Print on A4 paper', 'On the next screen, choose the A4 printer, or "Save as PDF".\n\nDo NOT choose the POS (receipt) printer. It will print this long sheet on the roll.', () => printAsText()); return; }
       printAsText();
     }
     function printAsText() { applyPaperStyle(_lastPrintKind === 'receipt'); window.print(); }
