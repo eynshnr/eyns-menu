@@ -1612,7 +1612,7 @@
 
         <div id="folio-key-box" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-3">
           <div class="flex justify-between items-baseline font-bold text-sky-900">
-            <span>Key deposit held</span>
+            <span>Key deposit held (staff only)</span>
             <span id="folio-key-amt" class="font-mono">₱0.00</span>
           </div>
           <p id="folio-key-meta" class="text-[11px] text-sky-900/70 mb-1.5"></p>
@@ -1756,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-44</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-47</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2873,6 +2873,7 @@
               poAmount: Number(t.po_amount) || 0, royaltyPct: Number(t.royalty_pct) || 0, royaltyFee: Number(t.royalty_fee) || 0, vatAmount: Number(t.vat_amount) || 0, passThrough: Number(t.pass_through) || 0, poRef: String(t.po_ref || ''), office: String(t.department || '').trim(),
               vatExPrice: (Number(t.po_amount) || 0) ? Math.round((Number(t.po_amount) / 1.12) * 100) / 100 : 0,
               keyDeposit: Number(t.key_deposit) || 0, keyRefunded: Number(t.key_refunded) || 0,
+              eventRoom: String(t.source) === 'Collection Settlement' ? (Number(t.room_revenue) || 0) : 0,   // part of an event bill that is hotel rooms
               roomNumber: (String(t.customer_name || '').match(/^Room\s+(\S+)/i) || [])[1] || '',
               paymentMethod: String(t.payment_method || 'Cash'),
               payments: String(t.payment_split || '').split(';').map(x => x.split(':')).filter(x => x[0] && Number(x[1]) > 0).map(x => ({ method: x[0], amount: Number(x[1]) })),
@@ -4115,7 +4116,7 @@
       const num = v => Number(v) || 0; const inp = finInputs(m);
       const tx = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && inM(t.date)).concat(backList().filter(t => !t.voided && inM(t.date)));
       const rev = { rooms: 0, fb: 0, events: 0, royalty: 0 };
-      tx.forEach(t => { const v = num(t.netAmount); if (t.backEntry) { if (/^Hotel/i.test(t.backKind || '')) rev.rooms += v; else if (/^Event/i.test(t.backKind || '')) rev.events += v; else rev.fb += v; } else if (t.source === 'Hotel') rev.rooms += v; else if (t.source === 'Collection Settlement') rev.events += v; else if (t.source === 'Royalty') rev.royalty += v; else rev.fb += v; });
+      tx.forEach(t => { const v = num(t.netAmount); if (t.source === 'Collection Settlement' && t.eventRoom > 0) { rev.rooms += Math.min(v, t.eventRoom); rev.events += Math.max(0, v - t.eventRoom); } else if (t.backEntry) { if (/^Hotel/i.test(t.backKind || '')) rev.rooms += v; else if (/^Event/i.test(t.backKind || '')) rev.events += v; else rev.fb += v; } else if (t.source === 'Hotel') rev.rooms += v; else if (t.source === 'Collection Settlement') rev.events += v; else if (t.source === 'Royalty') rev.royalty += v; else rev.fb += v; });
       const parts = [];
       (appState.cashOuts || []).filter(c => !c.voided && !c.billId && inM(c.date)).forEach(c => purParts(c).forEach(q => parts.push(q)));
       liveBills().filter(b => inM(b.date)).forEach(b => purParts(b).forEach(q => parts.push(q)));
@@ -7533,6 +7534,7 @@
                 <span class="text-slate-500">Folio Bal:</span>
                 <span class="font-mono font-extrabold text-amber-800">${formatPHP(balance)}</span>
               </div>
+              ${(Number(room.guest.keyDeposit) || 0) > 0 ? `<div class="flex justify-between text-[11px] rounded-md bg-sky-50 border border-sky-200 px-1.5 py-0.5"><span class="text-sky-900 font-semibold"><i class="fa-solid fa-key mr-1"></i>Key deposit to refund</span><span class="font-mono font-extrabold text-sky-900">${formatPHP(room.guest.keyDeposit)}</span></div>` : ''}
             </div>
           `;
         } else if (room.status === 'Reserved' && room.guest) {
@@ -7835,7 +7837,7 @@
         document.getElementById('folio-key-returned').checked = true;
         document.getElementById('folio-key-amt').textContent = formatPHP(kd);
         { const oc = (appState.collections || []).find(c => c.id === g.keyColId);
-          document.getElementById('folio-key-meta').textContent = `Taken ${oc ? oc.date : (g.checkInDate || '')} by ${g.keyMethod || 'Cash'}. Not a sale and not part of the bill above.`; }
+          document.getElementById('folio-key-meta').textContent = `Taken ${oc ? oc.date : (g.checkInDate || '')} by ${g.keyMethod || 'Cash'}. Not a sale, not part of the bill above, and never printed on the guest's papers.`; }
         updateKeyRefundNote(); }
       { const t = document.getElementById('folio-si-toggle'); if (t) t.checked = folioIssueSI; setFolioSi(folioIssueSI); }
 
@@ -10598,7 +10600,7 @@
               <span>${tx.paymentMethod === 'Room Charge' ? 'CHARGED TO ROOM (pay at check-out):' : 'BALANCE SETTLED (' + tx.paymentMethod + '):'}</span>
               <span class="font-mono">${formatPHP(balanceCollected)}</span>
             </div>
-            ${tx.keyDeposit > 0 ? `<div class="flex justify-between text-[11px] text-slate-600 pt-1"><span>Key deposit ${tx.keyRefunded > 0 ? 'returned to guest' : 'kept (key not returned)'} (not part of the bill):</span><span class="font-mono">${formatPHP(tx.keyDeposit)}</span></div>` : ''}
+            ${tx.keyDeposit > 0 && !tx.siNumber ? `<div class="flex justify-between text-[11px] text-slate-600 pt-1"><span>Key deposit ${tx.keyRefunded > 0 ? 'returned to guest' : 'kept (key not returned)'} (not part of the bill):</span><span class="font-mono">${formatPHP(tx.keyDeposit)}</span></div>` : ''}
           </div>
           <div class="pt-4 text-[10px] text-center text-slate-500 border-t border-dashed border-slate-300">
             <p>Prepared by: ${tx.cashier}</p>
@@ -10684,7 +10686,7 @@
       const legacy = (g.roomCharges || []).filter(c => !c.txId && !find(c.osNumber)).reduce((s, c) => s + c.amount, 0);
       const nameKey = `${g.name} (Room ${room.number})`;
       const unbilledRoom = Math.max(0, (room.rate + (g.extraBeds || 0) * 400) * g.nights - (g.billedRoom || 0));
-      const html = buildRoomPortfolio({ inHouse: true, keyLine: (Number(g.keyDeposit) || 0) > 0 ? `Key deposit held: ${formatPHP(g.keyDeposit)} (${g.keyMethod || 'Cash'}). Refunded at check-out when the key is returned. Not part of the bill.` : '', roomNo: room.number, guestName: g.name, contact: g.contact, checkIn: g.checkInDate, nights: g.nights, outDate: addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), roomTx, foodTx, extraCharge: legacy + unbilledRoom,
+      const html = buildRoomPortfolio({ inHouse: true, roomNo: room.number, guestName: g.name, contact: g.contact, checkIn: g.checkInDate, nights: g.nights, outDate: addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), roomTx, foodTx, extraCharge: legacy + unbilledRoom,
         collections: (appState.collections || []).filter(c => c.clientName === nameKey && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(m => m.recipient === g.name && String(m.notes || '').includes(`Room ${room.number}`)), checkoutTx: null });
       closeModal('folio-modal');
@@ -10704,7 +10706,6 @@
       const firstDate = roomTx.map(t => t.date).concat(foodTx.map(t => t.date)).sort()[0] || co.date;
       const nts = roomTx.reduce((s, t) => s + (Number(t.items && t.items[0] && t.items[0].qty) || 0), 0);
       const html = buildRoomPortfolio({ inHouse: false, roomNo, guestName, checkIn: firstDate, outDate: co.date, nights: nts || 0, roomTx, foodTx, checkoutTx: co,
-        keyLine: (Number(co.keyDeposit) || 0) > 0 ? (co.keyRefunded > 0 ? `Key deposit ${formatPHP(co.keyDeposit)} (${co.keyMethod || 'Cash'}): REFUNDED to the guest at check-out. Not part of the bill.` : `Key deposit ${formatPHP(co.keyDeposit)}: KEPT (key not returned). Not part of the bill.`) : '',
         extraCharge: Number(co.netAmount) || 0,
         collections: (appState.collections || []).filter(c => c.clientName === nameKey && c.date <= co.date && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(x => x.recipient === guestName && String(x.notes || '').includes(`Room ${roomNo}`)) });
