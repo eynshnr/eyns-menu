@@ -584,17 +584,36 @@ let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
-  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
   updateEmpBar();
+}
+// "Can open" sits next to Position. Position is only the job title; this is what the person can sign in to.
+function roleCell(e, i) {
+  const viewerMgr = ssGet('eyns_emp_role') === 'manager', a = e.account;
+  if (!e.id) return `<td><span class="note" title="Save the employee first">Save first</span></td>`;
+  const locked = viewerMgr && a && (a.role === 'owner' || a.role === 'manager');
+  const keys = Object.keys(ROLE_LABEL).filter(k => !(viewerMgr && (k === 'owner' || k === 'manager')) || (a && a.role === k));
+  const cur = a ? a.role : '';
+  return `<td><select ${locked ? 'disabled' : ''} onchange="rolePick(${i}, this.value, this)" title="${a ? esc(ROLE_LABEL[a.role] || '') + (a.active ? '' : ' (account is off)') : 'No login yet. Pick a role to add one.'}" style="${a ? '' : 'color:#888'}">${a ? '' : '<option value="" selected>No login</option>'}${keys.map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(ROLE_SHORT[k])}</option>`).join('')}</select></td>`;
+}
+async function rolePick(i, v, sel) {
+  const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
+  const a = e.account;
+  if (!v) return;
+  if (!a) { openAcct(i); ACCM.role = v; renderAcct(); return; }   // a new login needs a username and PIN, so open the account box with this role chosen
+  if (a.role === v) return;
+  const o = await api('account_save', { userId: a.userId, empId: e.id, name: e.name, username: a.username, role: v, pin: '', active: a.active });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); if (sel) sel.value = a.role; return; }
+  await loadEmployees(); renderEmployees(); toast(`${e.name} can now open: ${ROLE_SHORT[v]}.`);
 }
 function empRow(e, i) {
   const n = (k, cls) => `<td${cls === 'more' ? ' class="more"' : ''}><input id="emp${i}-${k}" class="s" type="number" step="0.01" min="0" value="${e[k] || ''}" onchange="empSet(${i},'${k}',this.value)" ${rateCustom(e, k) ? 'style="border:2px solid #f59e0b" title="Not the standard rate"' : ''}></td>`;
   const c = k => `<td class="more"><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
