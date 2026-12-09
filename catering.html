@@ -1694,6 +1694,7 @@
       const [postSaleDate, setPostSaleDate] = useState('');
       const [postPayMethod, setPostPayMethod] = useState('Cash');
       const [postOrNumber, setPostOrNumber] = useState('');
+      const [postSiNumber, setPostSiNumber] = useState('');   // Service Invoice no. printed on the BIR booklet copy
       const [postDepositIds, setPostDepositIds] = useState(null);
       const [isPostingEvent, setIsPostingEvent] = useState(false);
       const [isLedgerOpen, setIsLedgerOpen] = useState(false);
@@ -2400,6 +2401,7 @@
         setPostDepositIds(null);
         setPostSaleDate('');
         setPostOrNumber('');
+        setPostSiNumber('');
         setPoNumber('');
         setPoApprovedBudget('');
         setPoNotes('');
@@ -3403,6 +3405,8 @@
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
         if (quoteStatus !== 'Confirmed' && quoteStatus !== 'Fully Paid') { showToast('Set Deal Status to Confirmed before posting.'); return; }
         if (mode === 'charge_ar' && !posAccountId) { showToast('Pick the Bill-to account in Step 1 before charging to A/R.'); return; }
+        const siDigits = String(postSiNumber || '').replace(/\D/g, '');
+        if (mode === 'fully_paid' && !siDigits) { showToast('Type the Service Invoice number printed on the BIR booklet copy before posting as Fully Paid.'); return; }
         const total = Math.round((Number(totals.grandTotal) || 0) * 100) / 100;
         if (total <= 0) { showToast('The bill total is zero — nothing to post.'); return; }
         if (depositsToApply > total + 0.004) { showToast('Selected deposits are more than the bill. Untick one, or handle the excess (refund / carry over) in the POS.'); return; }
@@ -3425,7 +3429,7 @@
         const summary =
           mode === 'charge_ar'
             ? `POST AS CHARGE TO A/R\n\nAccount: ${accountLabel}${postContact ? `\nPoint person: ${postContact.name}${postContact.dept ? ` (${postContact.dept})` : ''}` : ''}\nDate: ${formatPrettyDate(saleDate)}\nBill: ${formatCurrency(total)}\nDeposits applied: ${formatCurrency(depositsToApply)}\nA/R balance: ${formatCurrency(total - depositsToApply)}\n\nThis counts as a sale today and cannot be undone from here. Continue?`
-            : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
+            : `POST AS FULLY PAID SALE\n\nClient: ${accountLabel}\nDate: ${formatPrettyDate(saleDate)}\nSale amount: ${formatCurrency(total)}\nService Invoice: ${siDigits ? 'SI-' + siDigits : '(none yet)'}\nPayment: ${postPayMethod}${postOrNumber ? ` (OR ${postOrNumber})` : ''}\nDeposits applied: ${formatCurrency(depositsToApply)}\n\nThis counts as a sale and cannot be undone from here. Continue?`;
         if (!window.confirm(summary)) return;
         let billAp = null;
         if (needsOwnerCode) { billAp = await requestApproval(); if (!billAp) { showToast('Cancelled. Nothing was posted.'); return; } }
@@ -3443,9 +3447,11 @@
             mode,
             payment_method: postPayMethod,
             cr_number: postOrNumber,
+            si_number: siDigits ? 'SI-' + siDigits : '',
             deposit_collection_ids: selectedDeposits.map(c => String(c.collection_id)),
             cashier: 'Events Builder'
           });
+          if (out.siDuplicate) showToast(`Warning: SI-${siDigits} is already on ${out.siDuplicate}. The sale was saved and flagged. Check the booklet.`);
           const postedMode = out.mode || mode;
           const posting = { mode: postedMode, postedAt: new Date().toLocaleString('en-PH'), date: saleDate, total, depositsApplied: out.depositsApplied || 0, duplicate: Boolean(out.duplicate) };
           setEventPosting(posting);
@@ -4249,6 +4255,7 @@
         setPostDepositIds(null);
         setPostSaleDate('');
         setPostOrNumber('');
+        setPostSiNumber('');
         setPoNumber(asDuplicate ? '' : q.poNumber || '');
         setPoApprovedBudget(q.poApprovedBudget || '');
         setPoNotes(q.poNotes || '');
@@ -5530,6 +5537,10 @@
                               <option value="GCash / Bank Transfer">GCash / Bank Transfer</option>
                               <option value="Check / LGU ADA">Check / LGU ADA</option>
                             </select>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-bold text-espresso-900 mb-1">Service Invoice no. (from the BIR booklet) &mdash; required if Fully Paid; for A/R it can be added later in the POS</label>
+                            <input type="text" inputMode="numeric" value={postSiNumber} onChange={e => setPostSiNumber(e.target.value.replace(/\D/g, ''))} placeholder="Number printed on the booklet copy" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 bg-white text-xs font-mono" />
                           </div>
                           <div>
                             <label className="block text-[11px] font-bold text-espresso-900 mb-1">If Fully Paid &mdash; OR number</label>
