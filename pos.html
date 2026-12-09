@@ -175,6 +175,21 @@
     </div>
   </div>
 
+  <div id="si-modal" class="hidden fixed inset-0 z-[270] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <form id="si-form" class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3" autocomplete="off">
+      <h3 id="si-title" class="text-lg font-extrabold text-emerald-950">Service Invoice number</h3>
+      <p id="si-amount" class="text-sm font-bold text-slate-700"></p>
+      <p class="text-xs text-slate-600">Type the number printed on the BIR booklet copy you are handing to the guest. Digits only.</p>
+      <input id="si-input" inputmode="numeric" maxlength="12" placeholder="Number on the booklet" class="w-full px-3 py-3 rounded-xl border-2 border-emerald-900/30 font-mono text-xl font-extrabold tracking-wider">
+      <p id="si-last" class="text-[11px] text-slate-500"></p>
+      <p id="si-msg" class="hidden text-xs font-bold rounded-lg px-3 py-2"></p>
+      <div class="flex flex-wrap justify-end gap-2 pt-1">
+        <button type="button" id="si-cancel" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold">Cancel</button>
+        <button type="button" id="si-skip" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Order Slip only for now</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Save number</button>
+      </div>
+    </form>
+  </div>
   <div id="approval-code-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-3">
       <h3 class="text-lg font-extrabold text-emerald-950">Approval code</h3>
@@ -277,7 +292,7 @@
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
             <button onclick="openEventsBoard()" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Owner: type in an A/R bill from earlier this year. Not counted as a sale."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
+            <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
               <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
@@ -1227,6 +1242,10 @@
               <span>TOTAL ACCOUNTED INFLOWS</span>
               <span id="sum-tender-total" class="font-mono text-base text-emerald-800">₱0.00</span>
             </div>
+            <div id="sum-key-row" class="hidden flex justify-between py-1 mt-1 text-[11px] text-slate-500">
+              <span>Key deposits today (guests' money, not income, not in the total above)</span>
+              <span id="sum-key-text" class="font-mono"></span>
+            </div>
           </div>
         </div>
 
@@ -1264,6 +1283,14 @@
                 <span>(+) Collection payments (deposits, reservation fees)</span>
                 <span id="box-collections" class="font-mono font-semibold">+₱0.00</span>
               </div>
+              <div id="box-key-in-row" class="hidden flex justify-between py-0.5 text-slate-600">
+                <span>(+) Key deposits received (guests' money)</span>
+                <span id="box-key-in" class="font-mono font-semibold">+₱0.00</span>
+              </div>
+              <div id="box-key-out-row" class="hidden flex justify-between py-0.5 text-slate-600">
+                <span>(-) Key deposits returned to guests</span>
+                <span id="box-key-out" class="font-mono font-semibold">-₱0.00</span>
+              </div>
               <div class="flex justify-between py-0.5 text-rose-700">
                 <span>(-) Purchases Paid via Cash Box</span>
                 <span id="box-purchases-out" class="font-mono font-semibold">-₱0.00</span>
@@ -1279,6 +1306,10 @@
               <div class="flex justify-between py-1.5 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 font-extrabold text-emerald-950 text-sm">
                 <span>Expected Cash in Box</span>
                 <span id="box-expected-cash" class="font-mono">₱0.00</span>
+              </div>
+              <div id="box-key-held-row" class="hidden flex justify-between text-[11px] text-slate-500 px-2.5">
+                <span>Includes key deposits still held for in-house guests (not yours)</span>
+                <span id="box-key-held" class="font-mono">₱0.00</span>
               </div>
             </div>
 
@@ -1476,7 +1507,7 @@
 
         <div id="ci-key-box" class="grid grid-cols-2 gap-3 bg-sky-50 border border-sky-200 rounded-xl p-3">
           <div>
-            <label class="block font-bold text-sky-900 mb-1">Key Deposit (required, refundable) ₱</label>
+            <label class="block font-bold text-sky-900 mb-1">Key Deposit (optional, refundable) ₱</label>
             <input type="number" id="ci-key" min="0" step="0.01" value="200" class="w-full px-3 py-2 rounded-xl border border-sky-300 font-mono font-bold focus:border-sky-700 focus:outline-none" />
           </div>
           <div>
@@ -1486,7 +1517,7 @@
               <option value="GCash">GCash</option>
             </select>
           </div>
-          <p class="col-span-2 text-[11px] text-sky-900/80 leading-snug">Held for the key. It is not a sale and is not used for the bill. It is given back at check-out when the key is returned. Taken on the day of check-in.</p>
+          <p class="col-span-2 text-[11px] text-sky-900/80 leading-snug">Optional: leave at 0 for guests you do not ask. If taken, it is held for the key, is not a sale, and is not used for the bill. It is given back at check-out when the key is returned.</p>
         </div>
 
         <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex justify-between items-center">
@@ -1580,12 +1611,18 @@
         </div>
 
         <div id="folio-key-box" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-3">
-          <label class="flex items-center gap-2 font-bold text-sky-900 cursor-pointer">
+          <div class="flex justify-between items-baseline font-bold text-sky-900">
+            <span>Key deposit held</span>
+            <span id="folio-key-amt" class="font-mono">₱0.00</span>
+          </div>
+          <p id="folio-key-meta" class="text-[11px] text-sky-900/70 mb-1.5"></p>
+          <label class="flex items-center gap-2 font-semibold text-sky-900 cursor-pointer">
             <input type="checkbox" id="folio-key-returned" checked onchange="updateKeyRefundNote()" class="w-4 h-4 accent-sky-700" />
-            <span>Key returned. Refund key deposit <span id="folio-key-amt" class="font-mono">₱0.00</span></span>
+            <span>Key returned: refund the deposit to the guest</span>
           </label>
-          <p id="folio-key-note" class="text-[11px] text-sky-900/80 mt-1 leading-snug"></p>
+          <p id="folio-key-note" class="text-[11px] font-semibold text-sky-900 mt-1 leading-snug"></p>
         </div>
+        <div id="folio-key-none" class="hidden text-[11px] text-slate-500 px-1">No key deposit was taken for this stay. Nothing to refund.</div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1719,7 +1756,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-39</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-44</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2313,7 +2350,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5">
         <h3 class="text-base font-extrabold"><i class="fa-solid fa-clock-rotate-left text-amber-400 mr-1.5"></i>Past A/R entry</h3>
-        <p class="text-[11px] text-emerald-300">Type in a bill charged to a client earlier this year. It only adds to what the client owes. It is not counted as a sale, cash, or tax for any day.</p>
+        <p class="text-[11px] text-emerald-300">Type in a bill charged to a client in the past. It adds to what the client owes and counts as a sale (charged to the client) on the date printed on the bill. It never touches the cash box.</p>
       </div>
       <div class="p-4 grid lg:grid-cols-2 gap-4 text-xs">
         <form onsubmit="paSave(event)" class="space-y-2.5" autocomplete="off">
@@ -2523,10 +2560,13 @@
     function getTodayDateStr() {
       const cal = calendarDateStr();
       let b = ''; try { b = (control && control.bizDate) || ''; } catch (e) {}
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) return cal;
-      if (b >= cal) return b;
+      const valid = /^\d{4}-\d{2}-\d{2}$/.test(b);
+      if (valid && b >= cal) return b;   // the day was closed (the date moved forward), or it was set by hand
+      // Between 12 AM and the roll hour, yesterday is still the open business day, even if nobody has ever closed a day on this system.
+      // (A close always moves the date forward, which is handled above.)
       const prev = calendarDateStr(new Date(Date.now() - 86400000));
-      return (b === prev && new Date().getHours() < AUTO_ROLL_HOUR) ? b : cal;
+      if (new Date().getHours() < AUTO_ROLL_HOUR && (!valid || b <= prev)) return prev;
+      return cal;
     }
     function nextDateStr(s) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function closeBusinessDay() {
@@ -2538,7 +2578,8 @@
       const left = dcz.actual !== undefined ? dcz.actual : expectedLeft;
       const remitted = (appState.mgmtCashOuts || []).filter(m => m.date === closing).reduce((s, m) => s + m.amount, 0);
       const boxNote = `Cash staying in the box: ${formatPHP(left)} (${dcz.actual !== undefined ? 'counted' : 'expected, nothing counted yet'}). This becomes ${next}'s opening float.${remitted <= 0 && left > 0 ? ' No cash-out to management is recorded for this day.' : ''}`;
-      showConfirmDialog(`Close ${closing}?`, `${boxNote} Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
+      const earlyNote = (closing >= cal && new Date().getHours() < 15) ? ` WARNING: it is only ${new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })} and ${closing} is still today. Closing now sends everything you ring up from here to ${next}. If you are closing last night's shift, stop: last night is already ${calendarDateStr(new Date(Date.now() - 86400000))} and it closes before 6 AM.` : '';
+      showConfirmDialog(`Close ${closing}?`, `${earlyNote ? earlyNote.trim() + ' ' : ''}${boxNote} Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
         control = Object.assign({}, control, { bizDate: next });
         persistControl();
         pushToGoogleSheets('Close_Day', { from: closing, to: next });
@@ -2548,11 +2589,11 @@
         showToast(`${closing} is closed. New sales go to ${next}.`);
       });
     }
-    function persistControl() { try { localStorage.setItem(CONTROL_KEY, JSON.stringify({ epoch: control.epoch, posDeviceId: control.posDeviceId, posDeviceName: control.posDeviceName, bizDate: control.bizDate || '' })); } catch (e) {} }
+    function persistControl() { try { localStorage.setItem(CONTROL_KEY, JSON.stringify({ epoch: control.epoch, posDeviceId: control.posDeviceId, posDeviceName: control.posDeviceName, bizDate: control.bizDate || '', bizSeq: Number(control.bizSeq) || 0 })); } catch (e) {} }
     function renderBizDay() { ['bizday-label', 'bizday-label-ctl'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = getTodayDateStr(); }); }
     async function setBusinessDateFromApp() {
       const v = (document.getElementById('ctl-bizdate') || {}).value; if (!v) { showToast('Pick the date first.', 'warning'); return; }
-      try { const out = await directPost('Set_Business_Date', { to: v }); if (!out || !out.ok) { showToast((out && out.error) || 'Could not set the date.', 'error'); return; } control = Object.assign({}, control, { bizDate: v }); persistControl(); _lastBizDate = v; renderBizDay(); showToast(`Business day is now ${v}.`); } catch (e) { showToast('No connection. Try again.', 'error'); }
+      try { const out = await directPost('Set_Business_Date', { to: v }); if (!out || !out.ok) { showToast((out && out.error) || 'Could not set the date.', 'error'); return; } control = Object.assign({}, control, { bizDate: v, bizSeq: (out.control && Number(out.control.bizSeq)) || control.bizSeq || 0 }); persistControl(); _lastBizDate = v; renderBizDay(); showToast(`Business day is now ${v}.`); } catch (e) { showToast('No connection. Try again.', 'error'); }
     }
 
     function getCurrentTimeStr() {
@@ -2805,7 +2846,8 @@
 
             const arInfo = arStatusMap[txnId];
             const isCharge = String(t.payment_method || '') === 'Charge / A/R';
-            const isTakeoutOnly = String(t.source || 'Restaurant') === 'Restaurant' && !/SI-/i.test(txnId) && !/^CR-/i.test(txnId);
+            const siCol = String(t.si_number || '').trim();
+            const isTakeoutOnly = String(t.source || 'Restaurant') === 'Restaurant' && !siCol && !/SI-/i.test(txnId) && !/^CR-/i.test(txnId);
 
             return {
               id: txnId,
@@ -2813,8 +2855,9 @@
               time: extractTimeFromTimestamp(t.timestamp),
               source: String(t.source || 'Restaurant'),
               subType: String(t.order_type || 'Dine-In'),
-              salesClassification: (isTakeoutOnly || (['Royalty', 'Hotel'].includes(String(t.source)) && !/SI-/i.test(txnId))) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
-              siNumber: (txnId.match(/SI-\d+/i) || [''])[0],
+              salesClassification: (isTakeoutOnly || (['Royalty', 'Hotel'].includes(String(t.source)) && !siCol && !/SI-/i.test(txnId))) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
+              siNumber: siCol || (txnId.match(/SI-\d+/i) || [''])[0],
+              siTyped: !!siCol,
               laterSi: t.si_later_number ? { number: String(t.si_later_number), date: formatAnyDate(t.si_later_date), by: '' } : null,
               detail: String(t.customer_name || ''),
               items: Array.isArray(parsedItems) ? parsedItems : [],
@@ -3430,9 +3473,12 @@
       if (!c) return;
       const epochChanged = !!(c.epoch && control.epoch && String(c.epoch) !== String(control.epoch));
       const localBiz = epochChanged ? '' : (control.bizDate || '');
+      const seqBefore = Number(control.bizSeq) || 0;
       control = Object.assign({}, control, c);
       // A close done here that has not reached the sheet yet must not be undone by an older answer from the sheet.
-      if (localBiz && (!control.bizDate || control.bizDate < localBiz)) control.bizDate = localBiz;
+      // But when the owner sets the date by hand (the sheet's change counter went up), every tablet takes it, even if it moves the date back.
+      const ownerReset = !epochChanged && (Number(c.bizSeq) || 0) > seqBefore && c.bizDate;
+      if (!ownerReset && localBiz && (!control.bizDate || control.bizDate < localBiz)) control.bizDate = localBiz;
       persistControl();
       checkEpoch(control.epoch);
       renderTillState(); renderBizDay();
@@ -3618,6 +3664,7 @@
           catch (e) { markFail(); if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
           if (out && out.ok !== false) {
             markSaved(); markOnline(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
+            if (out.siDuplicate) alert('SERVICE INVOICE NUMBER REPEATED\n\nThe number you typed (' + ((item.data && (item.data.siNumber || item.data.si_number)) || '') + ') is already on ' + out.siDuplicate + '.\n\nThe sale WAS saved and marked in the sheet. Check the booklet copy and tell the owner.');
             if (item.sheet === 'Rooms_Master' && out.conflicts && out.conflicts.length) {
               alert('DOUBLE BOOKING PREVENTED\n\n' + out.conflicts.join('\n') + '\n\nThe sheet kept the first booking. This screen will now reload the real room status. If you took a deposit or booked a guest here, re-check and tell the owner.');
               syncFromGoogleSheets(false);
@@ -3661,6 +3708,53 @@
       } finally { flushing = false; }
     }
 
+    // ---- SERVICE INVOICE numbers come from the BIR booklet. The cashier types the number printed on the paper copy. ----
+    // (Order Slip numbers are still handed out by the app.)
+    const siNumOf = x => { const m = String(x || '').match(/SI-?\s*0*(\d+)/i) || String(x || '').match(/^\s*0*(\d+)\s*$/); return m ? parseInt(m[1], 10) : null; };
+    function siRegistry() {
+      const reg = new Map(); let last = null;
+      (appState.transactions || []).forEach(t => {
+        const typed = !!t.siTyped;
+        [t.siNumber, t.laterSi && t.laterSi.number].forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id, typed: typed || !!(t.laterSi && t.laterSi.number === x && t.laterSiTyped) }); });
+        if (t.siNumber && t.source !== 'A/R Collection') last = t.siNumber;
+      });
+      return { reg, last };
+    }
+    /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
+    function askSiNumber(o) {
+      o = o || {};
+      return new Promise(resolve => {
+        const m = document.getElementById('si-modal'), f = document.getElementById('si-form'), inp = document.getElementById('si-input'), msg = document.getElementById('si-msg');
+        const { reg, last } = siRegistry();
+        document.getElementById('si-title').textContent = o.title || 'Service Invoice number';
+        document.getElementById('si-amount').textContent = o.amount !== undefined ? `Amount on this invoice: ${formatPHP(o.amount)}` : '';
+        document.getElementById('si-last').textContent = last ? `Last invoice number recorded here: ${last}` : 'No invoice number recorded yet.';
+        document.getElementById('si-skip').classList.toggle('hidden', !o.canSkip);
+        document.getElementById('si-cancel').classList.toggle('hidden', !!o.noCancel);
+        msg.className = 'hidden text-xs font-bold rounded-lg px-3 py-2'; msg.textContent = ''; inp.value = ''; let okFor = '';
+        m.classList.remove('hidden'); setTimeout(() => inp.focus(), 60);
+        const done = v => { m.classList.add('hidden'); f.onsubmit = null; document.getElementById('si-cancel').onclick = null; document.getElementById('si-skip').onclick = null; inp.oninput = null; resolve(v); };
+        const warn = (t, kind) => { msg.textContent = t; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 ' + (kind === 'err' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'); };
+        inp.oninput = () => { inp.value = inp.value.replace(/\D/g, ''); okFor = ''; msg.className = 'hidden text-xs font-bold rounded-lg px-3 py-2'; };
+        document.getElementById('si-cancel').onclick = () => done(null);
+        document.getElementById('si-skip').onclick = () => done({ skip: true });
+        f.onsubmit = e => {
+          e.preventDefault();
+          const digits = inp.value.replace(/\D/g, '');
+          if (!digits) { warn('Type the number printed on the booklet copy.', 'err'); return; }
+          const n = parseInt(digits, 10), tag = 'SI-' + digits;
+          const also = (o.also || []).map(siNumOf);
+          if (also.indexOf(n) !== -1) { warn(`${tag} is already used for the other payment on this bill. Type a different number.`, 'err'); return; }
+          const hit = reg.get(n);
+          if (hit && hit.typed) { warn(`${tag} was already used on ${hit.id}. Check the booklet: each invoice number can be used only once.`, 'err'); return; }
+          if (hit && okFor !== digits) { warn(`An older app-numbered record (${hit.id}) has this number. If the booklet copy really says ${tag}, press Save number again.`, 'warn'); okFor = digits; return; }
+          const lastN = siNumOf(last);
+          if (lastN !== null && Math.abs(n - lastN) > 1 && okFor !== digits) { warn(`The last invoice recorded was ${last}. You typed ${tag}${n > lastN ? ` (skips ${n - lastN - 1} number${n - lastN - 1 === 1 ? '' : 's'})` : ' (lower than the last one)'}. If the booklet copy really says ${digits}, press Save number again.`, 'warn'); okFor = digits; return; }
+          done({ si: tag });
+        };
+      });
+    }
+
     // ---- Order numbers come from the sheet, one at a time, so two devices can never clash ----
     let numberBusy = false;
     async function issueNumberFromSheet(prefix, count) {
@@ -3689,7 +3783,7 @@
       try {
         const wanted = [];
         if (need.os && !appState.osHeld) wanted.push('OS');
-        if (need.si && !appState.siHeld) wanted.push('SI');
+        // Service Invoice numbers are NOT issued by the app: the cashier types the number from the BIR booklet (askSiNumber).
         for (const prefix of wanted) {
           // Send everything sold so far first, so the sheet never hands out a number we already used offline.
           if (readOutbox().length) { try { await flushOutbox(false); } catch (e) {} }
@@ -3723,9 +3817,9 @@
     // Keep the next Order Slip and Invoice numbers ready in the background, so Bill Out never waits for the sheet.
     function prefetchNumbers() {
       if (!isClaimedTill() || !navigator.onLine || numberBusy || document.visibilityState !== 'visible') return;
-      if (appState.osHeld && appState.siHeld) return;
+      if (appState.osHeld) return;
       if (authSession.get() === undefined) return;
-      ensureNumbers({ os: true, si: true }, true).catch(() => {});
+      ensureNumbers({ os: true }, true).catch(() => {});
     }
     setInterval(prefetchNumbers, 15000);
 
@@ -3746,6 +3840,7 @@
       return true;
     }
     async function pushToGoogleSheets(sheetName, payloadObj) {
+      if (sheetName === 'POS_Transactions' && payloadObj && payloadObj.siNumber && payloadObj.source !== 'A/R Collection') payloadObj.siTyped = true;   // a booklet number typed on this till (checked for repeats)
       enqueue(sheetName, payloadObj);
       return flushOutbox(false);
     }
@@ -4018,9 +4113,9 @@
     function finCompute(m) {
       const inM = d => d && String(d).slice(0, 7) === m;
       const num = v => Number(v) || 0; const inp = finInputs(m);
-      const tx = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && inM(t.date));
+      const tx = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && inM(t.date)).concat(backList().filter(t => !t.voided && inM(t.date)));
       const rev = { rooms: 0, fb: 0, events: 0, royalty: 0 };
-      tx.forEach(t => { const v = num(t.netAmount); if (t.source === 'Hotel') rev.rooms += v; else if (t.source === 'Collection Settlement') rev.events += v; else if (t.source === 'Royalty') rev.royalty += v; else rev.fb += v; });
+      tx.forEach(t => { const v = num(t.netAmount); if (t.backEntry) { if (/^Hotel/i.test(t.backKind || '')) rev.rooms += v; else if (/^Event/i.test(t.backKind || '')) rev.events += v; else rev.fb += v; } else if (t.source === 'Hotel') rev.rooms += v; else if (t.source === 'Collection Settlement') rev.events += v; else if (t.source === 'Royalty') rev.royalty += v; else rev.fb += v; });
       const parts = [];
       (appState.cashOuts || []).filter(c => !c.voided && !c.billId && inM(c.date)).forEach(c => purParts(c).forEach(q => parts.push(q)));
       liveBills().filter(b => inM(b.date)).forEach(b => purParts(b).forEach(q => parts.push(q)));
@@ -4379,7 +4474,7 @@
       if (classification === 'Sales (OS + Service Invoice)') {
         if (siRow) siRow.classList.remove('hidden');
         const sl = document.getElementById('si-label'); if (sl) sl.textContent = 'OS + SI:';
-        if (siPreview) siPreview.textContent = appState.siHeld ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : 'SI (on save)';
+        if (siPreview) siPreview.textContent = 'SI: type the booklet no. on payment';
       } else {
         if (siRow) siRow.classList.remove('hidden');
         const sl = document.getElementById('si-label');
@@ -5250,7 +5345,7 @@
     }
     /** Pays one bill in two payments and puts the Service Invoice on one payment or on both. Each payment is its own sale record, so the sales reports stay right. */
     function commitSplitSale(c) {
-      const { totals, sp, siNos, osLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed } = c;
+      const { totals, sp, siTags, osLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed } = c;
       const r2 = x => Math.round(x * 100) / 100, q4 = x => Math.round(x * 10000) / 10000;
       const share1 = sp.a / sp.due;
       const items1 = [], items2 = [];
@@ -5269,7 +5364,7 @@
       };
       const recs = [1, 2].map(k => {
         const amt = k === 1 ? sp.a : sp.b, method = k === 1 ? sp.m1 : sp.m2, hasSi = withSi[k - 1];
-        const siTag = hasSi ? `SI-${String(siNos[siIdx++]).padStart(4, '0')}` : '';
+        const siTag = hasSi ? siTags[siIdx++] : '';
         const disc = k === 1 ? disc1 : disc2, vat = k === 1 ? vat1 : vat2;
         const m = Object.assign({}, meta); if (m.scEligible !== undefined) { m.scEligible = scale(meta.scEligible, k); m.scVatExempt = scale(meta.scVatExempt, k); }
         return {
@@ -5287,7 +5382,6 @@
       recs.forEach(r => appState.transactions.push(r));
       if (!loadedTab) { appState.nextOsNumber += 1; appState.osHeld = false; }
       else { appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id); pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs }); }
-      if (siNos.length) { appState.nextFolioReceiptNumber = Math.max(...siNos) + 1; appState.siHeld = false; }
       saveAppState();
       recs.forEach(r => pushToGoogleSheets('POS_Transactions', r));
       clearCurrentOrder(); autoClassify(); renderClientAccountDropdowns();
@@ -5309,7 +5403,7 @@
       {
         const tabNow = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
         const needSi = currentOrder.salesClassification === 'Sales (OS + Service Invoice)' && currentOrder.orderType !== 'Room Charge' && currentOrder.paymentMethod !== 'Room Charge';
-        if (!(await ensureNumbers({ os: !tabNow, si: needSi }))) return;
+        if (!(await ensureNumbers({ os: !tabNow }))) return;
       }
 
       const totals = getCartTotals();
@@ -5427,10 +5521,15 @@
         cashTendered = sp.cash > 0 ? (handed || sp.cash) : 0; cashChange = sp.cash > 0 ? Math.max(0, scR2(cashTendered - sp.cash)) : 0;
         refNumber = (document.getElementById('payment-ref-input').value || '').trim();
         if (sp.mode === 'p1' || sp.mode === 'p2' || sp.mode === 'both') {   // the Service Invoice goes on one payment, or on each: every payment becomes its own sale record
-          const siNos = [appState.nextFolioReceiptNumber];
-          if (sp.mode === 'both') { const n2 = await extraSiNumber(); if (!n2) return; siNos.push(n2); }
+          const siTags = [];
+          for (let k = 0; k < (sp.mode === 'both' ? 2 : 1); k++) {
+            const part = sp.mode === 'both' ? k : (sp.mode === 'p2' ? 1 : 0);
+            const r = await askSiNumber({ title: `Service Invoice${sp.mode === 'both' ? ` ${k + 1} of 2` : ''} for ${consolidatedOsLabel}`, amount: part === 0 ? sp.a : sp.b, also: siTags });
+            if (!r) return;
+            siTags.push(r.si);
+          }
           tresCompleteNoSale(consolidatedOsLabel);
-          commitSplitSale({ totals, sp, siNos, osLabel: consolidatedOsLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed });
+          commitSplitSale({ totals, sp, siTags, osLabel: consolidatedOsLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed });
           return;
         }
       } else if (currentOrder.paymentMethod === 'Charge / A/R') {
@@ -5448,8 +5547,14 @@
         }
       }
 
-      const isServiceInvoice = currentOrder.salesClassification === 'Sales (OS + Service Invoice)';
-      const siTag = isServiceInvoice ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : '';
+      let isServiceInvoice = currentOrder.salesClassification === 'Sales (OS + Service Invoice)';
+      let siTag = '';
+      if (isServiceInvoice) {
+        // The Service Invoice number is the one printed on the BIR booklet copy. The cashier types it.
+        const r = await askSiNumber({ title: `Service Invoice for ${consolidatedOsLabel}`, amount: totals.totalDue, canSkip: true });
+        if (!r) return;
+        if (r.skip) isServiceInvoice = false; else siTag = r.si;
+      }
       const docId = isServiceInvoice ? `${consolidatedOsLabel} / ${siTag}` : consolidatedOsLabel;
 
       const txRecord = {
@@ -5460,7 +5565,7 @@
         time: timeNow,
         source: 'Restaurant',
         subType: loadedTab ? `${currentOrder.orderType} (Bill Out)` : currentOrder.orderType,
-        salesClassification: currentOrder.salesClassification,
+        salesClassification: isServiceInvoice ? currentOrder.salesClassification : 'Takeouts (OS Only)',
         detail: detailLabel,
         items: [...currentOrder.items],
         grossAmount: totals.gross,
@@ -5489,10 +5594,6 @@
         appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id);
         pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
       }
-      if (isServiceInvoice) {
-        appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
-      }
-
       if (currentOrder.paymentMethod === 'Charge / A/R') {
         pushToGoogleSheets('AR_Ledger', txRecord);
       } else if (currentOrder.paymentMethod === 'Employee Charge') {
@@ -5576,6 +5677,11 @@
     // Everything about money OWED (client balances, billing, statements, Find) reads arPool() instead of appState.transactions.
     function backList() { if (!Array.isArray(appState.backAr)) appState.backAr = []; return appState.backAr; }
     function arPool() { return (appState.transactions || []).concat(backList()); }
+    // A past A/R bill counts as a SALE on the date printed on the bill, charged to the client. It never touches the cash box
+    // (no cash moved on that day), never enters the OS/SI number checks, and is not a dish or a room-night in the analytics.
+    function backOn(date) { return backList().filter(t => t.date === date); }
+    const backHotelTier = t => !!(t && t.backEntry) && /^(Hotel|Event|Rental)/i.test(String(t.backKind || ''));
+    const hotelTierTx = t => !!t && (t.source === 'Hotel' || t.source === 'Collection Settlement' || backHotelTier(t));
     function findTx(id) { return (appState.transactions || []).find(t => t.id === id) || backList().find(t => t.id === id); }
 
     function ensureClientAccountsFromTransactions() {
@@ -6555,8 +6661,9 @@
       if (!tapLock('arsettle', 3000)) return;
       const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
       const allHave = unpaidTxs.every(u => u.laterSi && u.laterSi.number);
-      if (!allHave && !(await ensureNumbers({ os: false, si: true }))) return;
-      const siTag = allHave ? Array.from(new Set(unpaidTxs.map(u => u.laterSi.number))).join(', ') : `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+      let siTag = '';
+      if (allHave) siTag = Array.from(new Set(unpaidTxs.map(u => u.laterSi.number))).join(', ');
+      else { const r = await askSiNumber({ title: `Service Invoice for the A/R payment: ${clientName}`, amount: openBalance }); if (!r) return; siTag = r.si; }
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
       const crId = `CR-CONS-${Date.now().toString().slice(-4)} / ${siTag}`;
@@ -6602,7 +6709,6 @@
       };
 
       appState.transactions.push(colRecord);
-      if (!allHave) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
       saveAppState();
       pushToGoogleSheets('POS_Transactions', colRecord);
 
@@ -7613,7 +7719,7 @@
 
       // The room is a SALE the day the guest checks in. Paid in full -> paid sale. Otherwise -> charged to the room, settled at check-out.
       // Get the Service Invoice number first, so nothing changes if it cannot be issued.
-      if (!(await ensureNumbers({ os: true, si: true }))) { showToast('Could not get an order slip number. Check the connection and try again.', 'error'); return; }
+      if (!(await ensureNumbers({ os: true }))) { showToast('Could not get an order slip number. Check the connection and try again.', 'error'); return; }
 
       room.status = 'Occupied';
       room.guest = {
@@ -7725,8 +7831,11 @@
       renderClientAccountDropdowns();
       { const kb = document.getElementById('folio-key-box'), kd = Number(g.keyDeposit) || 0;
         kb.classList.toggle('hidden', !(kd > 0));
+        document.getElementById('folio-key-none').classList.toggle('hidden', kd > 0);
         document.getElementById('folio-key-returned').checked = true;
         document.getElementById('folio-key-amt').textContent = formatPHP(kd);
+        { const oc = (appState.collections || []).find(c => c.id === g.keyColId);
+          document.getElementById('folio-key-meta').textContent = `Taken ${oc ? oc.date : (g.checkInDate || '')} by ${g.keyMethod || 'Cash'}. Not a sale and not part of the bill above.`; }
         updateKeyRefundNote(); }
       { const t = document.getElementById('folio-si-toggle'); if (t) t.checked = folioIssueSI; setFolioSi(folioIssueSI); }
 
@@ -7742,7 +7851,7 @@
       const roomNum = document.getElementById('folio-room-number').value; const room = appState.rooms.find(r => r.number === roomNum);
       const g = room && room.guest; const n = document.getElementById('folio-key-note'); if (!n || !g) return;
       const kd = Number(g.keyDeposit) || 0, ok = document.getElementById('folio-key-returned').checked;
-      n.textContent = ok ? `${formatPHP(kd)} goes back to the guest (${g.keyMethod || 'Cash'}). ${(g.keyMethod || 'Cash') === 'Cash' ? 'It comes out of the cash box.' : 'No cash box change.'}` : `Key not returned. The ${formatPHP(kd)} is kept and stays out of the sales.`;
+      n.textContent = ok ? `Refund ${formatPHP(kd)} to the guest (${g.keyMethod || 'Cash'}). ${(g.keyMethod || 'Cash') === 'Cash' ? 'Hand it back from the cash box; it was never counted as a sale.' : 'No cash box change.'}` : `Key not returned: ${formatPHP(kd)} is kept. It is recorded as kept and is still not a sale.`;
     }
 
     function toggleFolioArInput() {
@@ -7845,16 +7954,21 @@
       const validMethod = ['Cash', 'GCash', 'Card'].includes(opts.method);
       const paid = (dueNow <= 0.004) || (validMethod && (Number(opts.paidAmount) || 0) >= dueNow - 0.004);
       // The OS is the sale record, made now. An SI goes with it only if it is paid now; otherwise the SI comes at check-out as the A/R settlement.
-      if (!(await ensureNumbers({ os: true, si: paid }))) return null;
+      if (!(await ensureNumbers({ os: true }))) return null;
       const osNo = `OS-${appState.nextOsNumber}`;
-      const siNo = paid ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : '';
-      const siId = paid ? `${osNo} / ${siNo}` : osNo;
+      // Paid now: the guest gets a Service Invoice from the BIR booklet. The cashier types its number (no cancel: the money is already taken).
+      let siNo = '';
+      if (paid) {
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number}${opts.subType === 'Stay Extension' ? ' (extension)' : ''}`, amount: saleAmt, canSkip: true, noCancel: true });
+        if (r && r.si) siNo = r.si;
+      }
+      const siId = siNo ? `${osNo} / ${siNo}` : osNo;
       const items = [{ name: `${room.type} (${nights} Night/s)`, qty: nights, price: room.rate }];
       if (g.extraBeds > 0) items.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * nights, price: 400 });
       const method = paid ? (validMethod ? opts.method : (['Cash', 'GCash', 'Card'].includes(g.depositMethod) ? g.depositMethod : 'Cash')) : 'Room Charge';
       const txRecord = {
         id: siId, osNumber: osNo, siNumber: siNo, date: today, time: getCurrentTimeStr(), source: 'Hotel', subType: opts.subType || 'Room Booking',
-        salesClassification: 'Sales (OS + Service Invoice)',
+        salesClassification: siNo ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
         detail: `Room ${room.number} — ${g.name} (${nights}nt from ${opts.fromDate || today})`,
         items, roomRevenue: saleAmt, roomFoodRevenue: 0, foodSettled: 0, depositPaid: paid ? credit : 0,
         grossAmount: saleAmt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: saleAmt,
@@ -7863,7 +7977,6 @@
       };
       appState.transactions.push(txRecord);
       appState.nextOsNumber += 1; appState.osHeld = false;
-      if (paid) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
       g.roomSales = g.roomSales || [];
       g.roomSales.push({ txId: siId, amount: saleAmt, nights, paid, from: opts.fromDate || today });
       g.billedRoom = (g.billedRoom || 0) + saleAmt;
@@ -8017,7 +8130,7 @@
       }
       const g = room.guest;
       const keyReturned = !!(document.getElementById('folio-key-returned') && document.getElementById('folio-key-returned').checked);
-      const wantSi = !!folioIssueSI;
+      let wantSi = !!folioIssueSI; let typedSi = '';
       const roomRevenueFull = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomRevenue = Math.max(0, roomRevenueFull - (g.billedRoom || 0)); // room already sold at check-in / extension is not billed twice
       const depositLeft = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
@@ -8038,10 +8151,15 @@
       }
       // Nothing new was sold: the SI issued now is the A/R settlement record for earlier OS (room and food). It is not a new sale.
       const settlementOnly = grandTotal <= 0;
-      if (!(await ensureNumbers(wantSi ? { si: true } : { os: true }))) return;
+      if (wantSi) {
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} check-out`, amount: Math.max(grandTotal, foodSettled), canSkip: true });
+        if (!r) return;
+        if (r.skip) wantSi = false; else typedSi = r.si;
+      }
+      if (!(await ensureNumbers(wantSi ? {} : { os: true }))) return;
 
       const osNo = `OS-${appState.nextOsNumber}`;
-      const siId = wantSi ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : osNo;
+      const siId = wantSi ? typedSi : osNo;
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
 
@@ -8089,7 +8207,7 @@
       if (kRes.amount > 0) { txRecord.keyDeposit = kRes.amount; txRecord.keyRefunded = kRes.refunded; txRecord.keyMethod = g.keyMethod || 'Cash'; }
 
       appState.transactions.push(txRecord);
-      if (wantSi) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; } else { appState.nextOsNumber += 1; appState.osHeld = false; }
+      if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
 
       room.status = 'Dirty';
       room.guest = null;
@@ -8339,8 +8457,9 @@
         `Issue Service Invoice & Recognize Sale (${col.id})`,
         `Convert ${col.clientName} (${col.type}) into a recognized Sale with Service Invoice? Prior deposit: ${formatPHP(col.amount)}. Remaining balance collected today: ${formatPHP(remainingBalance)}.`,
         async () => {
-          if (!(await ensureNumbers({ si: true }))) return;
-          const siId = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+          const rSi = await askSiNumber({ title: `Service Invoice for ${col.clientName}`, amount: finalTotal });
+          if (!rSi) return;
+          const siId = rSi.si;
           const today = getTodayDateStr();
           const timeNow = getCurrentTimeStr();
 
@@ -8368,7 +8487,6 @@
           };
 
           appState.transactions.push(txRecord);
-          appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
           saveAppState();
           pushToGoogleSheets('POS_Transactions', txRecord);
 
@@ -8811,13 +8929,16 @@
       const sum = (arr, f) => (arr || []).filter(f).reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const b = {
         osOnly, withSI, arPay,
-        collections: sum(appState.collections, c => c.date === date && c.method === 'Cash'),
+        collections: sum(appState.collections, c => c.date === date && c.method === 'Cash' && !isKeyDep(c)),
+        // Key deposits are guests' money passing through the drawer: counted in the cash box, never in sales or collections.
+        keyIn: sum(appState.collections, c => c.date === date && c.method === 'Cash' && isKeyDep(c) && Number(c.amount) > 0),
+        keyOut: -sum(appState.collections, c => c.date === date && c.method === 'Cash' && isKeyDep(c) && Number(c.amount) < 0),
         mgmtIn: sum(appState.cashBoxInflows, c => c.date === date),
         purchases: sum(appState.cashOuts, c => c.date === date && !c.voided && c.source === 'Cash Drawer'),
         advances: (appState.staffDeductions || []).filter(d => d.date === date && d.type.includes('Cash Advance')).reduce((s, d) => s + d.amount, 0),
         mgmtOut: sum(appState.mgmtCashOuts, c => c.date === date)
       };
-      b.net = b.mgmtIn + b.osOnly + b.withSI + b.arPay + b.collections - b.purchases - b.advances - b.mgmtOut;
+      b.net = b.mgmtIn + b.osOnly + b.withSI + b.arPay + b.collections + b.keyIn - b.keyOut - b.purchases - b.advances - b.mgmtOut;
       return b;
     }
     function cashMovementFor(date) { return cashBreakdownFor(date).net; }
@@ -8906,7 +9027,7 @@
       const shiftX = _denomMode === 'shift' ? shiftExpected(_denomDate) : null;
       const expected = shiftX ? shiftX.expected : openingFor(_denomDate) + cashMovementFor(_denomDate);
       const bd = cashBreakdownFor(_denomDate); const L = (l, v, neg) => `<div class="flex justify-between ${neg ? 'text-rose-700' : ''}"><span>${l}</span><span class="font-mono">${neg ? '-' : ''}${formatPHP(v)}</span></div>`;
-      document.getElementById('denom-flow').innerHTML = L('Cash box (opening)', openingFor(_denomDate)) + L('Cash from management', bd.mgmtIn) + L('Cash daily sales, order slip only', bd.osOnly) + L('Cash daily sales, with invoice', bd.withSI) + L('A/R payments', bd.arPay) + L('Collection payments', bd.collections) + L('Less purchases', bd.purchases, 1) + L('Cash advances by employees', bd.advances, 1) + L('Cash out by management', bd.mgmtOut, 1);
+      document.getElementById('denom-flow').innerHTML = L('Cash box (opening)', openingFor(_denomDate)) + L('Cash from management', bd.mgmtIn) + L('Cash daily sales, order slip only', bd.osOnly) + L('Cash daily sales, with invoice', bd.withSI) + L('A/R payments', bd.arPay) + L('Collection payments', bd.collections) + (bd.keyIn ? L('Key deposits received (guests\' money)', bd.keyIn) : '') + (bd.keyOut ? L('Key deposits returned to guests', bd.keyOut, 1) : '') + L('Less purchases', bd.purchases, 1) + L('Cash advances by employees', bd.advances, 1) + L('Cash out by management', bd.mgmtOut, 1);
       if (shiftX) { const L2 = (l, v) => `<div class="flex justify-between"><span>${l}</span><span class="font-mono">${v < 0 ? '-' : ''}${formatPHP(Math.abs(v))}</span></div>`; document.getElementById('denom-flow').innerHTML = L2(shiftX.prev ? `In the drawer at the last count (${shiftX.prev.cashier}, ${shiftX.prev.time})` : 'Cash box (opening) for the day', shiftX.base) + L2('Cash in and out since then (sales, collections, purchases, cash-outs)', shiftX.moved); }
       document.getElementById('denom-expected').textContent = formatPHP(expected);
       const diff = Math.round((total - expected) * 100) / 100; const v = document.getElementById('denom-var');
@@ -9011,7 +9132,7 @@
         const note = document.getElementById('opening-float-note'); const os = openingSourceFor(targetDate); if (note) note.textContent = openingNoteText(os); const dd = document.getElementById('opening-float-denoms'); if (dd) dd.innerHTML = os.denoms ? denomLinesHtml(os.denoms, 'flex justify-between') : ''; opIn.readOnly = !isOwnerRole(); opIn.title = isOwnerRole() ? 'Owner: type a different amount to override' : 'Carried over from the last count. Only the owner can change it.'; try { renderOpeningCard(); } catch (e) {}
         const ai = document.getElementById('actual-cash-input'); if (ai && document.activeElement !== ai) ai.value = dcn.actual !== undefined ? dcn.actual : ''; }
 
-      const dayTx = appState.transactions.filter(t => t.date === targetDate);
+      const dayTx = appState.transactions.filter(t => t.date === targetDate).concat(backOn(targetDate));
       const activeDayTx = dayTx.filter(t => !t.voided);
       const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate && !c.voided);
       const dayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
@@ -9027,7 +9148,7 @@
       activeDayTx.forEach(t => {
         if (t.source === 'A/R Collection') return;
         totalDiscounts += t.discountAmount || 0;
-        if (t.source === 'Hotel' || t.source === 'Collection Settlement') {
+        if (hotelTierTx(t)) {
           tier2HotelSI += t.grossAmount;
         } else if (t.salesClassification === 'Takeouts (OS Only)') {
           tier1Takeouts += t.grossAmount;
@@ -9070,8 +9191,13 @@
         }
       });
 
-      const newCashCollections = dayCollections.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
-      const totalNewCollections = dayCollections.reduce((s, c) => s + c.amount, 0);
+      const dayKey = dayCollections.filter(isKeyDep);
+      const dayCollections0 = dayCollections.filter(c => !isKeyDep(c));
+      const newCashCollections = dayCollections0.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
+      const totalNewCollections = dayCollections0.reduce((s, c) => s + c.amount, 0);
+      const keyRecv = dayKey.filter(c => Number(c.amount) > 0).reduce((s, c) => s + c.amount, 0);
+      const keyRet = -dayKey.filter(c => Number(c.amount) < 0).reduce((s, c) => s + c.amount, 0);
+      const keyCashNet = dayKey.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
       const totalAccountedInflows = cashSales + digitalSales + newArCharges + newEmpCharges + arPaymentsToday + totalNewCollections;
 
       document.getElementById('sum-tender-cash').textContent = formatPHP(cashSales);
@@ -9083,7 +9209,7 @@
       document.getElementById('sum-tender-total').textContent = formatPHP(totalAccountedInflows);
 
       const mgmtInflowsTotal = dayCashBoxIn.reduce((s, c) => s + c.amount, 0);
-      const cashInFromOps = cashSales + arPaymentsToday + newCashCollections;
+      const cashInFromOps = cashSales + arPaymentsToday + newCashCollections + keyCashNet;
       const drawerPurchasesOut = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
       const staffAdvancesOut = dayStaffAdv.reduce((s, d) => s + d.amount, 0);
       const mgmtCashOutTotal = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
@@ -9102,6 +9228,16 @@
       document.getElementById('box-sales-si').textContent = `+${formatPHP(bd.withSI)}`;
       document.getElementById('box-ar-pay').textContent = `+${formatPHP(bd.arPay)}`;
       document.getElementById('box-collections').textContent = `+${formatPHP(bd.collections)}`;
+      document.getElementById('box-key-in-row').classList.toggle('hidden', !(bd.keyIn > 0));
+      document.getElementById('box-key-out-row').classList.toggle('hidden', !(bd.keyOut > 0));
+      document.getElementById('box-key-in').textContent = `+${formatPHP(bd.keyIn)}`;
+      document.getElementById('box-key-out').textContent = `-${formatPHP(bd.keyOut)}`;
+      document.getElementById('sum-key-row').classList.toggle('hidden', !(keyRecv > 0 || keyRet > 0));
+      document.getElementById('sum-key-text').textContent = `Received ${formatPHP(keyRecv)} · Returned ${formatPHP(keyRet)}`;
+      const keyHeldNow = (appState.collections || []).filter(c => isKeyDep(c) && c.method === 'Cash' && /^Held/.test(String(c.status || ''))).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const keyHeldRow = document.getElementById('box-key-held-row');
+      keyHeldRow.classList.toggle('hidden', !(keyHeldNow > 0 && targetDate === getTodayDateStr()));
+      document.getElementById('box-key-held').textContent = formatPHP(keyHeldNow);
       document.getElementById('box-purchases-out').textContent = `-${formatPHP(drawerPurchasesOut)}`;
       document.getElementById('box-advances-out').textContent = `-${formatPHP(staffAdvancesOut)}`;
       document.getElementById('box-mgmt-out').textContent = `-${formatPHP(mgmtCashOutTotal)}`;
@@ -9213,12 +9349,12 @@
               <td class="py-2.5 px-4 text-right font-mono text-slate-500">${t.discountAmount > 0 ? formatPHP(t.discountAmount) : '-'}</td>
               <td class="py-2.5 px-4 text-right font-mono font-extrabold ${isVoid ? 'line-through text-rose-700' : 'text-slate-900'}">${formatPHP(t.netAmount)}</td>
               <td class="py-2.5 px-4 text-center whitespace-nowrap">
-                <button onclick="reprintTransaction('${safeId}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white text-[11px] font-bold transition" title="Reprint Receipt">
+                ${t.backEntry ? '<span class="text-[10px] text-slate-500">Past A/R entry (see Past A/R)</span>' : `<button onclick="reprintTransaction('${safeId}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white text-[11px] font-bold transition" title="Reprint Receipt">
                   <i class="fa-solid fa-print"></i>
-                </button>
+                </button>`}
                 ${t.source === 'Hotel' && /Check-Out/.test(String(t.subType || '')) ? `<button onclick="printRoomPortfolioForTx('${safeId}')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white text-[11px] font-bold transition" title="Room portfolio (whole stay)"><i class="fa-solid fa-folder-open"></i></button>` : ''}
                 ${
-                  !isVoid
+                  (!isVoid && !t.backEntry)
                     ? `<button onclick="${t.source === 'Royalty' ? `voidRoyaltyBill('${safeId}')` : `openEditTransactionModal('${safeId}')`}" class="ml-1 px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-emerald-950 text-[11px] font-bold transition" title="Edit Dishes or Cancel Transaction">
                         <i class="fa-solid fa-pen-to-square"></i> Edit / Void
                       </button>`
@@ -9280,10 +9416,12 @@
       if (!(P > 0)) { showToast('Type the agreed price on the PO.', 'warning'); return; }
       if (!(pct >= 0 && pct <= 100) || isNaN(pct)) { showToast('Type the agreed royalty fee in percent.', 'warning'); return; }
       if (method === 'Charge / A/R' && !arAccount) { showToast('Pick the client account for A/R.', 'warning'); return; }
-      if (!(await ensureNumbers({ os: true, si: wantSi }))) return;
+      if (!(await ensureNumbers({ os: true }))) return;
       try { localStorage.setItem('eyns_roy_pct', String(pct)); } catch (e) {}
       const x = royaltyCompute(P, pct);
-      const osNo = `OS-${appState.nextOsNumber}`, siNo = wantSi ? `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}` : '';
+      let siNo = '';
+      if (wantSi) { const rSi = await askSiNumber({ title: `Service Invoice for ${client}`, amount: x.sale }); if (!rSi) return; siNo = rSi.si; }
+      const osNo = `OS-${appState.nextOsNumber}`;
       const today = getTodayDateStr();
       const tx = {
         id: wantSi ? `${osNo} / ${siNo}` : osNo, osNumber: osNo, siNumber: siNo, date: today, time: getCurrentTimeStr(), source: 'Royalty', subType: 'Royalty / Pass-through Billing',
@@ -9297,7 +9435,6 @@
       };
       appState.transactions.push(tx);
       appState.nextOsNumber += 1; appState.osHeld = false;
-      if (wantSi) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
       saveAppState();
       pushToGoogleSheets('POS_Transactions', tx);
       if (method === 'Charge / A/R') pushToGoogleSheets('AR_Ledger', tx);
@@ -9793,6 +9930,7 @@
       const g = id => document.getElementById(id).value;
       const client = g('pa-client'), date = g('pa-date'), amount = paRound(g('pa-amount')), today = getTodayDateStr();
       if (!client) { showToast('Pick the client.', 'warning'); return; }
+      if (!(appState.clientAccounts || []).some(c => c.name === client)) { showToast('This client is not in the Client\'s List. Add the client there first.', 'warning'); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date printed on the bill.', 'warning'); return; }
       if (date > today) { showToast('This is for past bills. The date cannot be after today.', 'warning'); return; }
       if (!(amount > 0)) { showToast('Type the amount charged.', 'warning'); return; }
@@ -9935,6 +10073,7 @@
         const tags = [];
         if (t.voided) tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">Voided</span>');
         if (t.paymentMethod === 'Charge / A/R' && !t.voided) { const r = arRemaining(t); tags.push(r > 0.004 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${formatPHP(r)} unpaid</span>` : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Paid</span>'); }
+        if (t.siNumber && !String(t.id).includes(t.siNumber)) tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${esc2(t.siNumber)}</span>`);
         if (t.laterSi && t.laterSi.number) tags.push(`<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${esc2(t.laterSi.number)} issued later</span>`);
         if (t.office) tags.push(`<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${esc2(t.office)}</span>`);
         if (t.backEntry) tags.push(`<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Past entry${t.soaRef ? ' · SOA ' + esc2(t.soaRef) : ''}</span>`);
@@ -9956,7 +10095,8 @@
     function canIssueSiLater(tx) {
       if (!tx || tx.voided || tx.siNumber || tx.laterSi) return false;
       // Restaurant sales of any kind; hotel stays only when they were charged to a client and are still unpaid
-      if (tx.source === 'Hotel') return tx.paymentMethod === 'Charge / A/R' && (Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004;
+      if (tx.source === 'Hotel') return tx.paymentMethod === 'Charge / A/R' ? ((Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004) : !/^(Employee Charge|Room Charge)$/.test(tx.paymentMethod || '');
+      if (tx.source === 'Collection Settlement' && tx.subType === 'Event / Catering') return tx.paymentMethod === 'Charge / A/R' ? ((Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004) : true;
       if (tx.source !== 'Restaurant') return false;
       if (tx.paymentMethod === 'Charge / A/R') return (Number(tx.arPaid) || 0) < 0.005 && arRemaining(tx) > 0.004;   // charged to a client and nothing paid yet
       return !/^(Employee Charge|Room Charge)$/.test(tx.paymentMethod || '');
@@ -9970,10 +10110,10 @@
         : `This sale was already counted on ${tx.date} and the ${formatPHP(tx.netAmount)} was already received. The invoice is only the paper. It will NOT add sales today and will NOT put money in the drawer. Do not record it as an A/R payment.`;
       showConfirmDialog('Issue a Service Invoice for ' + tx.id + '?', msg, async () => {
         if (!tapLock('silater', 2500)) return;
-        if (!(await ensureNumbers({ si: true }))) return;
-        const siTag = `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
-        tx.laterSi = { number: siTag, date: getTodayDateStr(), by: appState.cashier || '' };
-        appState.nextFolioReceiptNumber += 1; appState.siHeld = false;
+        const rSi = await askSiNumber({ title: `Service Invoice for ${tx.id}`, amount: tx.netAmount });
+        if (!rSi) return;
+        const siTag = rSi.si;
+        tx.laterSi = { number: siTag, date: getTodayDateStr(), by: appState.cashier || '' }; tx.laterSiTyped = true;
         saveAppState();
         pushToGoogleSheets('Transaction_SI_Later', { txn_id: tx.id, si_number: siTag, si_date: tx.laterSi.date, issued_by: tx.laterSi.by });
         closeModal('edit-tx-modal');
@@ -10211,8 +10351,9 @@
         `Record ${formatPHP(dueNow)} Cash payment for "${tx.arAccount || tx.detail}" today? ${(Number(tx.arPaid) || 0) > 0 ? '(Remaining balance after earlier payments.)' : ''}`,
         async () => {
           const hadSi = !!(tx.laterSi && tx.laterSi.number);
-          if (!hadSi && !(await ensureNumbers({ os: false, si: true }))) return;
-          const siTag = hadSi ? tx.laterSi.number : `SI-${String(appState.nextFolioReceiptNumber).padStart(4, '0')}`;
+          let siTag = '';
+          if (hadSi) siTag = tx.laterSi.number;
+          else { const rSi = await askSiNumber({ title: `Service Invoice for the A/R payment: ${tx.arAccount || tx.detail}`, amount: dueNow }); if (!rSi) return; siTag = rSi.si; }
           const today = getTodayDateStr();
           tx.arPaid = (Number(tx.arPaid) || 0) + dueNow;
           tx.arStatus = 'Paid';
@@ -10240,7 +10381,6 @@
           };
 
           appState.transactions.push(colRecord);
-          if (!hadSi) { appState.nextFolioReceiptNumber += 1; appState.siHeld = false; }
           if (tx.backEntry) backNotePay(tx, `PAY-${colRecord.id}`, today, dueNow, 'Cash', colRecord.id, true);
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
@@ -10265,7 +10405,7 @@
     function saveDailySummaryToSheet() {
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
       const dayTx0 = appState.transactions.filter(t => !t.voided);
-      const dayTx = appState.transactions.filter(t => t.date === targetDate && !t.voided);
+      const dayTx = appState.transactions.filter(t => t.date === targetDate && !t.voided).concat(backOn(targetDate).filter(t => !t.voided));
       const dayPurchases = appState.cashOuts.filter(c => c.date === targetDate && !c.voided);
       const dayCashBoxIn = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
       const dayMgmtOut = (appState.mgmtCashOuts || []).filter(c => c.date === targetDate);
@@ -10278,7 +10418,7 @@
         if (t.source === 'A/R Collection') {
           arCol += t.netAmount;
         } else {
-          if (t.source === 'Hotel' || t.source === 'Collection Settlement') hotelSI += t.netAmount;
+          if (hotelTierTx(t)) hotelSI += t.netAmount;
           else if (t.source === 'Royalty') royaltySales += t.netAmount;
           else if (t.salesClassification === 'Takeouts (OS Only)') takeouts += t.netAmount;
           else restoSI += t.netAmount;
@@ -10291,18 +10431,21 @@
         }
       });
 
-      const cashCol = dayCollections.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
-      const colSum = f => dayCollections.filter(f).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+      const bdK = cashBreakdownFor(targetDate);
+      const dayCollectionsAll = dayCollections;
+      const dayCollections1 = dayCollectionsAll.filter(c => !isKeyDep(c));
+      const cashCol = dayCollections1.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
+      const colSum = f => dayCollections1.filter(f).reduce((a, c) => a + (Number(c.amount) || 0), 0);
       const roomDep = colSum(c => /Hotel Room Deposit/i.test(c.type || ''));
       const allDep = colSum(() => true);
       const depApplied = dayTx.reduce((a, t) => a + depositCredit(t), 0);
-      const osOnlySales = dayTx.filter(t => t.source !== 'A/R Collection' && t.source !== 'Hotel' && t.source !== 'Collection Settlement' && t.salesClassification === 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
-      const siSales = dayTx.filter(t => t.source !== 'A/R Collection' && t.source !== 'Hotel' && t.source !== 'Collection Settlement' && t.salesClassification !== 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
+      const osOnlySales = dayTx.filter(t => t.source !== 'A/R Collection' && !hotelTierTx(t) && t.salesClassification === 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
+      const siSales = dayTx.filter(t => t.source !== 'A/R Collection' && !hotelTierTx(t) && t.salesClassification !== 'Takeouts (OS Only)').reduce((a, t) => a + t.netAmount, 0);
       const mgmtIn = dayCashBoxIn.reduce((s, c) => s + c.amount, 0);
       const mgmtOut = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
       const drawerPurchases = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
 
-      const expected = openingFor(targetDate) + mgmtIn + cashSales + arCol + cashCol - drawerPurchases - mgmtOut;
+      const expected = openingFor(targetDate) + mgmtIn + cashSales + arCol + cashCol + bdK.keyIn - bdK.keyOut - drawerPurchases - mgmtOut;
       const actual = parseFloat(document.getElementById('actual-cash-input').value) || 0;
 
       pushToGoogleSheets('Daily_Sales_Summary', {
@@ -10313,11 +10456,11 @@
         hotel_sales: hotelSI,
         royalty_sales: royaltySales,
         ar_collections: arCol,
-        total_cash_in: cashSales + arCol + cashCol + mgmtIn,
+        total_cash_in: cashSales + arCol + cashCol + mgmtIn + bdK.keyIn,
         spot_purchases: drawerPurchases,
         supplier_payouts: 0,
         overhead_cashout: mgmtOut,
-        total_cash_out: drawerPurchases + mgmtOut,
+        total_cash_out: drawerPurchases + mgmtOut + bdK.keyOut,
         expected_drawer_cash: expected,
         actual_cash_count: actual,
         variance: actual - expected,
@@ -10528,6 +10671,7 @@
             <div class="flex justify-between font-extrabold text-sm text-emerald-950"><span>${d.inHouse ? 'BALANCE TO PAY' : 'BALANCE'}:</span><span class="font-mono">${P(balance)}</span></div>
           </div></div>
           ${refunds}
+          ${d.keyLine ? `<p class="text-[11px] text-slate-700">${escHtml(d.keyLine)}</p>` : ''}
           <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared By: ${escHtml(appState.cashier)}</div><div class="border-t border-slate-800 pt-1">Guest signature</div></div>
         </div>`;
     }
@@ -10540,7 +10684,7 @@
       const legacy = (g.roomCharges || []).filter(c => !c.txId && !find(c.osNumber)).reduce((s, c) => s + c.amount, 0);
       const nameKey = `${g.name} (Room ${room.number})`;
       const unbilledRoom = Math.max(0, (room.rate + (g.extraBeds || 0) * 400) * g.nights - (g.billedRoom || 0));
-      const html = buildRoomPortfolio({ inHouse: true, roomNo: room.number, guestName: g.name, contact: g.contact, checkIn: g.checkInDate, nights: g.nights, outDate: addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), roomTx, foodTx, extraCharge: legacy + unbilledRoom,
+      const html = buildRoomPortfolio({ inHouse: true, keyLine: (Number(g.keyDeposit) || 0) > 0 ? `Key deposit held: ${formatPHP(g.keyDeposit)} (${g.keyMethod || 'Cash'}). Refunded at check-out when the key is returned. Not part of the bill.` : '', roomNo: room.number, guestName: g.name, contact: g.contact, checkIn: g.checkInDate, nights: g.nights, outDate: addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), roomTx, foodTx, extraCharge: legacy + unbilledRoom,
         collections: (appState.collections || []).filter(c => c.clientName === nameKey && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(m => m.recipient === g.name && String(m.notes || '').includes(`Room ${room.number}`)), checkoutTx: null });
       closeModal('folio-modal');
@@ -10560,6 +10704,7 @@
       const firstDate = roomTx.map(t => t.date).concat(foodTx.map(t => t.date)).sort()[0] || co.date;
       const nts = roomTx.reduce((s, t) => s + (Number(t.items && t.items[0] && t.items[0].qty) || 0), 0);
       const html = buildRoomPortfolio({ inHouse: false, roomNo, guestName, checkIn: firstDate, outDate: co.date, nights: nts || 0, roomTx, foodTx, checkoutTx: co,
+        keyLine: (Number(co.keyDeposit) || 0) > 0 ? (co.keyRefunded > 0 ? `Key deposit ${formatPHP(co.keyDeposit)} (${co.keyMethod || 'Cash'}): REFUNDED to the guest at check-out. Not part of the bill.` : `Key deposit ${formatPHP(co.keyDeposit)}: KEPT (key not returned). Not part of the bill.`) : '',
         extraCharge: Number(co.netAmount) || 0,
         collections: (appState.collections || []).filter(c => c.clientName === nameKey && c.date <= co.date && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(x => x.recipient === guestName && String(x.notes || '').includes(`Room ${roomNo}`)) });
@@ -10584,7 +10729,7 @@
     function dailySheetLayout(targetDate) {
       const P = n => (Number(n) || 0) ? formatPHP(n) : '';
       const T = n => formatPHP(n);
-      const all = (appState.transactions || []).filter(t => t.date === targetDate);
+      const all = (appState.transactions || []).filter(t => t.date === targetDate).concat(backOn(targetDate));
       const isDigital = m => m === 'GCash' || m === 'Card';
       // One SI at check-out covers the room and the food charged to the room. The food was already counted as a sale on the day it was ordered, so show that on the sheet.
       const hotelFoodNote = t => {
@@ -10605,9 +10750,11 @@
 
       // Cash box: float + cash added by management
       const inflows = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
+      const bdKey = cashBreakdownFor(targetDate);
+      const keyRows = (bdKey.keyIn ? [`<tr>${cell("Key deposits received (guests' money)")}${cell(T(bdKey.keyIn), true)}</tr>`] : []).concat(bdKey.keyOut ? [`<tr>${cell('Key deposits returned to guests')}${cell('-' + T(bdKey.keyOut), true)}</tr>`] : []);
       const cashBox = block('Cash Box', ['Particular', 'Amount'],
-        [`<tr>${cell('Opening cash in box')}${cell(T(openingFor(targetDate)), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`)),
-        ['Total', T((Number(openingFor(targetDate)) || 0) + sum(inflows, c => c.amount))], 5);
+        [`<tr>${cell('Opening cash in box')}${cell(T(openingFor(targetDate)), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`), keyRows),
+        ['Total', T((Number(openingFor(targetDate)) || 0) + sum(inflows, c => c.amount) + bdKey.keyIn - bdKey.keyOut)], 5);
 
       // A/R payments received (cash / gcash / cheque)
       const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided).concat(
@@ -10629,7 +10776,7 @@
         ['Total', T(sum(mo, m => m.amount))], 5);
 
       // Collections: deposits and reservation fees
-      const cols = (appState.collections || []).filter(c => c.date === targetDate);
+      const cols = (appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c));
       const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
         cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + escHtml(c.type || '') + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
         ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
@@ -10656,7 +10803,7 @@
         takeouts.map(t => `<tr>${cell(escHtml(t.id) + ' ' + escHtml(t.detail), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
         ['Total', tot(takeouts, 'cash'), tot(takeouts, 'dig'), tot(takeouts, 'ar')], 12);
       const salesBlock = block('Sales', ['OR# (OS / SI)', 'Particular', 'Cash', 'Gcash', 'A/R / Room'],
-        regular.map(t => `<tr>${cell(escHtml(t.id), false, strike(t))}${cell(escHtml(t.source === 'Collection Settlement' ? 'Catering: ' + t.detail : (t.arAccount || t.detail || t.subType)) + hotelFoodNote(t), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
+        regular.map(t => `<tr>${cell(escHtml(t.id), false, strike(t))}${cell(escHtml(t.source === 'Collection Settlement' ? 'Catering: ' + t.detail : (t.backEntry ? 'Past bill (' + t.backKind + '): ' : '') + (t.arAccount || t.detail || t.subType)) + hotelFoodNote(t), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
         ['Total', '', tot(regular, 'cash'), tot(regular, 'dig'), tot(regular, 'ar')], 12);
 
       // Purchases, grouped by type with a subtotal for each
@@ -10728,7 +10875,8 @@
 
     function auditorSections(targetDate) {
       const all = appState.transactions || [];
-      const day = all.filter(t => t.date === targetDate);
+      const daySeq = all.filter(t => t.date === targetDate); // OS/SI number control uses only the numbers issued by this POS
+      const day = daySeq.concat(backOn(targetDate));
       const live = day.filter(t => !t.voided);
       const voided = day.filter(t => t.voided);
       const P = n => formatPHP(n);
@@ -10739,12 +10887,13 @@
       const table = (heads, rows, empty) => rows.length
         ? `<table class="w-full text-[10px] border-collapse"><thead style="display:table-header-group"><tr>${heads.map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`
         : `<p class="text-[11px] text-slate-500 py-1">${empty}</p>`;
-      const srcLabel = t => t.source === 'Collection Settlement' ? 'Catering POS (event)' : (t.source === 'A/R Collection' ? 'A/R payment' : (t.source === 'Hotel' ? 'Hotel' : (t.source === 'Royalty' ? 'Royalty billing' : 'Restaurant')));
+      const srcLabel = t => t.backEntry ? 'Past A/R bill' : t.source === 'Collection Settlement' ? 'Catering POS (event)' : (t.source === 'A/R Collection' ? 'A/R payment' : (t.source === 'Hotel' ? 'Hotel' : (t.source === 'Royalty' ? 'Royalty billing' : 'Restaurant')));
 
       // 1. Two sources of sales
-      const bySrc = { 'Daily POS - Restaurant': 0, 'Daily POS - Hotel': 0, 'Catering POS (events)': 0, 'Royalty billing (fee + VAT)': 0 };
+      const bySrc = { 'Daily POS - Restaurant': 0, 'Daily POS - Hotel': 0, 'Catering POS (events)': 0, 'Royalty billing (fee + VAT)': 0, 'Past A/R bills typed in (charged to clients)': 0 };
       live.forEach(t => {
         if (t.source === 'A/R Collection') return;
+        if (t.backEntry) { bySrc['Past A/R bills typed in (charged to clients)'] += t.netAmount; return; }
         if (t.source === 'Collection Settlement') bySrc['Catering POS (events)'] += t.netAmount;
         else if (t.source === 'Hotel') bySrc['Daily POS - Hotel'] += t.netAmount;
         else if (t.source === 'Royalty') bySrc['Royalty billing (fee + VAT)'] += t.netAmount;
@@ -10759,7 +10908,7 @@
       const nums = (prefix) => {
         const re = new RegExp(prefix + '-(\\d+)', 'gi');
         const mine = new Set(); const every = new Set();
-        day.forEach(t => { let m; const str = String(t.id); re.lastIndex = 0; while ((m = re.exec(str))) mine.add(parseInt(m[1], 10)); });
+        daySeq.forEach(t => { let m; const str = String(t.id); re.lastIndex = 0; while ((m = re.exec(str))) mine.add(parseInt(m[1], 10)); });
         all.forEach(t => { let m; const str = String(t.id); re.lastIndex = 0; while ((m = re.exec(str))) every.add(parseInt(m[1], 10)); });
         const list = [...mine].sort((a, b) => a - b);
         const gaps = [];
@@ -10777,11 +10926,13 @@
       const tender = {};
       live.forEach(t => { if (t.source === 'A/R Collection') return; if (isSplitTx(t)) { const c = payAmt(t, 'Cash', x => x.netAmount); tender.Cash = (tender.Cash || 0) + c; tender.GCash = (tender.GCash || 0) + (t.netAmount - c); return; } tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
       const arPay = live.filter(t => t.source === 'A/R Collection').reduce((s, t) => s + t.netAmount, 0);
-      const dayCol = (appState.collections || []).filter(c => c.date === targetDate);
+      const dayCol = (appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c));
       const colTotal = dayCol.reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const tenderRows = Object.entries(tender).map(([k, v]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${P(v)}</td></tr>`);
       tenderRows.push(`<tr><td class="${td}">A/R payments collected (not a sale)</td><td class="${tdr}">${P(arPay)}</td></tr>`);
       tenderRows.push(`<tr><td class="${td}">Deposits / reservation fees received (not a sale)</td><td class="${tdr}">${P(colTotal)}</td></tr>`);
+      { const kd = (appState.collections || []).filter(c => c.date === targetDate && isKeyDep(c)); const kIn = kd.filter(c => c.amount > 0).reduce((a, c) => a + c.amount, 0), kOut = -kd.filter(c => c.amount < 0).reduce((a, c) => a + c.amount, 0);
+        if (kIn || kOut) tenderRows.push(`<tr><td class="${td}">Key deposits: received ${P(kIn)}, returned ${P(kOut)} (guests' money, not a sale, not income)</td><td class="${tdr}">${P(kIn - kOut)}</td></tr>`); }
       const tenderHtml = sect('6. Payment Methods and Money Received', table(['Item', 'Amount'], tenderRows, ''));
 
       // 4. Every transaction
@@ -10830,6 +10981,7 @@
       const openFloat = formatPHP(openingFor(targetDate));
       const boxMgmtIn = document.getElementById('box-mgmt-inflows').textContent;
       const gT = id => document.getElementById(id).textContent;
+      const bdP = cashBreakdownFor(targetDate);
       const boxPurchasesOut = document.getElementById('box-purchases-out').textContent;
       const boxAdvancesOut = document.getElementById('box-advances-out').textContent;
       const boxMgmtOut = document.getElementById('box-mgmt-out').textContent;
@@ -10875,6 +11027,8 @@
                 <div class="flex justify-between"><span>Cash sales, with invoice:</span><span class="font-mono">${gT('box-sales-si')}</span></div>
                 <div class="flex justify-between"><span>A/R payments:</span><span class="font-mono">${gT('box-ar-pay')}</span></div>
                 <div class="flex justify-between"><span>Collection payments:</span><span class="font-mono">${gT('box-collections')}</span></div>
+                ${bdP.keyIn ? `<div class="flex justify-between"><span>Key deposits received:</span><span class="font-mono">${gT('box-key-in')}</span></div>` : ''}
+                ${bdP.keyOut ? `<div class="flex justify-between"><span>Key deposits returned:</span><span class="font-mono">${gT('box-key-out')}</span></div>` : ''}
                 <div class="flex justify-between"><span>Purchases (Cash Box):</span><span class="font-mono">${boxPurchasesOut}</span></div>
                 <div class="flex justify-between"><span>Employee Advances:</span><span class="font-mono">${boxAdvancesOut}</span></div>
                 <div class="flex justify-between"><span>Cash Out to Mgmt:</span><span class="font-mono">${boxMgmtOut}</span></div>
