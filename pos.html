@@ -670,6 +670,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
           <button onclick="openReservationLog()" class="px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold">Reservation log</button>
+          <button onclick="openHeldDeposits()" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-bold">Held deposits check</button>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#2F7D5A]"></span> Available</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#B26E06]"></span> Occupied</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-200 border border-sky-400"></span> Has a reservation coming</span>
@@ -1166,6 +1167,10 @@
             <i class="fa-solid fa-print"></i>
             <span>Print Daily Summary (A4)</span>
           </button>
+          <button onclick="printDailySummary(true)" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-emerald-900 text-emerald-900 text-xs font-bold shadow-sm transition flex items-center gap-2" title="Every transaction, purchases by type, A/R, collections and supplier bills. Several pages.">
+            <i class="fa-solid fa-file-lines"></i>
+            <span>Full detail</span>
+          </button>
         </div>
       </div>
 
@@ -1240,17 +1245,13 @@
                 <span id="sum-ar-collections" class="font-mono">₱0.00</span>
               </div>
               <div class="flex justify-between py-1 bg-sky-50/70 px-2 rounded text-sky-900 font-semibold">
-                <span>(+) Collections (Downpayments/Deposits)</span>
+                <span>(+) Collections, net (deposits and key deposits received, less returned)</span>
                 <span id="sum-new-deposits" class="font-mono">₱0.00</span>
               </div>
             </div>
             <div class="flex justify-between items-center pt-2 border-t-2 border-emerald-900 text-sm font-extrabold text-emerald-950">
               <span>TOTAL ACCOUNTED INFLOWS</span>
               <span id="sum-tender-total" class="font-mono text-base text-emerald-800">₱0.00</span>
-            </div>
-            <div id="sum-key-row" class="hidden flex justify-between py-1 mt-1 text-[11px] text-slate-500">
-              <span>Key deposits today (guests' money, not income, not in the total above)</span>
-              <span id="sum-key-text" class="font-mono"></span>
             </div>
           </div>
         </div>
@@ -1268,6 +1269,10 @@
                 <input type="number" id="opening-float-input" onchange="updateOpeningFloat(this.value)" value="0" class="w-24 text-right font-mono font-bold text-slate-900 bg-stone-100 border border-stone-300 rounded-lg px-2 py-0.5 focus:bg-white focus:outline-none" />
               </div>
               <p id="opening-float-note" class="text-[10px] text-slate-500 -mt-0.5 mb-1"></p>
+              <div id="opening-handover" class="hidden rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 mb-1">
+                <p id="opening-handover-txt" class="text-[11px] text-amber-900 leading-snug"></p>
+                <button type="button" id="opening-handover-btn" class="mt-1.5 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px]">Record cash-out to management</button>
+              </div>
               <div id="opening-float-denoms" class="text-[10px] text-slate-600 mb-1 font-mono"></div>
               <div class="flex justify-between py-0.5 text-emerald-800">
                 <span>(+) Cash Box Inflows (From Management)</span>
@@ -1286,16 +1291,12 @@
                 <span id="box-ar-pay" class="font-mono font-semibold">+₱0.00</span>
               </div>
               <div class="flex justify-between py-0.5 text-emerald-800">
-                <span>(+) Collection payments (deposits, reservation fees)</span>
+                <span>(+) Collection payments (deposits, reservation fees, key deposits)</span>
                 <span id="box-collections" class="font-mono font-semibold">+₱0.00</span>
               </div>
-              <div id="box-key-in-row" class="hidden flex justify-between py-0.5 text-slate-600">
-                <span>(+) Key deposits received (guests' money)</span>
-                <span id="box-key-in" class="font-mono font-semibold">+₱0.00</span>
-              </div>
-              <div id="box-key-out-row" class="hidden flex justify-between py-0.5 text-slate-600">
-                <span>(-) Key deposits returned to guests</span>
-                <span id="box-key-out" class="font-mono font-semibold">-₱0.00</span>
+              <div class="flex justify-between py-0.5 text-rose-700">
+                <span>(-) Collections returned to clients (refunds, key deposits)</span>
+                <span id="box-col-out" class="font-mono font-semibold">-₱0.00</span>
               </div>
               <div class="flex justify-between py-0.5 text-rose-700">
                 <span>(-) Purchases Paid via Cash Box</span>
@@ -1787,7 +1788,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-75</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-80</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2351,6 +2352,15 @@
   </div>
 
   <!-- Void a held reservation fee / downpayment and give the money back -->
+  <div id="held-dep-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col border border-stone-200">
+      <div class="bg-amber-800 text-white px-5 py-3.5 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Held deposits check</h3><p class="text-[11px] text-amber-100">Money still marked as held although the booking or check-in it belonged to is gone.</p></div>
+        <button type="button" data-close onclick="closeModal('held-dep-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-xs font-bold">Close</button>
+      </div>
+      <div id="held-dep-body" class="p-4 overflow-auto text-xs space-y-3"></div>
+    </div>
+  </div>
   <div id="folio-si-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-900 text-white px-5 py-3.5 flex items-start justify-between gap-3">
@@ -2358,11 +2368,17 @@
         <button type="button" data-close onclick="closeModal('folio-si-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
-        <p class="text-slate-600">Tick the room payments the guest wants an invoice for. These were already counted as sales and the money is already received, so this adds <b>no sales and no cash</b>. It only attaches the invoice number.</p>
+        <p class="text-slate-600">Tick the room payments the guest wants an invoice for. These were already counted as sales and the money is already received, so an invoice for the same amount or less adds <b>no sales and no cash</b>. It only attaches the invoice number. An invoice for <b>more</b> than the payments ticked charges 12% of the whole invoice, and that 12% is a new sale.</p>
         <div id="fsi-list" class="space-y-1.5"></div>
         <div id="fsi-mode-box" class="rounded-xl bg-stone-50 border border-stone-200 p-2.5 space-y-1.5">
-          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="one" checked class="accent-emerald-800" /> One invoice for everything ticked</label>
-          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="each" class="accent-emerald-800" /> A separate invoice for each payment</label>
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="one" checked onchange="fsiRecalc(true)" class="accent-emerald-800" /> One invoice for everything ticked</label>
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="fsi-mode" value="each" onchange="fsiRecalc(true)" class="accent-emerald-800" /> A separate invoice for each payment</label>
+        </div>
+        <div id="fsi-amt-box" class="rounded-xl bg-stone-50 border border-stone-200 p-2.5 space-y-1.5">
+          <label for="fsi-amt" class="block font-bold text-slate-700">Amount on the invoice (&#8369;)</label>
+          <input id="fsi-amt" type="number" min="0" step="0.01" oninput="fsiRecalc(false)" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono font-bold text-sm" />
+          <div id="fsi-calc" class="text-[11px] leading-snug text-slate-600"></div>
+          <div id="fsi-vat-pay" class="hidden"><label for="fsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="fsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option>GCash</option><option>Card</option></select></div>
         </div>
         <button type="button" onclick="folioSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
       </div>
@@ -2748,6 +2764,15 @@ const eynsPush = (() => {
       return cal;
     }
     function nextDateStr(s) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    // The drawer is meant to keep a small float. Anything above it should be handed to management and recorded as a cash-out.
+    function usualFloat() { const f = Number(appState.openingFloat); return f > 0 ? f : 5000; }
+    function goRecordHandover(amount, forDate) {
+      try { switchTab('cashout'); setDrawerFormMode('mgmtout'); } catch (e) {}
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      set('mo-amount', amount > 0 ? Math.round(amount * 100) / 100 : ''); set('mo-recipient', 'Owner');
+      set('mo-notes', `Takings of ${forDate || getTodayDateStr()} handed over to management`);
+      const a = document.getElementById('mo-amount'); if (a) a.focus();
+    }
     function closeBusinessDay() {
       if (!(tillAllowed() || isOwnerRole())) { showToast('Only the POS tablet or the owner can close the day.', 'warning'); return; }
       const closing = getTodayDateStr(); let next = nextDateStr(closing); const cal = calendarDateStr(); if (cal > next) next = cal;
@@ -2756,7 +2781,15 @@ const eynsPush = (() => {
       if (dcz.actual === undefined) { showConfirmDialog('Count the drawer first', `Count the bills and coins in the drawer for ${closing} before closing the day. What you count stays as ${next}'s opening float.`, () => openDenominations(closing)); return; }
       const left = dcz.actual !== undefined ? dcz.actual : expectedLeft;
       const remitted = (appState.mgmtCashOuts || []).filter(m => m.date === closing).reduce((s, m) => s + m.amount, 0);
-      const boxNote = `Cash staying in the box: ${formatPHP(left)} (${dcz.actual !== undefined ? 'counted' : 'expected, nothing counted yet'}). This becomes ${next}'s opening float.${remitted <= 0 && left > 0 ? ' No cash-out to management is recorded for this day.' : ''}`;
+      // Cash above the usual float with no cash-out to management recorded: staff must record it first. Only the owner or manager can close with it left in the drawer.
+      const fl = usualFloat(), over = Math.round((left - fl) * 100) / 100;
+      if (over > 0.5 && remitted <= 0 && !isOwnerRole()) {
+        showConfirmDialog('Record the cash-out to management first', `The drawer holds ${formatPHP(left)}, which is ${formatPHP(over)} more than the usual float of ${formatPHP(fl)}, and no cash-out to management is recorded for ${closing}. Tap Confirm to record the ${formatPHP(over)} cash-out now, then count the drawer again and close the day. Only the owner or manager can close the day with this much cash left in the drawer.`, () => goRecordHandover(over, closing));
+        return;
+      }
+      const drift = Math.round((dcz.actual - expectedLeft) * 100) / 100;
+      const driftNote = Math.abs(drift) > 0.5 ? ` The count (${formatPHP(dcz.actual)}) does not match the books (${formatPHP(expectedLeft)}): ${drift > 0 ? 'over' : 'short'} by ${formatPHP(Math.abs(drift))}. If cash was handed over after the count, count again.` : '';
+      const boxNote = `${over > 0.5 && remitted <= 0 ? `Heads up: ${formatPHP(over)} above the usual float is staying in the box and nothing was handed to management. ` : ''}${driftNote.trim() ? driftNote.trim() + ' ' : ''}Cash staying in the box: ${formatPHP(left)} (${dcz.actual !== undefined ? 'counted' : 'expected, nothing counted yet'}). This becomes ${next}'s opening float.${remitted <= 0 && left > 0 ? ' No cash-out to management is recorded for this day.' : ''}`;
       const earlyNote = (closing >= cal && new Date().getHours() < 15) ? ` WARNING: it is only ${new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })} and ${closing} is still today. Closing now sends everything you ring up from here to ${next}. If you are closing last night's shift, stop: last night is already ${calendarDateStr(new Date(Date.now() - 86400000))} and it closes before 6 AM.` : '';
       showConfirmDialog(`Close ${closing}?`, `${earlyNote ? earlyNote.trim() + ' ' : ''}${boxNote} Print the Daily Summary first if you have not. After this, everything you ring up or record goes to ${next}.${open ? ` ${open} open tab(s) stay open and will be billed on ${next}.` : ''}${readOutbox().length ? ' Some entries are still unsent. They keep their dates and send when the connection is back.' : ''}`, () => {
         control = Object.assign({}, control, { bizDate: next });
@@ -7663,12 +7696,11 @@ const eynsPush = (() => {
       const dep = rec.depositTotal || 0;
       if (dep > 0 && !isOwnerRole()) { showToast('This reservation holds a deposit. Only the owner or manager can end it and refund the deposit.', 'warning'); return; }
       if (dep > 0 && !(await ownerCodeGate('Refund the reservation deposit'))) return;
-      const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. The ${formatPHP(dep)} deposit will be refunded as a cash out.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. No money is held.`;
+      const msg = dep > 0 ? `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. The ${formatPHP(dep)} deposit will be given back to the client. It is recorded as money returned (Collections), not as a sale.` : `${kind === 'No-show' ? 'Mark as no-show' : 'Cancel'}: ${rec.name}, Room ${rec.roomNumber}. No money is held.`;
       showConfirmDialog(kind === 'No-show' ? 'Guest did not arrive?' : 'Cancel reservation?', msg, () => {
         const reason = (window.prompt(`Reason (optional):`, kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
         if (dep > 0) {
-          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: rec.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${rec.roomNumber}`, cashier: appState.cashier };
-          appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); renderCashOutTable();
+          returnClientMoney(`${rec.name} (Room ${rec.roomNumber})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${rec.roomNumber}`);
           (appState.collections || []).forEach(c => { if (c.clientName === `${rec.name} (Room ${rec.roomNumber})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation ended)'; });
         }
         rec.status = kind; rec.refunded = dep; rec.endedReason = reason;
@@ -8051,9 +8083,10 @@ const eynsPush = (() => {
     function uncoveredRoomOs(g) {
       return ((g && g.roomSales) || []).filter(x => x.paid).map(x => ({ x, t: findTx(x.txId) })).filter(o => o.t && !o.t.voided && !o.t.siNumber && !o.t.laterSi);
     }
-    function attachRoomSi(t, si) {
+    function attachRoomSi(t, si, amount) {
       if (!t || t.voided || t.siNumber || t.laterSi) return false;
       t.laterSi = { number: si, date: getTodayDateStr(), by: appState.cashier || '' }; t.laterSiTyped = true;
+      if (amount !== undefined && amount !== null) t.laterSi.amount = amount;
       if (t.source === 'Hotel') t.salesClassification = 'Sales (OS + Service Invoice)';
       pushToGoogleSheets('Transaction_SI_Later', { txn_id: t.id, si_number: si, si_date: t.laterSi.date, issued_by: t.laterSi.by });
       return true;
@@ -8063,6 +8096,42 @@ const eynsPush = (() => {
       const b = document.getElementById('folio-si-btn'); if (b) b.classList.toggle('hidden', !n);
       const row = document.getElementById('folio-cover-row'); if (row) { row.classList.toggle('hidden', !n); const cb = document.getElementById('folio-cover-si'); if (cb) cb.checked = true; const tt = document.getElementById('folio-cover-txt'); if (tt && n) tt.textContent = `Include the room payment${n > 1 ? 's' : ''} already made (${formatPHP(uncoveredRoomOs(g).reduce((a, o) => a + o.x.amount, 0))}) on this invoice`; }
     }
+    // An invoice for MORE than the slips it covers: 12% of the whole invoice is charged. It is a new sale (its own line, tied to the SI number) and new money.
+    // An invoice for the same amount or less costs nothing extra. The slip stays the sale, counted once.
+    const SI_VAT_RATE = 0.12;
+    const siVatOn = amt => scR2((Number(amt) || 0) * SI_VAT_RATE);
+    function fsiPicked() {
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
+      const ids = [...document.querySelectorAll('#fsi-list .fsi-pick:checked')].map(c => c.dataset.tx);
+      const pool = room && room.guest ? uncoveredRoomOs(room.guest).filter(o => ids.includes(o.t.id)) : [];
+      return { room, pool, total: scR2(pool.reduce((a, o) => a + o.x.amount, 0)) };
+    }
+    function fsiRecalc(reset) {
+      const each = (document.querySelector('input[name="fsi-mode"]:checked') || {}).value === 'each';
+      const { pool, total } = fsiPicked();
+      const box = document.getElementById('fsi-amt-box'), inp = document.getElementById('fsi-amt'), calc = document.getElementById('fsi-calc'), pay = document.getElementById('fsi-vat-pay');
+      box.classList.toggle('hidden', each || !pool.length);
+      if (reset) inp.value = total ? total.toFixed(2) : '';
+      const amt = scR2(parseFloat(inp.value) || 0);
+      pay.classList.add('hidden');
+      if (each) { calc.textContent = ''; return; }
+      if (!(amt > 0)) { calc.innerHTML = 'Type the amount printed on the invoice.'; return; }
+      if (Math.abs(amt - total) < 0.005) calc.innerHTML = `Same as the payments ticked (${formatPHP(total)}). Nothing to collect.`;
+      else if (amt < total) calc.innerHTML = `Lower than the payments ticked (${formatPHP(total)}). Allowed, nothing extra to collect.`;
+      else { const v = siVatOn(amt); pay.classList.remove('hidden'); calc.innerHTML = `<b class="text-rose-700">Higher</b> than the payments ticked (${formatPHP(total)}). Charge <b>12% of the whole invoice</b>: 12% of ${formatPHP(amt)} = <b class="font-mono text-rose-700">${formatPHP(v)}</b> to collect now. It is added to sales.`; }
+    }
+    function postInvoiceVat(room, si, invAmt, vat, method, osIds) {
+      const g = room.guest, today = getTodayDateStr();
+      const tx = {
+        id: `${si}-VAT`, osNumber: '', siNumber: si, siTyped: true, date: today, time: getCurrentTimeStr(), source: 'Hotel', subType: 'Invoice VAT 12%',
+        salesClassification: 'Sales (OS + Service Invoice)', detail: `Room ${room.number} — ${g.name} (12% on ${si})`,
+        items: [{ name: `12% on invoice ${si} (${formatPHP(invAmt)}), more than slip ${osIds.join(', ')}`, qty: 1, price: vat }],
+        roomRevenue: 0, roomFoodRevenue: 0, foodSettled: 0, depositPaid: 0, grossAmount: vat, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: vat,
+        paymentMethod: method, refNumber: '', arAccount: '', arStatus: 'Paid', roomNumber: room.number, invoiceAmount: invAmt, vatOfOs: osIds.join(','), cashier: appState.cashier
+      };
+      appState.transactions.push(tx); pushToGoogleSheets('POS_Transactions', tx);
+      return tx;
+    }
     function openFolioSiModal() {
       const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
       const list = uncoveredRoomOs(room.guest);
@@ -8071,6 +8140,8 @@ const eynsPush = (() => {
       document.getElementById('fsi-list').innerHTML = list.map((o, i) => `<label class="flex items-center gap-2 border border-stone-200 rounded-xl px-3 py-2 cursor-pointer"><input type="checkbox" class="fsi-pick w-4 h-4 accent-emerald-800" data-tx="${escHtml(o.t.id)}" checked /><span class="flex-1"><b class="font-mono">${escHtml(o.t.id)}</b><br/><span class="text-[11px] text-slate-500">${o.x.nights} night(s) · paid ${escHtml(o.t.paymentMethod || '')} · ${escHtml(o.t.date || '')}</span></span><b class="font-mono">${formatPHP(o.x.amount)}</b></label>`).join('');
       document.querySelector('input[name="fsi-mode"][value="one"]').checked = true;
       document.getElementById('fsi-mode-box').classList.toggle('hidden', list.length < 2);
+      document.querySelectorAll('#fsi-list .fsi-pick').forEach(c => c.addEventListener('change', () => fsiRecalc(true)));
+      fsiRecalc(true);
       openModal('folio-si-modal');
     }
     async function folioSiIssue() {
@@ -8084,24 +8155,36 @@ const eynsPush = (() => {
       if (!pool.length) { showToast('Those already have an invoice.', 'warning'); return; }
       const groups = each ? pool.map(o => [o]) : [pool];
       const made = []; let cancelled = false;
+      const poolTotal = scR2(pool.reduce((a, o) => a + o.x.amount, 0));
+      let typedAmt = null, vatMethod = 'Cash';
+      if (!each) {
+        typedAmt = scR2(parseFloat(document.getElementById('fsi-amt').value) || 0);
+        if (!(typedAmt > 0)) { showToast('Type the amount printed on the invoice.', 'warning'); return; }
+        vatMethod = document.getElementById('fsi-vat-method').value;
+        if (typedAmt > poolTotal + 0.004 && !requireTill()) return;
+      }
       for (const grp of groups) {
-        const amt = grp.reduce((a, o) => a + o.x.amount, 0);
+        const grpTotal = scR2(grp.reduce((a, o) => a + o.x.amount, 0));
+        const amt = typedAmt !== null ? typedAmt : grpTotal;
+        const vat = amt > grpTotal + 0.004 ? siVatOn(amt) : 0;
         const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} (${grp.map(o => o.t.id).join(', ')})`, amount: amt });
         if (!r || !r.si) { cancelled = true; break; }
         // The room may have changed while the number was being typed
         const live = uncoveredRoomOs(room.guest || {}).map(o => o.t.id);
         const ok = grp.filter(o => live.includes(o.t.id));
         if (!ok.length) continue;
-        ok.forEach(o => attachRoomSi(o.t, r.si));
-        made.push({ si: r.si, n: ok.length, amt });
+        ok.forEach(o => attachRoomSi(o.t, r.si, typedAmt !== null ? amt : undefined));
+        const vatTx = vat > 0 ? postInvoiceVat(room, r.si, amt, vat, vatMethod, ok.map(o => o.t.id)) : null;
+        made.push({ si: r.si, n: ok.length, amt, vat, method: vatMethod });
       }
       if (!made.length) { if (cancelled) showToast('Cancelled. Nothing was changed.', 'warning'); return; }
       saveAppState(); closeModal('folio-si-modal');
       try { renderSalesSummary(); } catch (e) {}
       if (room.guest) openFolioModal(room);
-      const htmls = made.map(m => guestFolioReceiptHtml({ id: m.si, siNumber: m.si, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: `Room ${room.number} — ${g.name}`, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: 'Paid earlier', cashier: appState.cashier }));
+      const htmls = made.map(m => guestFolioReceiptHtml({ id: m.si, siNumber: m.si, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: `Room ${room.number} — ${g.name}`, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: m.vat > 0 ? m.method : 'Paid earlier', cashier: appState.cashier, invoiceAmount: m.vat > 0 ? m.amt : 0, vatAmount: m.vat }));
       showPrintPreviewModal(`Service Invoice — ${made.map(m => m.si).join(', ')}`, htmls.join('<div style="page-break-after:always;border-top:2px dashed #999;margin:14px 0"></div>'), 'max-w-[440px]');
-      showToast(`${made.map(m => m.si).join(', ')} issued. No sales or cash were added: the sales were already counted.`);
+      const vatMade = made.filter(m => m.vat > 0);
+      showToast(vatMade.length ? `${made.map(m => m.si).join(', ')} issued. The invoice is higher, so 12% (${vatMade.map(m => formatPHP(m.vat)).join(' + ')}) was collected and added to sales.` : `${made.map(m => m.si).join(', ')} issued. No sales or cash were added: the sales were already counted.`);
       setTimeout(prefetchNumbers, 400);
     }
 
@@ -8288,6 +8371,13 @@ const eynsPush = (() => {
       return entry;
     }
     // At check-out: key returned -> the deposit goes back to the guest (a refund line, so the cash box balances). Key not returned -> it is kept.
+    // Money handed back to a client (a deposit or reservation fee). It is a collection going out, so it is NOT a sale and NOT a cash-out to management.
+    function returnClientMoney(clientName, amount, notes) {
+      const today = getTodayDateStr();
+      const entry = { id: localId('CR'), date: today, time: getCurrentTimeStr(), clientName, type: 'Deposit Returned', amount: -Math.abs(amount), contractTotal: 0, method: 'Cash', targetDate: today, notes, status: 'Refunded', cashier: appState.cashier };
+      appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
+      return entry;
+    }
     function settleKeyDeposit(room, returned) {
       const g = room.guest; const amt = Number(g && g.keyDeposit) || 0; if (!(amt > 0)) return { amount: 0, refunded: 0, kept: 0 };
       const orig = (appState.collections || []).find(c => c.id === g.keyColId);
@@ -9399,6 +9489,9 @@ const eynsPush = (() => {
         advances: (appState.staffDeductions || []).filter(d => d.date === date && d.type.includes('Cash Advance')).reduce((s, d) => s + d.amount, 0),
         mgmtOut: sum(appState.mgmtCashOuts, c => c.date === date)
       };
+      // Client money (deposits, reservation fees, key deposits) in and back out. Same total as collections + key in - key out, shown as one family.
+      const cashCols = cleanDayCollections((appState.collections || []).filter(c => c.date === date && c.method === 'Cash'));
+      b.colIn = sum(cashCols, c => Number(c.amount) > 0); b.colOut = -sum(cashCols, c => Number(c.amount) < 0);
       b.net = b.mgmtIn + b.osOnly + b.withSI + b.arPay + b.collections + b.keyIn - b.keyOut - b.purchases - b.advances - b.mgmtOut;
       return b;
     }
@@ -9488,7 +9581,7 @@ const eynsPush = (() => {
       const shiftX = _denomMode === 'shift' ? shiftExpected(_denomDate) : null;
       const expected = shiftX ? shiftX.expected : openingFor(_denomDate) + cashMovementFor(_denomDate);
       const bd = cashBreakdownFor(_denomDate); const L = (l, v, neg) => `<div class="flex justify-between ${neg ? 'text-rose-700' : ''}"><span>${l}</span><span class="font-mono">${neg ? '-' : ''}${formatPHP(v)}</span></div>`;
-      document.getElementById('denom-flow').innerHTML = L('Cash box (opening)', openingFor(_denomDate)) + L('Cash from management', bd.mgmtIn) + L('Cash daily sales, order slip only', bd.osOnly) + L('Cash daily sales, with invoice', bd.withSI) + L('A/R payments', bd.arPay) + L('Collection payments', bd.collections) + (bd.keyIn ? L('Key deposits received (guests\' money)', bd.keyIn) : '') + (bd.keyOut ? L('Key deposits returned to guests', bd.keyOut, 1) : '') + L('Less purchases', bd.purchases, 1) + L('Cash advances by employees', bd.advances, 1) + L('Cash out by management', bd.mgmtOut, 1);
+      document.getElementById('denom-flow').innerHTML = L('Cash box (opening)', openingFor(_denomDate)) + L('Cash from management', bd.mgmtIn) + L('Cash daily sales, order slip only', bd.osOnly) + L('Cash daily sales, with invoice', bd.withSI) + L('A/R payments', bd.arPay) + L('Collection payments (deposits, key deposits)', bd.colIn) + (bd.colOut ? L('Collections returned to clients', bd.colOut, 1) : '') + L('Less purchases', bd.purchases, 1) + L('Cash advances by employees', bd.advances, 1) + L('Cash out by management', bd.mgmtOut, 1);
       if (shiftX) { const L2 = (l, v) => `<div class="flex justify-between"><span>${l}</span><span class="font-mono">${v < 0 ? '-' : ''}${formatPHP(Math.abs(v))}</span></div>`; document.getElementById('denom-flow').innerHTML = L2(shiftX.prev ? `In the drawer at the last count (${shiftX.prev.cashier}, ${shiftX.prev.time})` : 'Cash box (opening) for the day', shiftX.base) + L2('Cash in and out since then (sales, collections, purchases, cash-outs)', shiftX.moved); }
       document.getElementById('denom-expected').textContent = formatPHP(expected);
       const diff = Math.round((total - expected) * 100) / 100; const v = document.getElementById('denom-var');
@@ -9590,7 +9683,8 @@ const eynsPush = (() => {
 
       { const dcn = (appState.dayCash || {})[targetDate] || {}; const opIn = document.getElementById('opening-float-input');
         opIn.value = openingFor(targetDate);
-        const note = document.getElementById('opening-float-note'); const os = openingSourceFor(targetDate); if (note) note.textContent = openingNoteText(os); const dd = document.getElementById('opening-float-denoms'); if (dd) dd.innerHTML = os.denoms ? denomLinesHtml(os.denoms, 'flex justify-between') : ''; opIn.readOnly = !isOwnerRole(); opIn.title = isOwnerRole() ? 'Owner: type a different amount to override' : 'Carried over from the last count. Only the owner can change it.'; try { renderOpeningCard(); } catch (e) {}
+        const note = document.getElementById('opening-float-note'); const os = openingSourceFor(targetDate); if (note) note.textContent = openingNoteText(os);
+        { const hb = document.getElementById('opening-handover'); if (hb) { const op = openingFor(targetDate), fl = usualFloat(), extra = Math.round((op - fl) * 100) / 100, outToday = (appState.mgmtCashOuts || []).some(m => m.date === targetDate); const show = targetDate === getTodayDateStr() && extra > 0.5 && !outToday; hb.classList.toggle('hidden', !show); if (show) { document.getElementById('opening-handover-txt').textContent = `The box opened with ${formatPHP(op)}, ${formatPHP(extra)} more than the usual float of ${formatPHP(fl)}. If that cash was handed to management, record it so the cash box matches what is really in the drawer.`; document.getElementById('opening-handover-btn').onclick = () => goRecordHandover(extra, os.from || ''); } } } const dd = document.getElementById('opening-float-denoms'); if (dd) dd.innerHTML = os.denoms ? denomLinesHtml(os.denoms, 'flex justify-between') : ''; opIn.readOnly = !isOwnerRole(); opIn.title = isOwnerRole() ? 'Owner: type a different amount to override' : 'Carried over from the last count. Only the owner can change it.'; try { renderOpeningCard(); } catch (e) {}
         const ai = document.getElementById('actual-cash-input'); if (ai && document.activeElement !== ai) ai.value = dcn.actual !== undefined ? dcn.actual : ''; }
 
       const dayTx = appState.transactions.filter(t => t.date === targetDate).concat(backOn(targetDate));
@@ -9659,7 +9753,7 @@ const eynsPush = (() => {
       const dayKey = dayCollections.filter(isKeyDep);
       const dayCollections0 = dayCollections.filter(c => !isKeyDep(c));
       const newCashCollections = dayCollections0.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
-      const totalNewCollections = dayCollections0.reduce((s, c) => s + c.amount, 0);
+      const totalNewCollections = dayCollections.reduce((s, c) => s + c.amount, 0);
       const keyRecv = dayKey.filter(c => Number(c.amount) > 0).reduce((s, c) => s + c.amount, 0);
       const keyRet = -dayKey.filter(c => Number(c.amount) < 0).reduce((s, c) => s + c.amount, 0);
       const keyCashNet = dayKey.filter(c => c.method === 'Cash').reduce((s, c) => s + c.amount, 0);
@@ -9692,13 +9786,8 @@ const eynsPush = (() => {
       document.getElementById('box-sales-os').textContent = `+${formatPHP(bd.osOnly)}`;
       document.getElementById('box-sales-si').textContent = `+${formatPHP(bd.withSI)}`;
       document.getElementById('box-ar-pay').textContent = `+${formatPHP(bd.arPay)}`;
-      document.getElementById('box-collections').textContent = `+${formatPHP(bd.collections)}`;
-      document.getElementById('box-key-in-row').classList.toggle('hidden', !(bd.keyIn > 0));
-      document.getElementById('box-key-out-row').classList.toggle('hidden', !(bd.keyOut > 0));
-      document.getElementById('box-key-in').textContent = `+${formatPHP(bd.keyIn)}`;
-      document.getElementById('box-key-out').textContent = `-${formatPHP(bd.keyOut)}`;
-      document.getElementById('sum-key-row').classList.toggle('hidden', !(keyRecv > 0 || keyRet > 0));
-      document.getElementById('sum-key-text').textContent = `Received ${formatPHP(keyRecv)} · Returned ${formatPHP(keyRet)}`;
+      document.getElementById('box-collections').textContent = `+${formatPHP(bd.colIn)}`;
+      document.getElementById('box-col-out').textContent = `-${formatPHP(bd.colOut)}`;
       const keyHeldNow = (appState.collections || []).filter(c => isKeyDep(c) && c.method === 'Cash' && /^Held/.test(String(c.status || ''))).reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const keyHeldRow = document.getElementById('box-key-held-row');
       keyHeldRow.classList.toggle('hidden', !(keyHeldNow > 0 && targetDate === getTodayDateStr()));
@@ -10044,8 +10133,7 @@ const eynsPush = (() => {
       if (credit > 0) (rec.colIds || []).forEach(cid => { const c = (appState.collections || []).find(x => x.id === cid); if (c) { c.status = `Applied to ${tx.id}`; pushToGoogleSheets('Collections_Update', { collection_id: cid, status: c.status }); } });
       const left = tresDepositLeft(rec);
       if (left > 0.004) {
-        const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: rec.name, amount: left, notes: `Unused table deposit returned, ${rec.table}, bill ${tx.id}`, cashier: appState.cashier };
-        appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); rec.refunded = scR2((Number(rec.refunded) || 0) + left);
+        returnClientMoney(`${rec.name} (${rec.table})`, left, `Unused table deposit returned, ${rec.table}, bill ${tx.id}`); rec.refunded = scR2((Number(rec.refunded) || 0) + left);
         tresNote(rec, `Unused deposit ${formatPHP(left)} returned to the guest`);
         setTimeout(() => showToast(`Give ${formatPHP(left)} back to the guest: the deposit was more than the bill.`, 'warning'), 600);
       }
@@ -10502,11 +10590,10 @@ const eynsPush = (() => {
       const dep = tresDepositLeft(r);
       if (dep > 0 && !isOwnerRole()) { showToast('This booking holds a deposit. Only the owner or manager can end it and return the deposit.', 'warning'); return; }
       if (dep > 0 && !(await ownerCodeGate('Return the table deposit'))) return;
-      showConfirmDialog(kind === 'No-show' ? 'Guests did not come?' : 'Cancel this booking?', `${r.table}, ${r.name}, ${prettyDay(r.date)} ${tresClock(r.time)}. ${dep > 0 ? `The ${formatPHP(dep)} deposit is returned as a cash out.` : 'No money is held.'}`, () => {
+      showConfirmDialog(kind === 'No-show' ? 'Guests did not come?' : 'Cancel this booking?', `${r.table}, ${r.name}, ${prettyDay(r.date)} ${tresClock(r.time)}. ${dep > 0 ? `The ${formatPHP(dep)} deposit is given back to the client. It is recorded as money returned (Collections), not as a sale.` : 'No money is held.'}`, () => {
         const reason = (window.prompt('Reason (optional):', kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
         if (dep > 0) {
-          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: r.name, amount: dep, notes: `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} table booking ${r.table}`, cashier: appState.cashier };
-          appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); try { renderCashOutTable(); } catch (e) {}
+          returnClientMoney(`${r.name} (${r.table})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} table booking ${r.table}`);
           (r.colIds || []).forEach(cid => { const c = (appState.collections || []).find(x => x.id === cid); if (c) { c.status = 'Refunded (booking ended)'; pushToGoogleSheets('Collections_Update', { collection_id: cid, status: c.status }); } });
           r.refunded = scR2((r.refunded || 0) + dep);
         }
@@ -10947,6 +11034,74 @@ const eynsPush = (() => {
 
     // A voided room sale or room charge must also come off the room. Without this, the sale was voided but the guest stayed checked in.
     // Returns a short sentence about what happened to the room, or '' if the transaction had nothing to do with a room.
+    // ---- Held deposits check: read-only. Finds deposits that are still held although the booking or check-in they belonged to is voided, cancelled or gone. ----
+    function heldDepositsAudit() {
+      const R = x => Math.round((Number(x) || 0) * 100) / 100, rows = [];
+      const cols = appState.collections || [];
+      const inHouseKeys = new Set();
+      (appState.rooms || []).forEach(room => {
+        const g = room.guest; if (!g) return;
+        if (g.keyColId) inHouseKeys.add(g.keyColId);
+        const sales = g.roomSales || [];
+        const liveSales = sales.filter(x => { const t = findTx(x.txId); return t && !t.voided; });
+        const voidedSale = g.saleVoided || sales.some(x => { const t = findTx(x.txId); return t && t.voided; });
+        const unused = R(Math.max(0, (g.deposit || 0) - (g.depositUsed || 0))), key = R(g.keyDeposit);
+        if (voidedSale && !liveSales.length && (unused > 0.004 || key > 0)) rows.push({ kind: 'inhouse', room: room.number, who: g.name, amount: R(unused + key), what: [unused > 0.004 ? `deposit ${formatPHP(unused)}` : '', key > 0 ? `key deposit ${formatPHP(key)}` : ''].filter(Boolean).join(' + '), why: `The check-in sale was voided, but the room is still checked in and holds this money.`, fix: 'Open the folio. Check the guest out to return it, or void and re-do the check-in.' });
+      });
+      // Key deposits marked held that no checked-in guest owns any more
+      cols.filter(c => c.type === 'Hotel Key Deposit' && /^Held/i.test(c.status || '') && !inHouseKeys.has(c.id)).forEach(c => rows.push({ kind: 'key', col: c.id, who: c.clientName, amount: R(c.amount), what: `key deposit ${formatPHP(c.amount)}`, why: 'No guest in any room owns this key deposit (the room was released or the guest left without it being settled).', fix: 'Return it to the guest, or mark it kept.' }));
+      // Hotel reservations
+      (appState.reservations || []).forEach(r => {
+        const left = R((r.depositTotal || 0) - (r.refunded || 0));
+        if ((r.status === 'Cancelled' || r.status === 'No-show') && left > 0.004) rows.push({ kind: 'rsv', who: `${r.name} (Room ${r.roomNumber})`, amount: left, what: `reservation deposit ${formatPHP(left)}`, why: `The reservation ${r.id} was ${r.status.toLowerCase()}, but the deposit was not refunded.`, fix: 'Refund it as a cash-out to management, or record why it was kept.' });
+        if (r.status === 'Checked In') {
+          const occ = (appState.rooms || []).find(x => x.guest && x.guest.resId === r.id);
+          if (!occ && (r.depositTotal || 0) - (r.refunded || 0) > 0.004) rows.push({ kind: 'rsv', who: `${r.name} (Room ${r.roomNumber})`, amount: R(r.depositTotal - (r.refunded || 0)), what: `reservation deposit ${formatPHP(r.depositTotal)}`, why: `Reservation ${r.id} says Checked In, but no guest is in that room (the check-in was voided or the room was released).`, fix: 'Set the reservation back to Confirmed and keep the deposit, or cancel it and refund.' });
+        }
+      });
+      // Table bookings
+      (appState.tableRes || []).forEach(r => { if ((r.status === 'Cancelled' || r.status === 'No-show') && tresDepositLeft(r) > 0.004) rows.push({ kind: 'tbl', who: `${r.name} (${r.table})`, amount: tresDepositLeft(r), what: `table deposit ${formatPHP(tresDepositLeft(r))}`, why: `The table booking was ${r.status.toLowerCase()}, but the deposit is still held.`, fix: 'Return it to the guest.' }); });
+      // Events
+      (appState.eventBookings || []).forEach(e => { if (e.status === 'Cancelled') { const h = R(evbHeld(e)); if (h > 0.004) rows.push({ kind: 'evt', who: `${e.org || e.client || 'Client'} (${e.id})`, amount: h, what: `event down payment ${formatPHP(h)}`, why: 'The event is cancelled, but its down payment is not voided or refunded.', fix: 'Open the event and void and refund the down payment.' }); } });
+      return rows;
+    }
+    function openHeldDeposits() {
+      const rows = heldDepositsAudit(), total = rows.reduce((a, r) => a + r.amount, 0);
+      const body = document.getElementById('held-dep-body');
+      if (!rows.length) body.innerHTML = '<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 font-bold text-emerald-900">All clear. Every deposit that is held belongs to a booking or check-in that is still live.</div>';
+      else body.innerHTML = `<div class="rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 font-bold text-amber-900">${rows.length} item(s) to look at, ${formatPHP(total)} in all. Nothing here was changed. This report only reads.</div>` + rows.map(r => `<div class="border border-stone-200 rounded-xl p-3 flex items-start justify-between gap-3"><div class="min-w-0"><div class="font-bold text-slate-900">${escHtml(r.who || '')} <span class="font-mono text-amber-900">${escHtml(r.what)}</span></div><div class="text-slate-600 mt-0.5">${escHtml(r.why)}</div><div class="text-slate-500 mt-0.5">What to do: ${escHtml(r.fix)}</div></div><div class="shrink-0 flex flex-col gap-1">${r.kind === 'inhouse' ? `<button onclick="closeModal('held-dep-modal'); openFolioModal(appState.rooms.find(x => x.number === '${r.room}'))" class="px-2.5 py-1.5 rounded-lg bg-emerald-800 text-white font-bold">Open folio</button>` : ''}${r.kind === 'key' ? `<button onclick="orphanKeyDeposit('${escHtml(r.col)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-800 text-white font-bold">Return it</button><button onclick="orphanKeyDeposit('${escHtml(r.col)}', false)" class="px-2.5 py-1.5 rounded-lg bg-stone-200 text-slate-800 font-bold">Mark kept</button>` : ''}</div></div>`).join('');
+      openModal('held-dep-modal');
+    }
+    function orphanKeyDeposit(colId, returned) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can settle a key deposit that has no guest.', 'warning'); return; }
+      const c = (appState.collections || []).find(x => x.id === colId); if (!c || !/^Held/i.test(c.status || '')) { openHeldDeposits(); return; }
+      showConfirmDialog(returned ? 'Return this key deposit?' : 'Mark this key deposit as kept?', `${c.clientName}: ${formatPHP(c.amount)}. ${returned ? 'It is recorded as a refund (cash out).' : 'It is recorded as kept by the hotel. No money moves.'}`, () => {
+        if (returned) {
+          const entry = { id: localId('KR'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: c.clientName, type: 'Hotel Key Deposit Refund', amount: -Math.abs(c.amount), contractTotal: 0, method: c.method || 'Cash', targetDate: getTodayDateStr(), notes: `Key deposit ${c.id} returned (no guest on the folio)`, status: 'Refunded', cashier: appState.cashier };
+          appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry); c.status = 'Refunded (key returned)';
+        } else c.status = 'Kept (key not returned)';
+        pushToGoogleSheets('Collections_Update', { collection_id: c.id, status: c.status });
+        saveAppState(); try { renderSalesSummary(); renderCashOutTable(); } catch (e) {}
+        showToast(returned ? 'Key deposit returned.' : 'Key deposit marked as kept.'); openHeldDeposits();
+      });
+    }
+
+    let _pendingKeyRelease = null;
+    // The check-in was voided, so the stay never happened: hand the key deposit back (a refund entry, so the cash box and the books agree) and free the room.
+    function releaseVoidedStay(roomNumber) {
+      const room = (appState.rooms || []).find(r => String(r.number) === String(roomNumber)); if (!room || !room.guest) return;
+      const g = room.guest;
+      const others = (appState.transactions || []).filter(t => !t.voided && String(t.roomNumber) === String(room.number) && (!g.checkInDate || String(t.date) >= String(g.checkInDate)));
+      if ((g.roomSales || []).length || (g.roomCharges || []).length || others.length) { showToast(`Room ${room.number} has new charges on it, so it was not released.`, 'warning'); return; }
+      const name = g.name, kd = Number(g.keyDeposit) || 0;
+      settleKeyDeposit(room, true);
+      const rec = g.resId ? rsvFind(g.resId) : null;
+      if (rec) { rec.status = 'Confirmed'; delete rec.checkedInOn; rsvNote(rec, 'Check-in voided; key deposit returned; the room was released'); rsvSave(rec); }
+      room.status = 'Available'; room.guest = null;
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      try { renderRoomRack(); renderSalesSummary(); renderCashOutTable(); } catch (e) {}
+      showToast(`Key deposit ${formatPHP(kd)} returned to ${name}. Room ${room.number} is available again.`);
+    }
     function unwindRoomForVoidedTx(tx) {
       const rooms = appState.rooms || [];
       let room = rooms.find(r => r.guest && (r.guest.roomSales || []).some(x => x.txId === tx.id));
@@ -10975,13 +11130,15 @@ const eynsPush = (() => {
       // The room is let go only when nothing is left on the booking: no room sale, no food charge, no money held, no other live transaction.
       const g = room.guest;
       const foodN = (g.roomCharges || []).length;
-      const held = (Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)) > 0.004) || (Number(g.keyDeposit) || 0) > 0;
+      const heldDep = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)) > 0.004, heldKey = (Number(g.keyDeposit) || 0) > 0;
+      const held = heldDep || heldKey;
       const others = (appState.transactions || []).filter(t => t !== tx && !t.voided && String(t.roomNumber) === String(room.number) && (!g.checkInDate || String(t.date) >= String(g.checkInDate)));
       if ((g.roomSales || []).length) return note.trim();
       if (!g.saleVoided) return note.trim();   // an older stay with no room sale on record is never released by a void
       if (others.length) return note + `Room ${room.number} stays checked in because ${others.length} other transaction(s) (${others.slice(0, 3).map(t => t.id).join(', ')}) are still on this booking. Void those too to release the room.`;
       if (foodN) return note + `Room ${room.number} stays checked in because ${foodN} food charge(s) are still on its folio. Settle or move those charges, then check the room out.`;
-      if (held) return note + `Room ${room.number} stays checked in because money is held for the guest (deposit or key deposit). Check the room out to hand it back, or refund it first.`;
+      if (held && !heldDep && heldKey) { _pendingKeyRelease = room.number; return note + `Room ${room.number} is still checked in because the key deposit of ${formatPHP(g.keyDeposit)} is held.`; }
+      if (held) return note + `Room ${room.number} stays checked in because money is held for the guest (a deposit). Check the room out to hand it back, or refund it first.`;
       const rec = g.resId ? rsvFind(g.resId) : null;
       if (rec) { rec.status = 'Confirmed'; delete rec.checkedInOn; rsvNote(rec, `Check-in voided (${tx.id}); the room was released`); rsvSave(rec); }
       room.status = 'Available'; room.guest = null;
@@ -11032,6 +11189,10 @@ const eynsPush = (() => {
           renderSalesSummary();
           renderStaffDeductionsTable();
           showToast(`Transaction ${tx.id} has been voided.${roomNote ? ' ' + roomNote : ''}`, 'warning');
+          if (_pendingKeyRelease) {
+            const rn = _pendingKeyRelease; _pendingKeyRelease = null; const rm = (appState.rooms || []).find(r => String(r.number) === String(rn));
+            if (rm && rm.guest) setTimeout(() => showConfirmDialog(`Return the key deposit and free Room ${rn}?`, `The check-in was voided, but ${rm.guest.name}'s key deposit of ${formatPHP(rm.guest.keyDeposit)} is still held and the room is still checked in. Confirm to hand the deposit back (it is recorded as a refund) and make the room available. Cancel if the guest is staying: the room will then be billed again at check-out.`, () => releaseVoidedStay(rn)), 150);
+          }
         }
       );
     }
@@ -11301,6 +11462,12 @@ const eynsPush = (() => {
       const folioTotal = (Number(tx.netAmount) || 0) + (tx.source === 'Hotel' ? (Number(tx.foodSettled) || 0) : 0) + coveredTotal;
       const balanceCollected = Math.max(0, folioTotal - (tx.depositPaid || 0) - coveredTotal);
 
+      // An invoice made for more than the slips it covers: show what is on the invoice, what was paid earlier and the 12% collected now.
+      const invBlock = `<div class="space-y-1 text-xs pt-2 border-t border-slate-300">
+            <div class="flex justify-between"><span>Amount on this invoice:</span><span class="font-mono font-bold">${formatPHP(tx.invoiceAmount)}</span></div>
+            <div class="flex justify-between text-slate-600"><span>Room payments already received:</span><span class="font-mono">${formatPHP(coveredTotal)}</span></div>
+            <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-800"><span>12% COLLECTED (${escHtml(tx.paymentMethod || '')}):</span><span class="font-mono">${formatPHP(tx.vatAmount || 0)}</span></div>
+          </div>`;
       const html = `
         <div class="text-xs text-slate-900 space-y-3">
           <div class="text-center border-b-2 border-slate-800 pb-3">
@@ -11321,7 +11488,7 @@ const eynsPush = (() => {
             </thead>
             <tbody>${coveredHtml}${itemsHtml}</tbody>
           </table>
-          <div class="space-y-1 text-xs pt-2 border-t border-slate-300">
+          ${tx.invoiceAmount > 0 ? invBlock : `<div class="space-y-1 text-xs pt-2 border-t border-slate-300">
             <div class="flex justify-between"><span>Total Folio Charges:</span><span class="font-mono font-bold">${formatPHP(folioTotal)}</span></div>
             ${coveredTotal > 0 ? `<div class="flex justify-between text-slate-600"><span>Less paid earlier (room):</span><span class="font-mono">-${formatPHP(coveredTotal)}</span></div>` : ''}
             <div class="flex justify-between text-slate-600"><span>Less Advance Collection / Deposit:</span><span class="font-mono">-${formatPHP(tx.depositPaid || 0)}</span></div>
@@ -11330,7 +11497,7 @@ const eynsPush = (() => {
               <span class="font-mono">${formatPHP(balanceCollected)}</span>
             </div>
             ${tx.keyDeposit > 0 && !tx.siNumber ? `<div class="flex justify-between text-[11px] text-slate-600 pt-1"><span>Key deposit ${tx.keyRefunded > 0 ? 'returned to guest' : 'kept (key not returned)'} (not part of the bill):</span><span class="font-mono">${formatPHP(tx.keyDeposit)}</span></div>` : ''}
-          </div>
+          </div>`}
           <div class="pt-4 text-[10px] text-center text-slate-500 border-t border-dashed border-slate-300">
             <p>Prepared by: ${tx.cashier}</p>
           </div>
@@ -11482,10 +11649,9 @@ const eynsPush = (() => {
       // Cash box: float + cash added by management
       const inflows = (appState.cashBoxInflows || []).filter(c => c.date === targetDate);
       const bdKey = cashBreakdownFor(targetDate);
-      const keyRows = (bdKey.keyIn ? [`<tr>${cell("Key deposits received (guests' money)")}${cell(T(bdKey.keyIn), true)}</tr>`] : []).concat(bdKey.keyOut ? [`<tr>${cell('Key deposits returned to guests')}${cell('-' + T(bdKey.keyOut), true)}</tr>`] : []);
       const cashBox = block('Cash Box', ['Particular', 'Amount'],
-        [`<tr>${cell('Opening cash in box')}${cell(T(openingFor(targetDate)), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`), keyRows),
-        ['Total', T((Number(openingFor(targetDate)) || 0) + sum(inflows, c => c.amount) + bdKey.keyIn - bdKey.keyOut)], 5);
+        [`<tr>${cell('Opening cash in box')}${cell(T(openingFor(targetDate)), true)}</tr>`].concat(inflows.map(c => `<tr>${cell(escHtml(c.type || 'Cash added') + (c.from ? ' - ' + escHtml(c.from) : ''))}${cell(T(c.amount), true)}</tr>`)),
+        ['Total', T((Number(openingFor(targetDate)) || 0) + sum(inflows, c => c.amount))], 5);
 
       // A/R payments received (cash / gcash / cheque)
       const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided).concat(
@@ -11507,9 +11673,9 @@ const eynsPush = (() => {
         ['Total', T(sum(mo, m => m.amount))], 5);
 
       // Collections: deposits and reservation fees
-      const cols = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c)));
+      const cols = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate));
       const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
-        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
+        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : /Key Deposit Refund|^Deposit Returned$/i.test(c.type || '') ? 'RETURNED to client' : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
         ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
 
       // Cash advances to staff
@@ -11604,7 +11770,7 @@ const eynsPush = (() => {
         <p class="font-bold text-[10px] mt-2 mb-1">Still owed to suppliers at the end of ${escHtml(targetDate)}</p>${table(['Supplier', 'Invoice', 'Received', 'Due', 'Balance'], owingRows, 'Nothing owed.')}`;
     }
 
-    function auditorSections(targetDate) {
+    function auditorSections(targetDate, voidsOnly) {
       const all = appState.transactions || [];
       const daySeq = all.filter(t => t.date === targetDate); // OS/SI number control uses only the numbers issued by this POS
       const day = daySeq.concat(backOn(targetDate));
@@ -11657,13 +11823,11 @@ const eynsPush = (() => {
       const tender = {};
       live.forEach(t => { if (t.source === 'A/R Collection') return; if (isSplitTx(t)) { const c = payAmt(t, 'Cash', x => x.netAmount); tender.Cash = (tender.Cash || 0) + c; tender.GCash = (tender.GCash || 0) + (t.netAmount - c); return; } tender[t.paymentMethod] = (tender[t.paymentMethod] || 0) + t.netAmount; });
       const arPay = live.filter(t => t.source === 'A/R Collection').reduce((s, t) => s + t.netAmount, 0);
-      const dayCol = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate && !isKeyDep(c)));
+      const dayCol = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate));
       const colTotal = dayCol.reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const tenderRows = Object.entries(tender).map(([k, v]) => `<tr><td class="${td}">${escHtml(k)}</td><td class="${tdr}">${P(v)}</td></tr>`);
       tenderRows.push(`<tr><td class="${td}">A/R payments collected (not a sale)</td><td class="${tdr}">${P(arPay)}</td></tr>`);
-      tenderRows.push(`<tr><td class="${td}">Deposits / reservation fees received (not a sale)</td><td class="${tdr}">${P(colTotal)}</td></tr>`);
-      { const kd = (appState.collections || []).filter(c => c.date === targetDate && isKeyDep(c)); const kIn = kd.filter(c => c.amount > 0).reduce((a, c) => a + c.amount, 0), kOut = -kd.filter(c => c.amount < 0).reduce((a, c) => a + c.amount, 0);
-        if (kIn || kOut) tenderRows.push(`<tr><td class="${td}">Key deposits: received ${P(kIn)}, returned ${P(kOut)} (guests' money, not a sale, not income)</td><td class="${tdr}">${P(kIn - kOut)}</td></tr>`); }
+      tenderRows.push(`<tr><td class="${td}">Deposits, reservation fees and key deposits, net of returns (not a sale)</td><td class="${tdr}">${P(colTotal)}</td></tr>`);
       const tenderHtml = sect('6. Payment Methods and Money Received', table(['Item', 'Amount'], tenderRows, ''));
 
       // 4. Every transaction
@@ -11697,6 +11861,8 @@ const eynsPush = (() => {
       const outHtml = sect('11. Cash Out, Staff Advances and Cash Added', table(['Kind', 'Detail', 'Drawer', 'Amount'], outRows, 'None.'));
 
       const payHtml = sect('12. Supplier Bills and Payables', payablesReportHtml(targetDate));
+      // Short print: only the voids, and only when there are any. Everything else is on the sheet already.
+      if (voidsOnly) return vRows.length ? `<div class="space-y-3">${voidHtml}</div>` : '';
       return `<div class="space-y-3">${srcHtml}${numHtml}${tenderHtml}${txHtml}${voidHtml}${colHtml}${arHtml}${outHtml}${payHtml}</div>`;
     }
 
@@ -11727,7 +11893,9 @@ const eynsPush = (() => {
       (appState.collections || []).filter(c => inR(c.date) && (/^voided/i.test(c.status || '') || /^Collection Refund$/i.test(c.type || ''))).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: /^Collection Refund$/i.test(c.type || '') ? 'Refund given' : 'Voided collection', what: c.clientName || '', amount: Number(c.amount) || 0, reason: why(c.voidReason || c.notes, /^Collection Refund$/i.test(c.type || '') ? 'Refund of ' + String(c.id).replace(/^CV-/, '') : '') }));
       return rows.sort((a, b) => (a.date + ' ' + a.time).localeCompare(b.date + ' ' + b.time));
     }
-    function printDailySummary() {
+    // Short by default: the daily sheet, the sales and cash box totals, any voids, and the signatures. printDailySummary(true) adds every transaction, purchases by type, A/R, collections and payables.
+    function printDailySummary(full) {
+      full = full === true;
       const targetDate = document.getElementById('summary-date-filter').value || getTodayDateStr();
       const tierTakeouts = document.getElementById('sum-tier-takeouts').textContent;
       const tierRestoSI = document.getElementById('sum-tier-resto-si').textContent;
@@ -11761,8 +11929,7 @@ const eynsPush = (() => {
           </div>
 
           ${dailySheetLayout(targetDate)}
-          <div style="page-break-before:always"></div>
-          <p class="font-bold text-[11px]">Supporting detail for ${targetDate}</p>
+          ${full ? `<div style="page-break-before:always"></div><p class="font-bold text-[11px]">Supporting detail for ${targetDate}</p>` : `<p class="font-bold text-[11px]" style="page-break-after:avoid">Totals for ${targetDate}</p>`}
 
           <div class="grid grid-cols-2 gap-4">
             <div class="border border-slate-300 p-3 rounded">
@@ -11786,9 +11953,8 @@ const eynsPush = (() => {
                 <div class="flex justify-between"><span>Cash sales, OS only:</span><span class="font-mono">${gT('box-sales-os')}</span></div>
                 <div class="flex justify-between"><span>Cash sales, with invoice:</span><span class="font-mono">${gT('box-sales-si')}</span></div>
                 <div class="flex justify-between"><span>A/R payments:</span><span class="font-mono">${gT('box-ar-pay')}</span></div>
-                <div class="flex justify-between"><span>Collection payments:</span><span class="font-mono">${gT('box-collections')}</span></div>
-                ${bdP.keyIn ? `<div class="flex justify-between"><span>Key deposits received:</span><span class="font-mono">${gT('box-key-in')}</span></div>` : ''}
-                ${bdP.keyOut ? `<div class="flex justify-between"><span>Key deposits returned:</span><span class="font-mono">${gT('box-key-out')}</span></div>` : ''}
+                <div class="flex justify-between"><span>Collection payments (incl. key deposits):</span><span class="font-mono">${gT('box-collections')}</span></div>
+                <div class="flex justify-between"><span>Collections returned to clients:</span><span class="font-mono">${gT('box-col-out')}</span></div>
                 <div class="flex justify-between"><span>Purchases (Cash Box):</span><span class="font-mono">${boxPurchasesOut}</span></div>
                 <div class="flex justify-between"><span>Employee Advances:</span><span class="font-mono">${boxAdvancesOut}</span></div>
                 <div class="flex justify-between"><span>Cash Out to Mgmt:</span><span class="font-mono">${boxMgmtOut}</span></div>
@@ -11799,12 +11965,12 @@ const eynsPush = (() => {
             </div>
           </div>
 
-          <div class="border border-slate-300 p-3 rounded">
+          ${full ? `<div class="border border-slate-300 p-3 rounded">
             <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases by Group and Type</h3>
             ${purchaseBreakdown(targetDate)}
           </div>
 
-          ${auditorSections(targetDate)}
+          ${auditorSections(targetDate)}` : auditorSections(targetDate, true) + `<p class="text-[10px] text-slate-500">Short print. Every transaction, purchases by type, A/R, collections and supplier bills are on the Full detail print.</p>`}
 
           <p class="text-[10px] text-slate-500">Printed ${escHtml(new Date().toLocaleString('en-PH'))} by ${escHtml(appState.cashier)} from the till. Figures come from the POS sheet and anything this device has not yet sent.${readOutbox().length ? ' <strong>Warning: ' + readOutbox().length + ' change(s) on this device are not yet saved to the sheet.</strong>' : ''}</p>
 
