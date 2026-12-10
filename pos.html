@@ -858,66 +858,69 @@
     <section id="view-cashout" class="module-view hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
-          <button type="button" onclick="setDrawerFormMode('purchase')" id="dmode-purchase" class="dmode-btn py-2 px-2 rounded-lg text-[11px] font-bold transition bg-white text-emerald-950 shadow-xs">
-            Purchases
+          <button type="button" onclick="setDrawerFormMode('purchase')" id="dmode-purchase" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
+            Buy something
           </button>
-          <button type="button" onclick="setDrawerFormMode('cashbox')" id="dmode-cashbox" class="dmode-btn py-2 px-2 rounded-lg text-[11px] font-bold transition text-slate-600 hover:text-slate-900">
-            Cash Box (+)
+          <button type="button" onclick="setDrawerFormMode('cashbox')" id="dmode-cashbox" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            Cash in from mgmt
           </button>
-          <button type="button" onclick="setDrawerFormMode('mgmtout')" id="dmode-mgmtout" class="dmode-btn py-2 px-2 rounded-lg text-[11px] font-bold transition text-slate-600 hover:text-slate-900">
-            Cash Out (-)
+          <button type="button" onclick="setDrawerFormMode('mgmtout')" id="dmode-mgmtout" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            Cash out to mgmt
           </button>
-          <button type="button" onclick="setDrawerFormMode('advance')" id="dmode-advance" class="dmode-btn py-2 px-2 rounded-lg text-[11px] font-bold transition text-slate-600 hover:text-slate-900">
-            Cash Advance
+          <button type="button" onclick="setDrawerFormMode('advance')" id="dmode-advance" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            Staff advance
           </button>
         </div>
 
         <!-- 1. PURCHASES & SUPPLIER PAYMENTS -->
-        <form id="form-drawer-purchase" onsubmit="submitCashOut(event)" class="drawer-subform flex flex-col gap-3">
+        <form id="form-drawer-purchase" onsubmit="submitCashOut(event)" novalidate class="drawer-subform flex flex-col gap-4">
           <div class="pb-2 border-b border-stone-100">
-            <h2 class="text-base font-bold text-slate-900">Log Purchase / Supplier Payment</h2>
-            <p class="text-xs text-slate-500">Categorized expenses synced to <code class="font-mono text-emerald-800">Cash_Out_Log</code></p>
+            <h2 class="text-base font-bold text-slate-900">Record a Purchase</h2>
+            <p class="text-xs text-slate-500">Money you spent on the hotel or restaurant. Do steps 1, 2 and 3, then tap Record.</p>
           </div>
-          <div id="co-quick-wrap" class="hidden"><label class="block text-[11px] font-bold text-slate-500 mb-1">Quick buy (tap one, then type the amount)</label><div id="co-quick" class="flex flex-wrap gap-1.5"></div></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Amount Paid (₱) *</label>
-              <input type="number" step="0.01" min="1" id="co-amount" oninput="this.dataset.touched=1; coLinesNote(); coSplitNote()" required placeholder="0.00" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Payment Source *</label>
-              <select id="co-source" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
-                <option value="Cash Drawer">Cash Box (Deducts from Drawer)</option>
-                <option value="GCash / Bank">GCash / Bank Transfer</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">What was it for? *</label>
-            <select id="co-category" required onchange="coCatChanged()" class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
+          <div id="co-quick-wrap" class="hidden"><label class="block text-[11px] font-bold text-slate-500 mb-1">Your usual buys. Tap one to start.</label><div id="co-quick" class="flex flex-wrap gap-2"></div></div>
+
+          <section>
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">1</span>What was it for?</p>
+            <div id="co-tiles" class="grid grid-cols-2 gap-2"></div>
+            <select id="co-category" onchange="coCatChanged(); coStepsRefresh()" class="hidden w-full mt-2 px-3 py-3 text-sm font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
               <option value="">— Choose what it was for —</option>
             </select>
-            <label class="flex items-center gap-2 mt-2 text-[11px] font-bold text-slate-700"><input type="checkbox" id="co-split-on" onchange="coSplitToggle()" class="rounded" /> One receipt, several kinds of items (bulk groceries, mixed shopping). Split it.</label>
+            <input type="checkbox" id="co-split-on" onchange="coSplitToggle(); coStepsRefresh()" class="hidden" />
             <div id="co-split-box" class="hidden mt-2 border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
-              <p class="text-[10px] text-slate-600">Share the receipt total across the types. The parts must add up to the Amount Paid.</p>
+              <p class="text-[11px] text-slate-600">Share the receipt total across the types. The parts must add up to the amount you paid.</p>
               <div id="co-split-rows" class="space-y-1.5"></div>
-              <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd()" class="text-xs font-bold text-emerald-800 underline">+ Add a part</button><span id="co-split-note" class="text-[11px] font-bold"></span></div>
+              <div class="flex items-center justify-between"><button type="button" onclick="coSplitAdd()" class="text-xs font-bold text-emerald-800 underline py-1">+ Add a part</button><span id="co-split-note" class="text-[11px] font-bold"></span></div>
             </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Who did you buy from?</label>
-            <select id="co-supplier" onchange="onPurchaseSupplierChange()" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
-            <p class="text-[10px] text-slate-500 mt-1">Pick the supplier. Needed for meat, groceries, drinks and utilities. For a palengke or fare trip, leave it blank.</p>
-          </div>
-          <div class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
-            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">What did you buy? <span class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
+          </section>
+
+          <section>
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-1"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">2</span>Who did you buy from?<span id="co-sup-req" class="hidden text-rose-700">*</span></p>
+            <p id="co-sup-help" class="text-[11px] text-slate-500 mb-2"></p>
+            <div id="co-sup-chips" class="flex flex-wrap gap-2"></div>
+            <select id="co-supplier" onchange="onPurchaseSupplierChange(); coStepsRefresh()" class="hidden w-full mt-2 px-3 py-3 text-sm font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
+          </section>
+
+          <section>
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">3</span>How much did you pay?</p>
+            <input type="number" step="0.01" min="1" id="co-amount" inputmode="decimal" oninput="this.dataset.touched=1; coLinesNote(); coSplitNote(); coSummary()" placeholder="0.00" class="w-full px-4 py-3 text-2xl font-mono font-extrabold rounded-xl border-2 border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            <input type="hidden" id="co-source" value="Cash Drawer" />
+            <div class="grid grid-cols-2 gap-2 mt-2">
+              <button type="button" id="co-src-cash" onclick="coSetSource('Cash Drawer')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-cash-register mr-1"></i>Paid from the cash box</button>
+              <button type="button" id="co-src-gcash" onclick="coSetSource('GCash / Bank')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-mobile-screen mr-1"></i>Paid by GCash / bank</button>
+            </div>
+          </section>
+
+          <div id="co-items-link" class="hidden"><button type="button" onclick="coItemsOpen()" class="text-xs font-bold text-emerald-800 underline py-1">+ List the items bought (optional, adds them to Inventory)</button></div>
+          <div id="co-items-wrap" class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
+            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">What exactly did you buy? <span class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
             <div id="co-chips" class="mb-2"></div>
             <div id="co-lines" data-lines class="flex flex-col gap-1.5"></div>
-            <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline">+ Add item</button>
+            <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline py-1">+ Add item</button>
             <p id="co-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
-            <p class="text-[10px] text-slate-500 mt-1">Leave this empty for plain expenses like fare, an ecobag or a utility bill. Goods delivered now and paid later: use Payables, or Inventory → Receive delivery.</p>
+            <p class="text-[10px] text-slate-500 mt-1">Leave this empty if you do not need to list items. Goods delivered now and paid later: use Payables, or Inventory → Receive delivery.</p>
           </div>
-          <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left">+ More details (receipt no., notes). Optional.</button>
+          <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left py-1">+ More details (receipt no., notes). Optional.</button>
           <div id="co-more" class="hidden flex-col gap-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -934,8 +937,12 @@
             <textarea id="co-notes" rows="2" placeholder="Itemized description..." class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none"></textarea>
           </div>
           </div>
-          <button type="submit" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition">
-            + Record Purchase / Payment
+          <div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
+            <p id="co-summary" class="text-xs font-bold text-slate-800 leading-snug"></p>
+            <p id="co-missing" class="text-[11px] font-bold text-amber-800 mt-0.5"></p>
+          </div>
+          <button type="submit" id="co-submit" class="w-full py-4 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-base shadow-sm transition">
+            Record Purchase
           </button>
         <datalist id="co-payee-dl"></datalist>
         </form>
@@ -1793,7 +1800,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-82</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-85</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2064,6 +2071,16 @@
           <div class="flex flex-wrap gap-2">
             <a href="apps.html" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs inline-block"><i class="fa-solid fa-table-cells-large mr-1"></i>Open the Apps page</a>
             <button onclick="if(!isTrueOwner()){showToast('Only the owner can give approval codes.','warning');return;}openApprovalCode()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-xs"><i class="fa-solid fa-key mr-1"></i>Approval code</button>
+          </div>
+        </div>
+        <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Void password</h4>
+          <p class="text-slate-600">One password your staff can type to approve a void or refund, so you do not have to read out a code each time. It is not your sign-in PIN and cannot open your account. Every use is written to the audit log with the staff member's name. Change it whenever you want.</p>
+          <p class="font-bold" id="vpw-status">Checking…</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <div><label class="block font-bold text-slate-700 mb-1">New void password (6 to 30 characters)</label><input type="text" id="vpw-new" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Your owner PIN</label><input type="password" id="vpw-pin" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
+            <div class="flex gap-2"><button type="button" id="vpw-set" onclick="voidPwSave('set')" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Save password</button><button type="button" id="vpw-clear" onclick="voidPwSave('clear')" class="py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold">Remove</button></div>
           </div>
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
@@ -3454,6 +3471,7 @@ const eynsPush = (() => {
         const cancel = document.getElementById('auth-cancel');
         cancel.classList.toggle('hidden', !cancelable);
         document.getElementById('auth-pin').value = '';
+        document.getElementById('auth-pin').setAttribute('inputmode', title === 'Owner approval needed' ? 'text' : 'numeric');
         ov.classList.remove('hidden');
         setTimeout(() => { const nm = document.getElementById('auth-name'); document.getElementById(needName && !(names && names.length) && !nm.value ? 'auth-name' : 'auth-pin').focus(); }, 50);
         const done = v => { ov.classList.add('hidden'); f.onsubmit = null; cancel.onclick = null; resolve(v); };
@@ -3763,7 +3781,7 @@ const eynsPush = (() => {
     function openControlModal() {
       if (!isTrueOwner()) { showToast('Only the owner can open Control.', 'warning'); return; }
       sendHeartbeat().then(() => syncFromGoogleSheets(false)).then(renderControlModal);
-      renderControlModal();
+      renderControlModal(); voidPwRefresh();
       openModal('control-modal');
     }
     function renderControlModal() {
@@ -3780,6 +3798,24 @@ const eynsPush = (() => {
       const warn = document.getElementById('ctl-warn');
       warn.classList.toggle('hidden', !anyUnsent);
       warn.textContent = 'Another device still has changes it has not sent. Starting fresh now would throw those away. Wait until its "Unsent" count is 0 if any of it is real.';
+    }
+    async function voidPwRefresh() {
+      const el = document.getElementById('vpw-status'); if (!el) return;
+      try { const out = await directPost('Approval_Password', { action: 'status' }); el.textContent = out && out.ok ? (out.isSet ? 'A void password is set. Staff can use it to approve voids.' : 'No void password yet. Staff need a one-time code from you for every void.') : 'Could not check right now.'; el.className = 'font-bold ' + (out && out.ok && out.isSet ? 'text-emerald-800' : 'text-amber-700'); }
+      catch (e) { el.textContent = 'No connection. Cannot check the void password.'; }
+    }
+    async function voidPwSave(action) {
+      if (!isTrueOwner()) return;
+      const pw = document.getElementById('vpw-new').value.trim(), pin = document.getElementById('vpw-pin').value;
+      if (!pin) { showToast('Type your owner PIN to confirm.', 'warning'); return; }
+      if (action === 'set' && pw.length < 6) { showToast('The void password needs at least 6 characters.', 'warning'); return; }
+      if (!tapLock('voidpw', 3000)) return;
+      try {
+        const out = await directPost('Approval_Password', { action, password: pw, owner_pin: pin });
+        if (!out || !out.ok) { showToast((out && out.error) || 'Could not save. Nothing changed.', 'error'); return; }
+        document.getElementById('vpw-new').value = ''; document.getElementById('vpw-pin').value = '';
+        showToast(action === 'set' ? 'Void password saved. Tell your staff.' : 'Void password removed.'); voidPwRefresh();
+      } catch (e) { showToast('No connection. Nothing changed.', 'error'); }
     }
     async function startFreshFromApp() {
       if (!isTrueOwner()) return;
@@ -3904,7 +3940,7 @@ const eynsPush = (() => {
           if (code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
             if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
-            const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+            const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: type the void password. No password? Ask the owner for a one-time approval code.`, needName: false, pinLabel: 'Void password (or approval code)', cancelable: true });
             if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
             let o2; try { o2 = await sendOne(item, { code: String(ap.pin || '').trim() }); } catch (e) { break; }
             if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
@@ -5997,6 +6033,14 @@ const eynsPush = (() => {
       'daily purchases for restaurant': 'Fresh Produce & Ice', 'event assets purchases': 'Event Assets', 'employee benefits - sss': 'SSS contribution', 'employee benefits - philhealth': 'PhilHealth contribution',
       'employee benefits - pag-ibig': 'Pag-IBIG contribution', 'online orders (cod)': 'Other', 'representation': 'Representation' };
     // A receipt that covers more than one type is saved once, with its parts: [{cat, amt}].
+    // What was bought, written the way the sheet reads it: "Pork liempo 5 kg, Chicken 10 kg".
+    const purLineText = l => `${l.name}${l.qty ? ' ' + (Math.round(l.qty * 100) / 100) + (l.unit ? ' ' + l.unit : '') : ''}`;
+    const purItemsText = c => ((c && c.lines) || []).filter(l => l && l.name).map(purLineText).join(', ');
+    const GOODS_CATS = ['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables'];
+    // Goods bought with no items listed: Inventory and costs cannot see them. Flagged so the owner can ask.
+    const purNoItems = c => !!c && !c.voided && !c.billId && c.category !== 'Split receipt' && GOODS_CATS.includes(canonCat(c.category)) && !purItemsText(c);
+    // Description for the sheet: the items. If none were listed, the notes, else the type. Where it was bought stays off the sheet.
+    const purDescription = c => { const it = purItemsText(c); if (it) return escHtml(it); const n = String((c && c.notes) || '').replace(/\[[^\]]*\]/g, '').trim(); if (n) return escHtml(n) + (purNoItems(c) ? ' <i>(no items listed)</i>' : ''); return escHtml(c && c.category === 'Split receipt' ? 'Split receipt' : (canonCat(c && c.category) || 'Purchase')) + (purNoItems(c) ? ' <i>(no items listed)</i>' : ''); };
     const purParts = c => { const sp = Array.isArray(c.split) ? c.split.filter(x => x && Number(x.amount) > 0) : []; return sp.length > 1 ? sp.map(x => ({ cat: canonCat(x.category), amt: Number(x.amount) || 0 })) : [{ cat: canonCat(c.category), amt: Number(c.amount) || 0 }]; };
     const SUPPLIER_TYPES = ['Meat & Seafood', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Utilities'];
     const canonCat = c => { c = String(c || '').trim(); if (!c) return ''; return CAT_LEGACY[c.toLowerCase()] || c; };
@@ -6047,14 +6091,14 @@ const eynsPush = (() => {
     async function ownerCodeGate(what) {
       if (currentRole !== 'manager') return true;
       for (let i = 0; i < 3; i++) {
-        const ap = await askCredentials({ title: 'Owner approval needed', note: `${what}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+        const ap = await askCredentials({ title: 'Owner approval needed', note: `${what}: type the void password. No password? Ask the owner for a one-time approval code.`, needName: false, pinLabel: 'Void password (or approval code)', cancelable: true });
         if (!ap) { showToast('Cancelled. Nothing was changed.', 'warning'); return false; }
         try {
           const out = await directPost('Approval_Verify', { purpose: what, approval: { code: String(ap.pin || '').trim() } });
           if (out && out.ok !== false) return true;
           showToast((out && out.error) || 'That code did not work.', 'error');
           if (out && out.code === 'LOGIN_REQUIRED') return false;
-        } catch (e) { showToast('No connection. An approval code needs the internet.', 'error'); return false; }
+        } catch (e) { showToast('No connection. Approving a void needs the internet.', 'error'); return false; }
       }
       return false;
     }                                  // only the owner: Control (devices, Start Fresh)
@@ -6163,6 +6207,7 @@ const eynsPush = (() => {
         if (cid === 'bill-lines') { const a = document.getElementById('bill-amount'); if (a && tot > 0 && !a.dataset.touched) { a.value = tot.toFixed(2); try { coSplitNote('bill'); } catch (e) {} } billLinesNote(); }
         priceFlags(cid);
       });
+      try { coSummary(); } catch (e) {}
     }
     function billLinesNote() {
       const n = document.getElementById('bill-lines-note'); if (!n) return;
@@ -6443,6 +6488,7 @@ const eynsPush = (() => {
       const active = (appState.suppliers || []).filter(x => x.active !== false && isRealSupplier(x)).sort((a, b) => a.name.localeCompare(b.name));
       sel.innerHTML = '<option value="">— Choose a supplier —</option>' + active.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}${x.supplies ? ' (' + escHtml(x.supplies) + ')' : ''}</option>`).join('') + '<option value="__unlisted">Not on the list (tell the owner)</option>';
       if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+      try { coStepsRefresh(); } catch (e) {}
     }
 
 
@@ -6452,6 +6498,59 @@ const eynsPush = (() => {
       const open = force === undefined ? m.classList.contains('hidden') : !!force;
       m.classList.toggle('hidden', !open); m.classList.toggle('flex', open);
       b.textContent = open ? '− Hide details' : '+ More details (receipt no., notes). Optional.';
+    }
+    // ---- Guided purchase form: big tap buttons that fill the same fields the form always used ----
+    const CO_TILES = [['Meat & fish', 'Meat & Seafood', 'fa-drumstick-bite'], ['Vegetables, fruits & ice', 'Fresh Produce & Ice', 'fa-carrot'], ['Groceries & dry goods', 'Groceries & Dry Goods', 'fa-bag-shopping'], ['Drinks & liquor', 'Liquors & Beverages', 'fa-wine-bottle'], ['Cleaning & kitchen supplies', 'Kitchen & Cleaning Supplies', 'fa-broom'], ['Linen & room supplies', 'Room & Linen Supplies', 'fa-bed'], ['Packaging & disposables', 'Packaging & Disposables', 'fa-box-open'], ['Electric, water & bills', 'Utilities', 'fa-bolt'], ['Repairs', 'Maintenance & Repair', 'fa-screwdriver-wrench'], ['Fare / transport', 'Transport & Fare', 'fa-bus']];
+    const CO_ITEM_CATS = new Set(['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables']);
+    let _coOther = false, _coItemsShown = false;
+    const coTileOn = 'border-emerald-900 bg-emerald-900 text-white', coTileOff = 'border-stone-300 bg-white text-slate-800 hover:border-emerald-700';
+    function coPickCat(c) { _coOther = false; const sp = document.getElementById('co-split-on'); if (sp.checked) { sp.checked = false; coSplitToggle(); } document.getElementById('co-category').value = c; coCatChanged(); coStepsRefresh(); }
+    function coPickOther() { _coOther = true; const sp = document.getElementById('co-split-on'); if (sp.checked) { sp.checked = false; coSplitToggle(); } const sel = document.getElementById('co-category'); if (CO_TILES.some(t => t[1] === canonCat(sel.value))) sel.value = ''; coStepsRefresh(); sel.focus(); }
+    function coPickSplit() { const sp = document.getElementById('co-split-on'); sp.checked = !sp.checked; coSplitToggle(); _coOther = false; coStepsRefresh(); }
+    function coPickSupplier(id) { document.getElementById('co-supplier').value = id; onPurchaseSupplierChange(); coStepsRefresh(); }
+    function coMoreSuppliers() { const sel = document.getElementById('co-supplier'); sel.classList.remove('hidden'); sel.focus(); }
+    function coSetSource(v) { document.getElementById('co-source').value = v; coStepsRefresh(); }
+    function coItemsOpen() { _coItemsShown = true; coStepsRefresh(); }
+    function coSummary() {
+      const cat = canonCat(document.getElementById('co-category').value), split = document.getElementById('co-split-on').checked;
+      const amt = parseFloat(document.getElementById('co-amount').value) || 0, supId = document.getElementById('co-supplier').value, src = document.getElementById('co-source').value;
+      const miss = []; if (!cat && !split) miss.push('what it was for'); if (!(amt > 0)) miss.push('how much'); if (!split && catNeedsSupplier(cat) && !supId) miss.push('who you bought from');
+      const tile = CO_TILES.find(t => t[1] === cat); const what = split ? 'A receipt with many kinds' : cat ? (tile ? tile[0] : cat) : '';
+      const who = supId === '__unlisted' ? 'a supplier not on the list' : supId ? supplierNameOf(supId, '') : '';
+      document.getElementById('co-summary').textContent = what || amt > 0 ? [amt > 0 ? formatPHP(amt) : '', what, who ? 'from ' + who : '', src === 'GCash / Bank' ? 'paid by GCash / bank' : 'paid from the cash box'].filter(Boolean).join(' · ') : 'Nothing entered yet.';
+      document.getElementById('co-missing').textContent = miss.length ? 'Still needed: ' + miss.join(', ') + '.' : '';
+      const b = document.getElementById('co-submit'); b.classList.toggle('opacity-60', miss.length > 0); b.textContent = amt > 0 && !miss.length ? 'Record ' + formatPHP(amt) + ' Purchase' : 'Record Purchase';
+    }
+    function coStepsRefresh() {
+      const box = document.getElementById('co-tiles'); if (!box) return;
+      const sel = document.getElementById('co-category'), cat = canonCat(sel.value), split = document.getElementById('co-split-on').checked;
+      const inTiles = CO_TILES.some(t => t[1] === cat), other = !split && (_coOther || (cat && !inTiles));
+      box.innerHTML = CO_TILES.map(t => `<button type="button" onclick="coPickCat('${t[1].replace(/'/g, "\\'")}')" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${!split && cat === t[1] ? coTileOn : coTileOff}"><i class="fa-solid ${t[2]} w-5 text-center text-sm"></i><span>${escHtml(t[0])}</span></button>`).join('')
+        + `<button type="button" onclick="coPickOther()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${other ? coTileOn : coTileOff}"><i class="fa-solid fa-ellipsis w-5 text-center text-sm"></i><span>Other (taxes, equipment, owner...)</span></button>`
+        + `<button type="button" onclick="coPickSplit()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${split ? coTileOn : coTileOff}"><i class="fa-solid fa-layer-group w-5 text-center text-sm"></i><span>One receipt, many kinds</span></button>`;
+      sel.classList.toggle('hidden', !other);
+      // Suppliers: the ones for this type first, then the rest. The list is the same one the dropdown has.
+      const supSel = document.getElementById('co-supplier'), cur = supSel.value;
+      const all = (appState.suppliers || []).filter(x => x.active !== false && isRealSupplier(x)).sort((a, b) => (canonCat(b.supplies) === cat) - (canonCat(a.supplies) === cat) || a.name.localeCompare(b.name));
+      let shown = all.slice(0, 8); const curS = all.find(x => x.id === cur); if (curS && !shown.includes(curS)) shown = shown.concat(curS);
+      const chip = (id, label, on, extra) => `<button type="button" onclick="coPickSupplier('${id}')" class="px-3 py-2.5 rounded-full border-2 text-xs font-bold ${on ? coTileOn : (extra || coTileOff)}">${label}</button>`;
+      const needSup = !split && catNeedsSupplier(cat);
+      document.getElementById('co-sup-chips').innerHTML = (needSup ? '' : chip('', 'Palengke / other store', cur === '', '')) + shown.map(x => chip(escHtml(x.id), escHtml(x.name), cur === x.id)).join('')
+        + (all.length > shown.length ? `<button type="button" onclick="coMoreSuppliers()" class="px-3 py-2.5 rounded-full border-2 border-dashed border-stone-400 text-xs font-bold text-slate-600">More...</button>` : '')
+        + chip('__unlisted', 'Not on the list', cur === '__unlisted', 'border-stone-300 bg-white text-slate-600');
+      const need = !split && catNeedsSupplier(cat);
+      document.getElementById('co-sup-req').classList.toggle('hidden', !need);
+      document.getElementById('co-sup-help').textContent = need ? 'Needed for this kind of purchase. Tap the supplier.' : 'Tap the supplier. For a palengke or a plain store, leave it on "Palengke / other store".';
+      // Items: shown for goods, tucked away for plain expenses
+      const hasLines = [...document.querySelectorAll('#co-lines .ln-name')].some(i => i.value.trim());
+      const showItems = CO_ITEM_CATS.has(cat) || hasLines || _coItemsShown;
+      document.getElementById('co-items-wrap').classList.toggle('hidden', !showItems);
+      document.getElementById('co-items-link').classList.toggle('hidden', showItems);
+      // Paid from
+      const cash = document.getElementById('co-source').value !== 'GCash / Bank';
+      document.getElementById('co-src-cash').className = 'py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight ' + (cash ? coTileOn : coTileOff);
+      document.getElementById('co-src-gcash').className = 'py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight ' + (!cash ? coTileOn : coTileOff);
+      coSummary();
     }
     function coCatChanged() {
       if (document.getElementById('co-category').value === 'Online Orders (COD)') coMoreToggle(true);
@@ -6475,7 +6574,7 @@ const eynsPush = (() => {
       const box = document.getElementById('co-quick'), wrap = document.getElementById('co-quick-wrap'); if (!box) return;
       const list = coQuickList(); window._coQuick = list;
       wrap.classList.toggle('hidden', !list.length);
-      box.innerHTML = list.map((x, i) => `<button type="button" onclick="coQuickPick(${i})" class="px-2.5 py-1.5 rounded-full border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100">${escHtml(supplierNameOf(x.supplierId, x.payee))}<span class="font-normal text-slate-500"> · ${escHtml(x.category)}</span></button>`).join('');
+      box.innerHTML = list.map((x, i) => `<button type="button" onclick="coQuickPick(${i})" class="px-3 py-2 rounded-full border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-900 hover:bg-emerald-100">${escHtml(supplierNameOf(x.supplierId, x.payee))}<span class="font-normal text-slate-500"> · ${escHtml(x.category)}</span></button>`).join('');
     }
     function coQuickPick(i) {
       const x = (window._coQuick || [])[i]; if (!x) return;
@@ -6484,7 +6583,7 @@ const eynsPush = (() => {
       document.getElementById('co-payee').value = x.supplierId ? '' : x.payee;
       const cat = document.getElementById('co-category');
       if ([...cat.options].some(o => o.value === x.category)) cat.value = x.category;
-      renderChips('co-lines');
+      renderChips('co-lines'); coStepsRefresh();
       const amt = document.getElementById('co-amount'); amt.focus(); amt.select();
     }
 
@@ -9179,6 +9278,7 @@ const eynsPush = (() => {
 
       const lines = readLines('co-lines');
       if (lines.length) { const le = checkLines(lines); if (le) { showToast(le, 'warning'); return; } }
+      const commit = () => {
       const entry = {
         id: localId('PUR'),
         lines,
@@ -9200,11 +9300,21 @@ const eynsPush = (() => {
       pushToGoogleSheets('Cash_Out_Log', entry);
 
       document.getElementById('form-drawer-purchase').reset();
+      document.getElementById('co-source').value = 'Cash Drawer'; _coOther = false; _coItemsShown = false;
       coSplitToggle(); coMoreToggle(false);
       resetLineEditors();
-      renderSupplierPickers(); renderQuickBuys();
+      renderSupplierPickers(); renderQuickBuys(); coStepsRefresh();
       renderCashOutTable();
-      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}`);
+      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}` + (!splitOn && !lines.length && GOODS_CATS.includes(canonCat(category)) ? '. No items listed.' : ''));
+      };
+      // Goods with no items listed: ask first. The items editor is opened so the staff can go straight back to it.
+      if (!splitOn && !lines.length && GOODS_CATS.includes(canonCat(category))) {
+        _coItemsShown = true; coStepsRefresh();
+        const w = document.getElementById('co-items-wrap'); if (w) { w.scrollIntoView({ block: 'center', behavior: 'smooth' }); w.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => w.classList.remove('ring-4', 'ring-amber-400'), 2200); }
+        showConfirmDialog('You did not list the items', 'Listing what you bought keeps Inventory and costs correct. Tap Cancel to go back and list them. Tap Confirm only if you really cannot, and the owner will see this purchase marked "no items listed".', commit);
+        return;
+      }
+      commit();
     }
 
     function submitCashBoxInflow(event) {
@@ -9391,7 +9501,8 @@ const eynsPush = (() => {
           badge: p.category,
           badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/70',
           title: p.payee,
-          notes: p.notes,
+          notes: [purItemsText(p), p.notes].filter(Boolean).map(escHtml).join(' · '),
+          noItems: purNoItems(p),
           impact: p.source === 'Cash Drawer' ? '- Cash Box' : p.source,
           impactClass: p.source === 'Cash Drawer' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-800',
           amount: p.amount,
@@ -9418,6 +9529,7 @@ const eynsPush = (() => {
             </span>
             <p class="font-bold text-slate-900">${r.title}</p>
             ${r.notes ? `<p class="text-[11px] text-slate-500 mt-0.5">${r.notes}</p>` : ''}
+            ${r.noItems ? `<p class="text-[11px] font-bold text-rose-700 mt-0.5"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No items listed</p>` : ''}
             ${r.voided ? `<p class="text-[11px] font-bold text-rose-700 mt-0.5">VOIDED: ${escHtml(r.voidReason || '')}</p>` : ''}
           </td>
           <td class="py-3 px-4 align-top">
@@ -10369,7 +10481,7 @@ const eynsPush = (() => {
       for (let attempt = 0; attempt < 3; attempt++) {
         let approval = null;
         if (currentRole !== 'owner') {
-          const ap = await askCredentials({ title: 'Owner approval needed', note: `Bill event ${e.id}: ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `Bill event ${e.id}: type the void password. No password? Ask the owner for a one-time approval code.`, needName: false, pinLabel: 'Void password (or approval code)', cancelable: true });
           if (!ap) { showToast('Cancelled. Nothing was posted.', 'warning'); return; }
           approval = { code: String(ap.pin || '').trim() };
         }
@@ -10455,7 +10567,7 @@ const eynsPush = (() => {
       for (let attempt = 0; attempt < 3; attempt++) {
         let approval = null;
         if (currentRole !== 'owner') {
-          const ap = await askCredentials({ title: 'Owner approval needed', note: `Void ${c.id} (${formatPHP(c.amount)}): ask the owner for an approval code. The owner gets it on their own device (Approval code button) and reads it out. It works once.`, needName: false, pinLabel: 'Approval code (6 digits)', cancelable: true });
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `Void ${c.id} (${formatPHP(c.amount)}): type the void password. No password? Ask the owner for a one-time approval code.`, needName: false, pinLabel: 'Void password (or approval code)', cancelable: true });
           if (!ap) { showToast('Cancelled. Nothing was changed.', 'warning'); return; }
           approval = { code: String(ap.pin || '').trim() };
         }
@@ -11723,30 +11835,24 @@ const eynsPush = (() => {
       };
       const strike = t => t.voided ? 'text-decoration:line-through;color:#666;' : '';
       const tot = (arr, kind) => T(sum(arr.filter(t => !t.voided), t => kind === 'cash' ? payAmt(t, 'Cash', roomReceivedNow) : kind === 'dig' ? payAmt(t, isDigital, roomReceivedNow) : (isChargedMethod(t.paymentMethod) ? receivedNow(t) : 0)));
-      const take = block('Take Outs', ['Items', 'Cash', 'Gcash', 'A/R / Room'],
-        takeouts.map(t => `<tr>${cell(escHtml(t.id) + ' ' + escHtml(t.detail), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
-        ['Total', tot(takeouts, 'cash'), tot(takeouts, 'dig'), tot(takeouts, 'ar')], 12);
-      const salesBlock = block('Sales', ['OR# (OS / SI)', 'Particular', 'Cash', 'Gcash', 'A/R / Room'],
-        regular.map(t => `<tr>${cell(escHtml(t.id), false, strike(t))}${cell(escHtml(t.source === 'Collection Settlement' ? 'Catering: ' + t.detail : (t.backEntry ? 'Past bill (' + t.backKind + '): ' : '') + (t.arAccount || t.detail || t.subType)) + hotelFoodNote(t), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
-        ['Total', '', tot(regular, 'cash'), tot(regular, 'dig'), tot(regular, 'ar')], 12);
+      // One Sales list. The OS number is always there; the SI number sits beside it once an invoice is attached (at the sale or added later).
+      const osOf = t => t.osNumber || (String(t.id).includes(' / ') ? String(t.id).split(' / ')[0] : (/^SI/i.test(String(t.id)) ? '' : String(t.id)));
+      const siOf = t => t.siNumber || (t.laterSi && t.laterSi.number) || (String(t.id).includes(' / ') ? String(t.id).split(' / ')[1] : (/^SI/i.test(String(t.id)) ? String(t.id) : ''));
+      const salesBlock = block('Sales', ['OS #', 'SI #', 'Particular', 'Cash', 'Gcash', 'A/R / Room'],
+        sales.map(t => `<tr>${cell(escHtml(osOf(t)), false, strike(t))}${cell(escHtml(siOf(t)), false, strike(t))}${cell(escHtml(t.source === 'Collection Settlement' ? 'Catering: ' + t.detail : (t.backEntry ? 'Past bill (' + t.backKind + '): ' : '') + (t.arAccount || t.detail || t.subType)) + hotelFoodNote(t), false, strike(t))}${cell(amt(t, 'cash'), true)}${cell(amt(t, 'dig'), true)}${cell(amt(t, 'ar'), true)}</tr>`),
+        ['Total', '', '', tot(sales, 'cash'), tot(sales, 'dig'), tot(sales, 'ar')], 14);
 
-      // Purchases, grouped by type with a subtotal for each
+      // Purchases: what was bought, one line per entry. The type, supplier and receipt are in the Full detail print.
       const pur = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided);
       const isBank = c => /gcash|bank/i.test(String(c.source || ''));
-      const groups = {};
-      pur.forEach(c => purParts(c).forEach(q => { const k = q.cat || 'Uncategorised'; (groups[k] = groups[k] || []).push(purParts(c).length > 1 ? Object.assign({}, c, { amount: q.amt, notes: (c.notes || '') + ' [split receipt]' }) : c); }));
-      const purRows = [];
-      Object.keys(groups).forEach(k => {
-        const g = groups[k];
-        purRows.push(`<tr style="background:#f3f3f3;font-weight:700">${cell(escHtml(k))}${cell(T(sum(g.filter(c => !isBank(c)), c => c.amount)), true)}${cell(T(sum(g.filter(isBank), c => c.amount)), true)}</tr>`);
-        g.forEach(c => purRows.push(`<tr>${cell('&nbsp;&nbsp;' + escHtml(c.payee || c.notes || '') + (c.ref ? ' (' + escHtml(c.ref) + ')' : ''))}${cell(isBank(c) ? '' : T(c.amount), true)}${cell(isBank(c) ? T(c.amount) : '', true)}</tr>`));
-      });
-      const purBlock = block('Purchases (by type)', ['Items', 'Cash box', 'Gcash / Bank'], purRows,
-        ['Total', T(sum(pur.filter(c => !isBank(c)), c => c.amount)), T(sum(pur.filter(isBank), c => c.amount))], 12);
+      const purBlock = block('Purchases', ['Items bought', 'Cash box', 'Gcash / Bank'],
+        pur.map(c => `<tr>${cell(purDescription(c))}${cell(isBank(c) ? '' : T(c.amount), true)}${cell(isBank(c) ? T(c.amount) : '', true)}</tr>`),
+        ['Total', T(sum(pur.filter(c => !isBank(c)), c => c.amount)), T(sum(pur.filter(isBank), c => c.amount))], 14);
+      const nNoItems = pur.filter(purNoItems).length;
 
       return `<div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:6px">${cashBox}${arPayBlock}${chargesBlock}${cashOutBlock}${colsBlock}${advBlock}</div>
-        <div style="display:grid;grid-template-columns:1.05fr 1.6fr 0.9fr;gap:6px;margin-top:6px">${take}${salesBlock}${purBlock}</div>
-        <p style="font-size:9px;color:#555;margin-top:3px">Same blocks as the handwritten daily sheet. Card payments are shown under Gcash. Charged-to-employee sales are listed under Charges.${nVoidedDay ? ' ' + nVoidedDay + ' voided or edited entr' + (nVoidedDay === 1 ? 'y is' : 'ies are') + ' not listed here. See the Void History.' : ''}</p>`;
+        <div style="display:grid;grid-template-columns:2.3fr 1fr;gap:6px;margin-top:6px">${salesBlock}${purBlock}</div>
+        <p style="font-size:9px;color:#555;margin-top:3px">Same blocks as the handwritten daily sheet. Sales that are order slip only have no SI #. Card payments are shown under Gcash. Charged-to-employee sales are listed under Charges.${nNoItems ? ' <b>' + nNoItems + ' purchase' + (nNoItems === 1 ? ' has' : 's have') + ' no items listed.</b>' : ''}${nVoidedDay ? ' ' + nVoidedDay + ' voided or edited entr' + (nVoidedDay === 1 ? 'y is' : 'ies are') + ' not listed here. See the Void History.' : ''}</p>`;
     }
 
     function purchaseBreakdown(targetDate) {
@@ -11757,8 +11863,8 @@ const eynsPush = (() => {
       const direct = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided && !c.billId);
       const bills = liveBills().filter(b => b.date === targetDate);
       const billParts = bills.flatMap(b => purParts(b).map(q => Object.assign({}, b, { category: q.cat, amount: q.amt })));
-      const items = direct.flatMap(c => purParts(c).map(q => Object.assign({}, c, { category: q.cat, amount: q.amt }))).map(c => ({ id: c.id, cat: canonCat(c.category) || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || 'No payee') + (c.supplierId ? '' : (catNeedsSupplier(c.category) ? ' (not on supplier list)' : '')), sid: c.supplierId, notes: c.notes || '', ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', cash: isBank(c) ? 0 : Number(c.amount) || 0, bank: isBank(c) ? Number(c.amount) || 0 : 0, credit: 0 }))
-        .concat(billParts.map(b => ({ id: b.id, cat: canonCat(b.category) || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), sid: b.supplierId, notes: b.notes || '', ref: b.invoiceNo || '', from: 'On credit (bill)', cash: 0, bank: 0, credit: Number(b.amount) || 0 })));
+      const items = direct.flatMap(c => purParts(c).map((q, qi) => Object.assign({}, c, { category: q.cat, amount: q.amt, _itemsText: qi === 0 ? (purItemsText(c) || (purNoItems(c) ? '(no items listed)' : '')) : '(see the first part)' }))).map(c => ({ id: c.id, itemsText: c._itemsText || '', cat: canonCat(c.category) || 'Uncategorised', who: supplierNameOf(c.supplierId, c.payee || 'No payee') + (c.supplierId ? '' : (catNeedsSupplier(c.category) ? ' (not on supplier list)' : '')), sid: c.supplierId, notes: c.notes || '', ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', cash: isBank(c) ? 0 : Number(c.amount) || 0, bank: isBank(c) ? Number(c.amount) || 0 : 0, credit: 0 }))
+        .concat(billParts.map(b => ({ id: b.id, itemsText: purItemsText(b), cat: canonCat(b.category) || 'Uncategorised', who: supplierNameOf(b.supplierId, b.supplierName), sid: b.supplierId, notes: b.notes || '', ref: b.invoiceNo || '', from: 'On credit (bill)', cash: 0, bank: 0, credit: Number(b.amount) || 0 })));
       if (!items.length) return `<p class="text-[11px] text-slate-500">No purchases or bills for ${escHtml(targetDate)}.</p>`;
       const F = formatPHP;
       const tot = a => ({ n: a.length, cash: a.reduce((x, i) => x + i.cash, 0), bank: a.reduce((x, i) => x + i.bank, 0), credit: a.reduce((x, i) => x + i.credit, 0) });
@@ -11773,11 +11879,11 @@ const eynsPush = (() => {
       // by supplier (supplier and utility payments)
       const bySup = {}; items.filter(i => catNeedsSupplier(i.cat)).forEach(i => (bySup[i.who] = bySup[i.who] || []).push(i));
       const supRows = Object.entries(bySup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
-      const detail = items.slice().sort((a, b) => a.cat.localeCompare(b.cat)).map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.cat)}</td><td class="${td}">${escHtml(i.who)}${i.sid ? ' <span class="font-mono">' + escHtml(i.sid) + '</span>' : ''}</td><td class="${td}">${escHtml(i.notes)}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.cash + i.bank + i.credit)}</td></tr>`).join('');
+      const detail = items.slice().sort((a, b) => a.cat.localeCompare(b.cat)).map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.cat)}</td><td class="${td}">${escHtml(i.who)}${i.sid ? ' <span class="font-mono">' + escHtml(i.sid) + '</span>' : ''}</td><td class="${td}">${escHtml([i.itemsText, i.notes].filter(Boolean).join(' · '))}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.cash + i.bank + i.credit)}</td></tr>`).join('');
       return `<p class="font-bold text-[10px] mb-1">By group (purchases incurred today; payments on earlier bills are in section 12)</p><table class="w-full text-[10px] border-collapse">${colHeads('Group')}<tbody>${groupRows}</tbody></table>
         <p class="font-bold text-[10px] mt-2 mb-1">By type</p><table class="w-full text-[10px] border-collapse">${colHeads('Type of purchase')}<tbody>${typeRows}</tbody></table>
         ${supRows ? `<p class="font-bold text-[10px] mt-2 mb-1">Supplier and utility payments, by supplier</p><table class="w-full text-[10px] border-collapse">${colHeads('Supplier')}<tbody>${supRows}</tbody></table>` : ''}
-        <p class="font-bold text-[10px] mt-2 mb-1">Each purchase and bill</p><table class="w-full text-[10px] border-collapse">${heads(['No.', 'Type', 'Paid to', 'Notes', 'Receipt / invoice', 'Paid from', 'Amount'])}<tbody>${detail}</tbody></table>`;
+        <p class="font-bold text-[10px] mt-2 mb-1">Each purchase and bill</p><table class="w-full text-[10px] border-collapse">${heads(['No.', 'Type', 'Paid to', 'Items bought / notes', 'Receipt / invoice', 'Paid from', 'Amount'])}<tbody>${detail}</tbody></table>`;
     }
 
     // Section 12: supplier bills received, payments made on bills, and what is still owed at the end of the day.
