@@ -671,6 +671,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
           <button onclick="openReservationLog()" class="px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold">Reservation log</button>
+          <button onclick="openHotelSi()" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold">Invoice for hotel sales</button>
           <button onclick="openHeldDeposits()" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-bold">Held deposits check</button>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#2F7D5A]"></span> Available</span>
           <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#B26E06]"></span> Occupied</span>
@@ -1572,7 +1573,7 @@
 
   <!-- 2. HOTEL GUEST FOLIO & CHECK-OUT MODAL -->
   <div id="folio-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[90vh]">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[94vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
         <div>
           <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">In-House Guest Folio (Service Invoice on Check-Out)</span>
@@ -1583,8 +1584,10 @@
         </button>
       </div>
 
-      <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+      <div class="p-4 overflow-y-auto space-y-3 text-xs flex-1">
         <input type="hidden" id="folio-room-number" />
+        <div class="grid grid-cols-1 md:grid-cols-[1.1fr_1fr] gap-4 items-start">
+          <div class="space-y-3 order-2 md:order-1 min-w-0">
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-stone-50 p-3 rounded-xl border border-stone-200">
           <div>
@@ -1606,8 +1609,8 @@
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Itemized Folio Statement</h4>
+          <div class="flex flex-wrap items-center gap-y-1.5 mb-2">
+            <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mr-auto pr-2">Itemized Folio Statement</h4>
             <button type="button" onclick="printRoomPortfolioInHouse()" class="text-[11px] font-bold text-slate-800 bg-white hover:bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-300 transition mr-1"><i class="fa-solid fa-print"></i> Portfolio</button>
             <button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1">+ Extend stay</button>
             <button type="button" onclick="shortenRoomStay()" class="text-[11px] font-bold text-rose-900 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition mr-1" title="Owner only">Leave early</button>
@@ -1620,9 +1623,9 @@
               + Add Restaurant Order
             </button>
           </div>
-          <div class="border border-stone-200 rounded-xl overflow-hidden">
+          <div class="border border-stone-200 rounded-xl overflow-auto max-h-[34vh] md:max-h-[46vh]">
             <table class="w-full text-left border-collapse">
-              <thead>
+              <thead class="sticky top-0">
                 <tr class="bg-stone-100 text-[10px] uppercase text-slate-600 border-b border-stone-200">
                   <th class="py-2 px-3">Description</th>
                   <th class="py-2 px-3">Ref / Details</th>
@@ -1634,6 +1637,8 @@
           </div>
         </div>
 
+          </div>
+          <div id="folio-act-col" class="space-y-3 order-1 md:order-2 min-w-0">
         <div class="bg-stone-50 p-3.5 rounded-xl border border-stone-200 space-y-1.5">
           <div class="flex justify-between text-slate-600">
             <span>Total Folio Charges (Room + Restaurant)</span>
@@ -1685,6 +1690,8 @@
               </button>
             </div>
             <div class="mt-1.5"><input type="text" id="folio-office-input" list="office-list" maxlength="60" placeholder="Office / department (optional), e.g. Mayor's Office" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div>
+          </div>
+        </div>
           </div>
         </div>
       </div>
@@ -1800,7 +1807,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-85</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-88</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2381,6 +2388,30 @@
         <button type="button" data-close onclick="closeModal('held-dep-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-xs font-bold">Close</button>
       </div>
       <div id="held-dep-body" class="p-4 overflow-auto text-xs space-y-3"></div>
+    </div>
+  </div>
+  <div id="hotel-si-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-stone-200">
+      <div class="bg-emerald-900 text-white px-5 py-3.5 flex items-start justify-between gap-3 sticky top-0 z-10">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Invoice for hotel sales</h3><p class="text-[11px] text-emerald-200">For a guest who asks for a Service Invoice, even after check-out</p></div>
+        <button type="button" data-close onclick="closeModal('hotel-si-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-slate-600">Tick the hotel sales the guest wants an invoice for. They were already counted as sales, so an invoice for the <b>same amount or less</b> adds no sales and no cash: it only attaches the invoice number. An invoice for <b>more</b> than the sales ticked charges <b>12% of the whole invoice</b>.</p>
+        <input id="hsi-q" type="search" oninput="hsiRender()" placeholder="Search guest, room number or OS number" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
+        <div id="hsi-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+        <div id="hsi-mode-box" class="hidden rounded-xl bg-stone-50 border border-stone-200 p-2.5 space-y-1.5">
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="hsi-mode" value="one" checked onchange="hsiRecalc(true)" class="accent-emerald-800" /> One invoice for everything ticked</label>
+          <label class="flex items-center gap-2 font-bold text-slate-700"><input type="radio" name="hsi-mode" value="each" onchange="hsiRecalc(true)" class="accent-emerald-800" /> A separate invoice for each sale</label>
+        </div>
+        <div id="hsi-amt-box" class="hidden rounded-xl bg-stone-50 border border-stone-200 p-2.5 space-y-1.5">
+          <label for="hsi-amt" class="block font-bold text-slate-700">Amount on the invoice (&#8369;)</label>
+          <input id="hsi-amt" type="number" min="0" step="0.01" oninput="hsiRecalc(false)" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono font-bold text-sm" />
+          <div id="hsi-calc" class="text-[11px] leading-snug text-slate-600"></div>
+          <div id="hsi-vat-pay" class="hidden"><label for="hsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="hsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option>GCash</option><option>Card</option></select></div>
+        </div>
+        <button type="button" id="hsi-go" onclick="hotelSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
+      </div>
     </div>
   </div>
   <div id="folio-si-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
@@ -8224,11 +8255,11 @@ const eynsPush = (() => {
       else if (amt < total) calc.innerHTML = `Lower than the payments ticked (${formatPHP(total)}). Allowed, nothing extra to collect.`;
       else { const v = siVatOn(amt); pay.classList.remove('hidden'); calc.innerHTML = `<b class="text-rose-700">Higher</b> than the payments ticked (${formatPHP(total)}). Charge <b>12% of the whole invoice</b>: 12% of ${formatPHP(amt)} = <b class="font-mono text-rose-700">${formatPHP(v)}</b> to collect now. It is added to sales.`; }
     }
-    function postInvoiceVat(room, si, invAmt, vat, method, osIds) {
+    function postInvoiceVat(room, si, invAmt, vat, method, osIds, detailOverride) {
       const g = room.guest, today = getTodayDateStr();
       const tx = {
         id: `${si}-VAT`, osNumber: '', siNumber: si, siTyped: true, date: today, time: getCurrentTimeStr(), source: 'Hotel', subType: 'Invoice VAT 12%',
-        salesClassification: 'Sales (OS + Service Invoice)', detail: `Room ${room.number} — ${g.name} (12% on ${si})`,
+        salesClassification: 'Sales (OS + Service Invoice)', detail: `${detailOverride || ('Room ' + room.number + ' — ' + g.name)} (12% on ${si})`,
         items: [{ name: `12% on invoice ${si} (${formatPHP(invAmt)}), more than slip ${osIds.join(', ')}`, qty: 1, price: vat }],
         roomRevenue: 0, roomFoodRevenue: 0, foodSettled: 0, depositPaid: 0, grossAmount: vat, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: vat,
         paymentMethod: method, refNumber: '', arAccount: '', arStatus: 'Paid', roomNumber: room.number, invoiceAmount: invAmt, vatOfOs: osIds.join(','), cashier: appState.cashier
@@ -8286,6 +8317,91 @@ const eynsPush = (() => {
       try { renderSalesSummary(); } catch (e) {}
       if (room.guest) openFolioModal(room);
       const htmls = made.map(m => guestFolioReceiptHtml({ id: m.si, siNumber: m.si, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: `Room ${room.number} — ${g.name}`, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: m.vat > 0 ? m.method : 'Paid earlier', cashier: appState.cashier, invoiceAmount: m.vat > 0 ? m.amt : 0, vatAmount: m.vat }));
+      showPrintPreviewModal(`Service Invoice — ${made.map(m => m.si).join(', ')}`, htmls.join('<div style="page-break-after:always;border-top:2px dashed #999;margin:14px 0"></div>'), 'max-w-[440px]');
+      const vatMade = made.filter(m => m.vat > 0);
+      showToast(vatMade.length ? `${made.map(m => m.si).join(', ')} issued. The invoice is higher, so 12% (${vatMade.map(m => formatPHP(m.vat)).join(' + ')}) was collected and added to sales.` : `${made.map(m => m.si).join(', ')} issued. No sales or cash were added: the sales were already counted.`);
+      setTimeout(prefetchNumbers, 400);
+    }
+
+    // ---- Invoice for hotel sales: add a Service Invoice to any hotel sales, one each or one for several (also after check-out) ----
+    // Same rules as the room folio: same amount or lower adds nothing; higher charges 12% of the whole invoice.
+    const hsiGuestOf = t => String(t.detail || t.id).replace(/\s*\(.*$/, '').trim();
+    function hsiBase(t) { return !!t && t.source === 'Hotel' && !t.voided && t.subType !== 'Invoice VAT 12%' && !/-VAT$/.test(String(t.id)) && canIssueSiLater(t); }
+    function hsiDone(t) { return !!t && t.source === 'Hotel' && !t.voided && t.subType !== 'Invoice VAT 12%' && !/-VAT$/.test(String(t.id)) && !/^(Employee Charge|Room Charge)$/.test(t.paymentMethod || '') && !!(t.siNumber || (t.laterSi && t.laterSi.number)); }
+    function hsiPool(withDone) {
+      const q = String((document.getElementById('hsi-q') || {}).value || '').trim().toLowerCase();
+      const cut = new Date(Date.now() - 120 * 86400000); const cutS = cut.getFullYear() + '-' + String(cut.getMonth() + 1).padStart(2, '0') + '-' + String(cut.getDate()).padStart(2, '0');
+      return (appState.transactions || []).filter(t => (hsiBase(t) || (withDone && hsiDone(t))) && (q ? [t.id, t.osNumber, t.detail, t.roomNumber ? 'room ' + t.roomNumber : ''].join(' ').toLowerCase().includes(q) : String(t.date) >= cutS))
+        .sort((a, b) => String(b.date + ' ' + (b.time || '')).localeCompare(String(a.date + ' ' + (a.time || ''))));
+    }
+    function hsiChecked() { return [...document.querySelectorAll('#hsi-list .hsi-pick:checked')].map(c => c.dataset.tx); }
+    function openHotelSi() {
+      const q = document.getElementById('hsi-q'); if (q) q.value = '';
+      document.querySelector('input[name="hsi-mode"][value="one"]').checked = true;
+      hsiRender(); openModal('hotel-si-modal');
+    }
+    function hsiRender() {
+      const keep = new Set(hsiChecked()); const pool = hsiPool(true); const box = document.getElementById('hsi-list');
+      if (!pool.length) { box.innerHTML = '<p class="p-4 text-center text-slate-400">No hotel sales waiting for an invoice. Try a guest name or room number.</p>'; hsiRecalc(true); return; }
+      const groups = new Map(); pool.slice(0, 120).forEach(t => { const k = hsiGuestOf(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+      box.innerHTML = [...groups].map(([k, arr]) => `<div class="border border-stone-200 rounded-xl overflow-hidden"><p class="px-3 py-1.5 bg-stone-100 font-extrabold text-slate-800 truncate">${escHtml(k)}</p>${arr.map(t => `${hsiDone(t) ? `<div class="flex items-center gap-2 px-3 py-2 border-t border-stone-100 bg-stone-50 text-slate-400"><span class="w-4 h-4 shrink-0 text-center text-emerald-700"><i class="fa-solid fa-check"></i></span><span class="flex-1 min-w-0"><b class="font-mono">${escHtml(String(t.osNumber || t.id))}</b> <span>${escHtml(t.subType || 'Hotel')} · ${escHtml(t.date)}</span> <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${escHtml(t.siNumber || t.laterSi.number)} issued</span></span><span class="font-mono">${formatPHP(t.netAmount)}</span></div>` : `<label class="flex items-center gap-2 px-3 py-2 border-t border-stone-100 cursor-pointer"><input type="checkbox" class="hsi-pick w-4 h-4 accent-emerald-800" data-tx="${escHtml(t.id)}" ${keep.has(t.id) ? 'checked' : ''} /><span class="flex-1 min-w-0"><b class="font-mono">${escHtml(t.id)}</b> <span class="text-slate-500">${escHtml(t.subType || 'Hotel')} · ${escHtml(t.date)} · ${escHtml(t.paymentMethod || '')}${t.paymentMethod === 'Charge / A/R' ? ' · unpaid' : ''}</span> <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">no SI yet</span></span><span class="font-mono font-bold">${formatPHP(t.netAmount)}</span></label>`}`).join('')}</div>`).join('');
+      document.querySelectorAll('#hsi-list .hsi-pick').forEach(c => c.addEventListener('change', () => hsiRecalc(true)));
+      hsiRecalc(true);
+    }
+    function hsiPicked() {
+      const ids = hsiChecked(); const txs = ids.map(id => appState.transactions.find(t => t.id === id)).filter(hsiBase);
+      return { txs, total: scR2(txs.reduce((a, t) => a + (Number(t.netAmount) || 0), 0)), guests: new Set(txs.map(hsiGuestOf)) };
+    }
+    function hsiRecalc(reset) {
+      const each = (document.querySelector('input[name="hsi-mode"]:checked') || {}).value === 'each';
+      const { txs, total, guests } = hsiPicked();
+      document.getElementById('hsi-mode-box').classList.toggle('hidden', txs.length < 2);
+      const box = document.getElementById('hsi-amt-box'), inp = document.getElementById('hsi-amt'), calc = document.getElementById('hsi-calc'), pay = document.getElementById('hsi-vat-pay');
+      const single = each || txs.length < 2 ? txs.length === 1 : true;
+      box.classList.toggle('hidden', !txs.length || (each && txs.length > 1));
+      if (reset) inp.value = total ? total.toFixed(2) : '';
+      pay.classList.add('hidden');
+      if (!txs.length || (each && txs.length > 1)) { calc.textContent = ''; return; }
+      if (!each && guests.size > 1) { calc.innerHTML = '<b class="text-rose-700">These are different guests.</b> One invoice can cover one guest only. Tick one guest, or choose a separate invoice for each sale.'; return; }
+      const amt = scR2(parseFloat(inp.value) || 0);
+      if (!(amt > 0)) { calc.textContent = 'Type the amount printed on the invoice.'; return; }
+      if (Math.abs(amt - total) < 0.005) calc.innerHTML = `Same as the sales ticked (${formatPHP(total)}). Nothing to collect.`;
+      else if (amt < total) calc.innerHTML = `Lower than the sales ticked (${formatPHP(total)}). Allowed, nothing extra to collect.`;
+      else { const v = siVatOn(amt); pay.classList.remove('hidden'); calc.innerHTML = `<b class="text-rose-700">Higher</b> than the sales ticked (${formatPHP(total)}). Charge <b>12% of the whole invoice</b>: 12% of ${formatPHP(amt)} = <b class="font-mono text-rose-700">${formatPHP(v)}</b> to collect now. It is added to sales.`; }
+    }
+    async function hotelSiIssue() {
+      if (!tapLock('hotel-si', 3000)) return;
+      const { txs, total, guests } = hsiPicked();
+      if (!txs.length) { showToast('Tick at least one sale.', 'warning'); return; }
+      const each = (document.querySelector('input[name="hsi-mode"]:checked') || {}).value === 'each' && txs.length > 1;
+      if (!each && guests.size > 1) { showToast('One invoice can cover one guest only. Tick one guest, or choose a separate invoice for each sale.', 'warning'); return; }
+      let typedAmt = null, vatMethod = 'Cash';
+      if (!each) {
+        typedAmt = scR2(parseFloat(document.getElementById('hsi-amt').value) || 0);
+        if (!(typedAmt > 0)) { showToast('Type the amount printed on the invoice.', 'warning'); return; }
+        vatMethod = document.getElementById('hsi-vat-method').value;
+        if (typedAmt > total + 0.004 && !requireTill()) return;
+      }
+      const groups = each ? txs.map(t => [t]) : [txs];
+      const made = []; let cancelled = false;
+      for (const grp of groups) {
+        const grpTotal = scR2(grp.reduce((a, t) => a + (Number(t.netAmount) || 0), 0));
+        const amt = typedAmt !== null ? typedAmt : grpTotal;
+        const vat = amt > grpTotal + 0.004 ? siVatOn(amt) : 0;
+        const guest = hsiGuestOf(grp[0]);
+        const r = await askSiNumber({ title: `Service Invoice for ${guest} (${grp.map(t => t.id).join(', ')})`, amount: amt });
+        if (!r || !r.si) { cancelled = true; break; }
+        const ok = grp.filter(hsiBase);   // may have changed while the number was being typed
+        if (!ok.length) continue;
+        ok.forEach(t => attachRoomSi(t, r.si, typedAmt !== null ? amt : undefined));
+        if (vat > 0) postInvoiceVat({ number: ok[0].roomNumber || '' }, r.si, amt, vat, vatMethod, ok.map(t => t.id), guest);
+        made.push({ si: r.si, n: ok.length, amt, vat, method: vatMethod, guest });
+      }
+      if (!made.length) { if (cancelled) showToast('Cancelled. Nothing was changed.', 'warning'); return; }
+      saveAppState(); closeModal('hotel-si-modal');
+      try { renderSalesSummary(); } catch (e) {}
+      try { renderRoomRack(); } catch (e) {}
+      const htmls = made.map(m => guestFolioReceiptHtml({ id: m.si, siNumber: m.si, source: 'Hotel', date: getTodayDateStr(), time: getCurrentTimeStr(), detail: m.guest, items: [], netAmount: 0, foodSettled: 0, depositPaid: 0, paymentMethod: m.vat > 0 ? m.method : 'Paid earlier', cashier: appState.cashier, invoiceAmount: m.vat > 0 ? m.amt : 0, vatAmount: m.vat }));
       showPrintPreviewModal(`Service Invoice — ${made.map(m => m.si).join(', ')}`, htmls.join('<div style="page-break-after:always;border-top:2px dashed #999;margin:14px 0"></div>'), 'max-w-[440px]');
       const vatMade = made.filter(m => m.vat > 0);
       showToast(vatMade.length ? `${made.map(m => m.si).join(', ')} issued. The invoice is higher, so 12% (${vatMade.map(m => formatPHP(m.vat)).join(' + ')}) was collected and added to sales.` : `${made.map(m => m.si).join(', ')} issued. No sales or cash were added: the sales were already counted.`);
