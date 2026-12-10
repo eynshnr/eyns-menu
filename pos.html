@@ -1642,19 +1642,23 @@
           </div>
         </div>
 
-        <div id="folio-key-box" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-3">
-          <div class="flex justify-between items-baseline font-bold text-sky-900">
-            <span>Key deposit held (staff only)</span>
-            <span id="folio-key-amt" class="font-mono">₱0.00</span>
+        <div id="folio-key-box" class="hidden rounded-xl border-2 border-amber-500 bg-amber-50 p-3 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <i class="fa-solid fa-key text-amber-700 text-xl mt-0.5"></i>
+            <div class="min-w-0 flex-1">
+              <p class="font-extrabold text-amber-950 text-sm leading-tight">Ask the guest for the room key first</p>
+              <p class="text-[12px] text-amber-950 leading-snug mt-0.5">Key deposit held: <b id="folio-key-amt" class="font-mono">₱0.00</b>. It is given back <b>only when the key is handed back</b>. A lost or unreturned key means the hotel keeps it.</p>
+            </div>
           </div>
-          <p id="folio-key-meta" class="text-[11px] text-sky-900/70 mb-1.5"></p>
-          <label class="flex items-center gap-2 font-semibold text-sky-900 cursor-pointer">
-            <input type="checkbox" id="folio-key-returned" checked onchange="updateKeyRefundNote()" class="w-4 h-4 accent-sky-700" />
-            <span>Key returned: refund the deposit to the guest</span>
-          </label>
-          <p id="folio-key-note" class="text-[11px] font-semibold text-sky-900 mt-1 leading-snug"></p>
+          <p id="folio-key-meta" class="text-[11px] text-amber-900/80"></p>
+          <input type="checkbox" id="folio-key-returned" class="hidden" />
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="folio-key-yes" onclick="folioKeyChoose(true)" class="py-2.5 px-2 rounded-xl border-2 border-emerald-800 text-emerald-900 bg-white font-extrabold text-xs leading-tight">Key handed back<br/><span class="font-semibold text-[11px]">refund the deposit</span></button>
+            <button type="button" id="folio-key-no" onclick="folioKeyChoose(false)" class="py-2.5 px-2 rounded-xl border-2 border-rose-700 text-rose-800 bg-white font-extrabold text-xs leading-tight">Key NOT returned<br/><span class="font-semibold text-[11px]">hotel keeps the deposit</span></button>
+          </div>
+          <p id="folio-key-note" class="text-[11px] font-bold text-amber-950 leading-snug"></p>
         </div>
-        <div id="folio-key-none" class="hidden text-[11px] text-slate-500 px-1">No key deposit was taken for this stay. Nothing to refund.</div>
+        <div id="folio-key-none" class="hidden text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5"><i class="fa-solid fa-key mr-1"></i>No key deposit was taken for this stay. Still ask the guest to hand back the room key before they leave.</div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1789,7 +1793,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-81</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-82</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -7817,7 +7821,7 @@ const eynsPush = (() => {
                 <span class="text-slate-500">Folio Bal:</span>
                 <span class="font-mono font-extrabold text-amber-800">${formatPHP(balance)}</span>
               </div>
-              ${(Number(room.guest.keyDeposit) || 0) > 0 ? `<div class="flex justify-between text-[11px] rounded-md bg-sky-50 border border-sky-200 px-1.5 py-0.5"><span class="text-sky-900 font-semibold"><i class="fa-solid fa-key mr-1"></i>Key deposit to refund</span><span class="font-mono font-extrabold text-sky-900">${formatPHP(room.guest.keyDeposit)}</span></div>` : ''}
+              ${(Number(room.guest.keyDeposit) || 0) > 0 ? `<div class="flex justify-between text-[11px] rounded-md bg-amber-100 border border-amber-400 px-1.5 py-0.5"><span class="text-amber-950 font-bold"><i class="fa-solid fa-key mr-1"></i>Get the key back, then refund</span><span class="font-mono font-extrabold text-amber-950">${formatPHP(room.guest.keyDeposit)}</span></div>` : ''}
             </div>
           `;
         } else if (room.status === 'Reserved' && room.guest) {
@@ -8294,11 +8298,11 @@ const eynsPush = (() => {
       { const kb = document.getElementById('folio-key-box'), kd = Number(g.keyDeposit) || 0;
         kb.classList.toggle('hidden', !(kd > 0));
         document.getElementById('folio-key-none').classList.toggle('hidden', kd > 0);
-        document.getElementById('folio-key-returned').checked = true;
+        _folioKeyChoice = null; document.getElementById('folio-key-returned').checked = false;
         document.getElementById('folio-key-amt').textContent = formatPHP(kd);
         { const oc = (appState.collections || []).find(c => c.id === g.keyColId);
           document.getElementById('folio-key-meta').textContent = `Taken ${oc ? oc.date : (g.checkInDate || '')} by ${g.keyMethod || 'Cash'}. Not a sale, not part of the bill above, and never printed on the guest's papers.`; }
-        updateKeyRefundNote(); }
+        updateKeyRefundNote(); folioKeyStyle(); }
       { const t = document.getElementById('folio-si-toggle'); if (t) t.checked = folioIssueSI; setFolioSi(folioIssueSI); }
 
       openModal('folio-modal');
@@ -8309,10 +8313,27 @@ const eynsPush = (() => {
       folioIssueSI = !!on; try { localStorage.setItem('eyns_issue_si_room', on ? '1' : '0'); } catch (e) {}
       const l = document.getElementById('folio-checkout-label'); if (l) l.textContent = on ? 'Issue SI & Check-Out' : 'Check-Out (Order Slip only)';
     }
+    // The key choice has no default: the cashier must ask for the key and pick one before the guest can be checked out.
+    let _folioKeyChoice = null;
+    function folioKeyStyle() {
+      const y = document.getElementById('folio-key-yes'), n = document.getElementById('folio-key-no'); if (!y || !n) return;
+      const on = (el, c) => { el.classList.remove('bg-white', 'bg-emerald-800', 'bg-rose-700', 'text-white', 'text-emerald-900', 'text-rose-800'); if (c === 'y') el.classList.add('bg-emerald-800', 'text-white'); else if (c === 'n') el.classList.add('bg-rose-700', 'text-white'); else el.classList.add('bg-white', el === y ? 'text-emerald-900' : 'text-rose-800'); };
+      on(y, _folioKeyChoice === true ? 'y' : ''); on(n, _folioKeyChoice === false ? 'n' : '');
+    }
+    function folioKeyApply(v) { _folioKeyChoice = v; document.getElementById('folio-key-returned').checked = v === true; folioKeyStyle(); updateKeyRefundNote(); }
+    function folioKeyChoose(v) {
+      if (v === false) {
+        const roomNum = document.getElementById('folio-room-number').value; const room = appState.rooms.find(r => r.number === roomNum); const g = room && room.guest;
+        showConfirmDialog('Keep the key deposit?', `The guest did not hand back the key. ${formatPHP(g ? g.keyDeposit : 0)} is kept by the hotel and is not refunded. Is that right?`, () => folioKeyApply(false));
+        return;
+      }
+      folioKeyApply(true);
+    }
     function updateKeyRefundNote() {
       const roomNum = document.getElementById('folio-room-number').value; const room = appState.rooms.find(r => r.number === roomNum);
       const g = room && room.guest; const n = document.getElementById('folio-key-note'); if (!n || !g) return;
       const kd = Number(g.keyDeposit) || 0, ok = document.getElementById('folio-key-returned').checked;
+      if (_folioKeyChoice === null) { n.textContent = 'Pick one before you can check out.'; return; }
       n.textContent = ok ? `Refund ${formatPHP(kd)} to the guest (${g.keyMethod || 'Cash'}). ${(g.keyMethod || 'Cash') === 'Cash' ? 'Hand it back from the cash box; it was never counted as a sale.' : 'No cash box change.'}` : `Key not returned: ${formatPHP(kd)} is kept. It is recorded as kept and is still not a sale.`;
     }
 
@@ -8665,7 +8686,12 @@ const eynsPush = (() => {
         return;
       }
       const g = room.guest;
-      const keyReturned = !!(document.getElementById('folio-key-returned') && document.getElementById('folio-key-returned').checked);
+      if ((Number(g.keyDeposit) || 0) > 0 && _folioKeyChoice === null) {
+        showToast('Ask the guest for the room key, then tap "Key handed back" or "Key NOT returned" before checking out.', 'warning');
+        const kb = document.getElementById('folio-key-box'); if (kb) { kb.scrollIntoView({ block: 'center', behavior: 'smooth' }); kb.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => kb.classList.remove('ring-4', 'ring-amber-400'), 1800); }
+        return;
+      }
+      const keyReturned = _folioKeyChoice === true;
       let wantSi = !!folioIssueSI; let typedSi = '';
       const roomRevenueFull = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomRevenue = Math.max(0, roomRevenueFull - (g.billedRoom || 0)); // room already sold at check-in / extension is not billed twice
