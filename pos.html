@@ -1807,7 +1807,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-88</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-90</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2326,6 +2326,17 @@
           <button type="button" onclick="slipPrinterTest()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold">Send a test slip</button>
           <div id="slipprn-help" class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-sky-900 space-y-1"></div>
           <button type="button" id="slipprn-forget" onclick="slipForget()" class="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold">Choose the printer again</button>
+        </div>
+        <div id="slipprn-pc" class="hidden space-y-2.5">
+          <div class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-sky-900 space-y-1">
+            <p class="font-bold">Printing from a PC with the printer's Windows driver</p>
+            <p>1. In the slip preview, set <b>Paper</b> to <b>80 mm receipt printer</b>. It is remembered on this PC only.</p>
+            <p>2. In the print window: printer = the Xprinter, <b>Margins: Default</b>, <b>Scale: 100%</b>, <b>Headers and footers: off</b>.</p>
+            <p>3. In the printer's own preferences (Windows: Settings, Printers, the Xprinter, Printing preferences) set the paper to the <b>80 mm roll</b>. Pick the roll size your driver lists (for example 80 x 297 mm or "80mm Receipt").</p>
+            <p>4. Press the button below. Check that the <b>L</b> and <b>R</b> marks and the full box came out on the roll.</p>
+            <p>5. <b>One tap, no print window:</b> set the Xprinter as the Windows default printer. Right-click the Chrome shortcut, Properties, and at the end of the Target box add a space and <b>--kiosk-printing</b>. Close every Chrome window, then open the POS from that shortcut. Print Now then prints at once.</p>
+          </div>
+          <button type="button" onclick="printWindowTestSlip()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold">Print a test slip through the print window</button>
         </div>
         <button type="button" onclick="closeModal('slipprn-modal')" class="w-full py-2.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold">Done</button>
       </div>
@@ -6243,12 +6254,12 @@ const eynsPush = (() => {
     function billLinesNote() {
       const n = document.getElementById('bill-lines-note'); if (!n) return;
       const tot = readLines('bill-lines').reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('bill-amount').value) || 0;
-      n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? (amt > tot ? `Items total ${formatPHP(tot)}; ${formatPHP(amt - tot)} is not itemized (delivery fee, rounding, etc.).` : `Items total ${formatPHP(tot)}, which is more than the invoice amount ${formatPHP(amt)}. Check the prices.`) : '';
+      n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? (amt > tot ? `Items total ${formatPHP(tot)}. ${formatPHP(Math.abs(amt - tot))} ${amt > tot ? 'is not listed yet: add a line for it (for example Delivery fee).' : 'too much: the items come to more than the Amount Paid.'}` : `Items total ${formatPHP(tot)}, which is more than the invoice amount ${formatPHP(amt)}. Check the prices.`) : '';
     }
     function coLinesNote() {
       const n = document.getElementById('co-lines-note'); if (!n) return;
       const tot = readLines('co-lines').reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('co-amount').value) || 0;
-      n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? `Items total ${formatPHP(tot)}; ${formatPHP(amt - tot)} is not itemized (delivery fee, rounding, etc.).` : '';
+      n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? (amt > tot ? `Items total ${formatPHP(tot)}. ${formatPHP(amt - tot)} is not listed yet: add a line for it (for example Delivery fee).` : `Items total ${formatPHP(tot)}, which is ${formatPHP(tot - amt)} more than the Amount Paid.`) : '';
     }
     function ensureBlankLine(cid) { const c = document.getElementById(cid); if (c && !c.querySelector('.ln-row')) addLineRow(cid); }
     function resetLineEditors() { ['co-lines', 'rc-lines', 'bill-lines'].forEach(c => { const e = document.getElementById(c); if (e) e.innerHTML = ''; }); const a = document.getElementById('co-amount'); if (a) delete a.dataset.touched; const b = document.getElementById('bill-amount'); if (b) delete b.dataset.touched; ensureBlankLine('co-lines'); ensureBlankLine('bill-lines'); }
@@ -6546,6 +6557,7 @@ const eynsPush = (() => {
       const cat = canonCat(document.getElementById('co-category').value), split = document.getElementById('co-split-on').checked;
       const amt = parseFloat(document.getElementById('co-amount').value) || 0, supId = document.getElementById('co-supplier').value, src = document.getElementById('co-source').value;
       const miss = []; if (!cat && !split) miss.push('what it was for'); if (!(amt > 0)) miss.push('how much'); if (!split && catNeedsSupplier(cat) && !supId) miss.push('who you bought from');
+      { const nl = readLines('co-lines'); const goods = split ? coSplitParts().some(x => GOODS_CATS.includes(canonCat(x.category))) : GOODS_CATS.includes(cat); if (goods && !nl.length) miss.push('the items you bought'); }
       const tile = CO_TILES.find(t => t[1] === cat); const what = split ? 'A receipt with many kinds' : cat ? (tile ? tile[0] : cat) : '';
       const who = supId === '__unlisted' ? 'a supplier not on the list' : supId ? supplierNameOf(supId, '') : '';
       document.getElementById('co-summary').textContent = what || amt > 0 ? [amt > 0 ? formatPHP(amt) : '', what, who ? 'from ' + who : '', src === 'GCash / Bank' ? 'paid by GCash / bank' : 'paid from the cash box'].filter(Boolean).join(' · ') : 'Nothing entered yet.';
@@ -9394,6 +9406,14 @@ const eynsPush = (() => {
 
       const lines = readLines('co-lines');
       if (lines.length) { const le = checkLines(lines); if (le) { showToast(le, 'warning'); return; } }
+      // Goods must be itemised: what was bought, how many, the price. A total alone tells the owner nothing and breaks Inventory and costs.
+      const needsItems = splitOn ? splitParts.some(x => GOODS_CATS.includes(canonCat(x.category))) : GOODS_CATS.includes(canonCat(category));
+      const ringItems = () => { _coItemsShown = true; coStepsRefresh(); const w = document.getElementById('co-items-wrap'); if (w) { w.scrollIntoView({ block: 'center', behavior: 'smooth' }); w.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => w.classList.remove('ring-4', 'ring-amber-400'), 2200); } };
+      if (needsItems && !lines.length) { ringItems(); showToast('List what you bought first: the item, how many, and the price. A total alone is not enough.', 'warning'); return; }
+      if (lines.length) {
+        const itemsTotal = scR2(lines.reduce((a, l) => a + l.total, 0));
+        if (Math.abs(itemsTotal - amount) > 0.009) { ringItems(); showToast(`The items add up to ${formatPHP(itemsTotal)} but the Amount Paid is ${formatPHP(amount)}. Add a line for the difference (for example Delivery fee) or correct the amount.`, 'warning'); return; }
+      }
       const commit = () => {
       const entry = {
         id: localId('PUR'),
@@ -9421,15 +9441,8 @@ const eynsPush = (() => {
       resetLineEditors();
       renderSupplierPickers(); renderQuickBuys(); coStepsRefresh();
       renderCashOutTable();
-      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}` + (!splitOn && !lines.length && GOODS_CATS.includes(canonCat(category)) ? '. No items listed.' : ''));
+      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}` + (lines.length ? ` (${lines.length} item${lines.length > 1 ? 's' : ''})` : ''));
       };
-      // Goods with no items listed: ask first. The items editor is opened so the staff can go straight back to it.
-      if (!splitOn && !lines.length && GOODS_CATS.includes(canonCat(category))) {
-        _coItemsShown = true; coStepsRefresh();
-        const w = document.getElementById('co-items-wrap'); if (w) { w.scrollIntoView({ block: 'center', behavior: 'smooth' }); w.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => w.classList.remove('ring-4', 'ring-amber-400'), 2200); }
-        showConfirmDialog('You did not list the items', 'Listing what you bought keeps Inventory and costs correct. Tap Cancel to go back and list them. Tap Confirm only if you really cannot, and the owner will see this purchase marked "no items listed".', commit);
-        return;
-      }
       commit();
     }
 
@@ -12427,6 +12440,7 @@ const eynsPush = (() => {
       const c = document.getElementById('slipprn-cols'); if (c) c.value = String(slipCols());
       const a = document.getElementById('slipprn-auto'); if (a) a.checked = slipAuto();
       const m = document.getElementById('slipprn-more'); if (m) m.classList.toggle('hidden', slipDest() === 'window');
+      const pc = document.getElementById('slipprn-pc'); if (pc) pc.classList.toggle('hidden', slipDest() !== 'window');
       const h = document.getElementById('slipprn-help'); if (h) h.innerHTML = '<p class="font-bold">One-time setup on this tablet</p>' + (SLIP_HELP[slipDest()] || []).map((t, i) => `<p>${i + 1}. ${t}</p>`).join('');
       const f = document.getElementById('slipprn-forget'); if (f) f.classList.toggle('hidden', slipDest() === 'rawbt' || slipDest() === 'window');
       const l = document.getElementById('print-now-label'); if (l) l.textContent = _lastPrintKind !== 'receipt' ? 'Print on A4' : slipDest() !== 'window' ? 'Print to POS printer' : 'Print Now';
@@ -12583,8 +12597,10 @@ const eynsPush = (() => {
       const m = String((e && e.message) || e), n = e && e.name;
       if (m === 'nochannel') return 'That device has no print channel for the browser.';
       if (n === 'NotFoundError') return 'No printer was chosen, or none was found.';
-      if (n === 'SecurityError' || n === 'NotAllowedError') return 'The browser did not allow access to the printer. Press the print button yourself and allow it.';
-      if (n === 'NetworkError' || /claim|busy|in use/i.test(m)) return 'The printer is busy or used by another app. Close other printing apps, then unplug it and plug it in again.';
+      const onPc = !/Android|iPhone|iPad/i.test(navigator.userAgent || '');
+      const pcHint = onPc ? ' This is a PC: Windows already owns a printer that has its driver installed, so the browser cannot take it directly. Open More, Slip printer on this device, set "Slips print through" to the print window, and print through the Xprinter driver instead.' : '';
+      if (n === 'SecurityError' || n === 'NotAllowedError') return 'The browser did not allow access to the printer.' + (onPc ? pcHint : ' Press the print button yourself and allow it.');
+      if (n === 'NetworkError' || /claim|busy|in use|access denied/i.test(m)) return 'The printer is busy or used by another app.' + (onPc ? pcHint : ' Close other printing apps, then unplug it and plug it in again.');
       return m.slice(0, 140);
     }
     /** Sends the bytes by the chosen route. Throws if the printer could not be reached. Start it straight from a tap: the browser only shows its printer list after one. */
@@ -12593,7 +12609,7 @@ const eynsPush = (() => {
       if (d === 'usb') await usbSend(bytes, pick); else if (d === 'ble') await bleSend(bytes, pick); else if (d === 'rawbt') rawbtSend(bytes); else throw new Error('Choose how slips print first.');
     }
     function slipFailed(e) {
-      showConfirmDialog('The slip did not print', slipErrorText(e) + '\n\nPrint it with the tablet\'s print window instead?', () => { _lastPrintKind === 'receipt' && (paperMode === '80' ? printReceiptPicture() : printAsText()); });
+      showConfirmDialog('The slip did not print', slipErrorText(e) + '\n\nPrint it with the print window instead?', () => { _lastPrintKind === 'receipt' && (paperMode === '80' ? printReceiptPicture() : printAsText()); });
     }
     /** Prints the slip that is open on screen on the POS printer. */
     async function rawbtPrintSlip() {
@@ -12606,6 +12622,22 @@ const eynsPush = (() => {
       const L = (s, a, b) => ({ s, a: a || 'l', b: !!b });
       const lines = [L("EYNS' HOTEL & RESTAURANT", 'c', true), L('Slip printer test', 'c'), L(rule), L('Left'), L('Right', 'r'), L('Item name'.padEnd(cols - 10) + 'P1,250.00'), L(rule), L('If this came out on the roll,', 'c'), L('slips will print the same way.', 'c')];
       try { await slipSend(slipBytes(lines), true); showToast('Test slip sent.'); } catch (e) { showToast('Test failed: ' + slipErrorText(e), 'error'); }
+    }
+    /** A slip with a box around it and L / R marks at both edges, printed the normal way (print window). Shows at once if the roll cuts the sides off or shrinks the slip. */
+    function printWindowTestSlip() {
+      closeModal('slipprn-modal'); setPaper('80');
+      const html = `<div style="border:2px solid #000;padding:6px;font-size:12px;line-height:1.35;color:#000">
+        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:14px"><span>L</span><span>EYNS' HOTEL &amp; RESTAURANT</span><span>R</span></div>
+        <div style="text-align:center">Printer test slip</div>
+        <div style="border-top:1px dashed #000;margin:5px 0"></div>
+        <div style="display:flex;justify-content:space-between"><span>Item name</span><span>&#8369;1,250.00</span></div>
+        <div style="display:flex;justify-content:space-between"><span>Another item</span><span>&#8369;350.00</span></div>
+        <div style="border-top:1px dashed #000;margin:5px 0"></div>
+        <div style="display:flex;justify-content:space-between;font-weight:800"><span>TOTAL</span><span>&#8369;1,600.00</span></div>
+        <div style="text-align:center;margin-top:6px;font-size:11px">Both L and R and the whole box must show.<br/>Text should be about this size, not tiny.</div>
+        <div style="text-align:center;margin-top:4px">|&lt;------ full width of the slip ------&gt;|</div>
+      </div>`;
+      showPrintPreviewModal('Printer test slip', html, 'max-w-[380px]');
     }
     function triggerBrowserPrint() {
       if (_lastPrintKind === 'receipt' && slipDest() !== 'window') { rawbtPrintSlip(); return; }   // POS printer, no print window
