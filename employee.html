@@ -718,14 +718,15 @@ async function saveEmp(i, quiet) {
   if (!e.id) e.id = 'EMP-' + Date.now().toString(36).toUpperCase();
   const payload = JSON.parse(JSON.stringify(Object.assign({}, e, { changeReason: reason }))); Object.keys(payload).forEach(k => { if (k[0] === '_') delete payload[k]; });
   outQueue('emp:' + e.id, 'employee_save', payload, null);
-  e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true; if (!quiet) toast(e.name + ' saved on this device. Sending to the sheet…');
+  e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true;
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar(); try { const d = employees.filter(z => z._dirty).map(z => JSON.parse(JSON.stringify(z))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); else localStorage.removeItem(EMPDRAFT_KEY); } catch (er) {}   // only this row changes; every other row keeps what you typed
+  if (!quiet) await settle('Saving ' + e.name + '…');
   return true;
 }
 async function saveAllEmp() {
   let n = 0;
-  for (let i = 0; i < employees.length; i++) { if (employees[i]._dirty) { if (!(await saveEmp(i))) { toast('Stopped at ' + (employees[i].name || 'a blank row') + '. Fix it and press Save all again.', true); return; } n++; } }
-  toast(n + (n === 1 ? ' employee' : ' employees') + ' saved.');
+  for (let i = 0; i < employees.length; i++) { if (employees[i]._dirty) { if (!(await saveEmp(i, 'batch'))) { toast('Stopped at ' + (employees[i].name || 'a blank row') + '. Fix it and press Save all again.', true); return; } n++; } }
+  if (n) await settle('Saving ' + n + (n === 1 ? ' employee' : ' employees') + '…'); else toast('Nothing to save.');
 }
 
 // ============================================================ weeks
@@ -1057,7 +1058,7 @@ function renderChange() {
     <p style="margin-top:12px"><button class="btn pri" onclick="saveChange()">Save approved change</button></p>
     <p class="note">${work ? 'After saving, the time sheet for that day starts as <b>' + esc(DUTY[CHG.c] || '') + '</b>. The Duty box above decides this, not the words typed in Reason.' : 'An absent day is not filled in on the time sheet, so it is not paid unless you add it by hand.'}</p>`;
 }
-function saveChange() {
+async function saveChange() {
   if (!CHG.reason.trim()) { toast('Enter the reason.', true); return; } if (!CHG.approvedBy.trim()) { toast('Enter who approved it.', true); return; }
   const e = employees.find(z => z.id === CHG.empId); if (!e) return;
   if (CHG.kind === 'work' && !shiftOf(CHG, '')) { toast('Choose the shift, or enter the start and end times.', true); return; }
@@ -1072,16 +1073,18 @@ function saveChange() {
   const ch = Object.assign({}, d, { name: e.name, status: 'Active' });
   schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) { z.status = 'Replaced'; ch.replaces = z.id; } });   // shows at once; the sheet is updated in the background
   schedChanges.push(ch); outQueue('chg:' + id, 'sched_save', d, null);
-  toast('Change saved.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(d.date, d.empId);
+  closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(d.date, d.empId);
+  await settle('Saving the schedule change…');
 }
-function cancelChange(id) {
+async function cancelChange(id) {
   if (!confirm('Cancel this approved change? The usual schedule applies again.')) return;
   const ch = schedChanges.find(z => z.id === id); if (!ch) return; const dt = ch.date; const ob = outGet();
   if (ob['chg:' + id]) {   // it never reached the sheet: just take it back
     delete ob['chg:' + id]; outPut(ob); ch.status = 'Cancelled';
     if (ch.replaces) { const old = schedChanges.find(z => z.id === ch.replaces); if (old && old.status === 'Replaced') old.status = 'Active'; }
   } else { ch.status = 'Cancelled'; outQueue('chgx:' + id, 'sched_cancel', { id }, null); }
-  toast('Change cancelled.'); closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt, ch.empId);
+  closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt, ch.empId);
+  await settle('Cancelling the change…');
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
@@ -1486,6 +1489,15 @@ async function syncAll() {
 }
 /** For actions that must be on the sheet first (finalize, reopen, delete): returns true when nothing is waiting. */
 async function syncNow() { for (let n = 0; n < 3 && outCount() && !SYNC.offline; n++) { while (SYNC.busy) await new Promise(r => setTimeout(r, 150)); await syncAll(); } while (SYNC.busy) await new Promise(r => setTimeout(r, 150)); if (outCount()) { toast(SYNC.offline ? 'No internet yet. Your entries are kept on this device. Try again when you are connected.' : (SYNC.err || 'Some entries are not on the sheet yet.'), true); return false; } return true; }
+/** After a button press that saves: shows the "Saving…" box until the sheet has answered, then says plainly whether it is safe to move on. */
+async function settle(label) {
+  busy(true, label || 'Saving to the sheet…', true); SYNC.offline = false;   // always try again now, even if the last try found no internet
+  try { await syncNow(); } finally { busy(false, '', true); }
+  const bad = Object.values(outGet()).some(z => z.err);
+  if (!outCount()) toast('✓ Saved to the sheet. You can carry on.');
+  else if (bad) toast('The sheet did not accept it: ' + (SYNC.err || 'see the message above.') + ' Fix it before you move on.', true);
+  else toast('Saved on this computer only: no internet right now. It goes to the sheet by itself. Keep this page open.', true);
+}
 setInterval(() => { if (outCount()) syncAll(); }, 15000);
 window.addEventListener('online', () => { SYNC.offline = false; if (outCount()) syncAll(); });
 
@@ -1515,7 +1527,7 @@ async function saveRun(quiet) {
   const snap = JSON.parse(JSON.stringify(cur));
   outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, snap);
   dirty = false; clearDraft(); if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); }
-  fillRunSel(); renderRun(); if (!quiet) toast('Saved on this device. Sending to the sheet…'); return true;
+  fillRunSel(); renderRun(); if (!quiet) await settle('Saving the week…'); return true;
 }
 /** Save, then wait until it is really on the sheet (used before finalizing). */
 async function saveRunNow() { if (!(await saveRun(true))) return false; return await syncNow(); }
