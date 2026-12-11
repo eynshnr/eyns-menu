@@ -158,6 +158,12 @@ const dowOf = d => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
 const dnum = d => +d.slice(8), mon = d => MON[+d.slice(5, 7) - 1];
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
 const fmtT = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60) % 24; const mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (mi ? ':' + String(mi).padStart(2, '0') : '') + ap; };
+/** Google Sheets can turn a typed "6-3" into a date; this gives the shift key back. */
+function shiftKeyOf(v) {
+  const t = String(v == null ? '' : v).trim(); if (!t || t === 'c' || SHIFTS[t]) return t;
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(t); if (!m) return t;
+  const a = (+m[1]) + '-' + (+m[2]), b = (+m[2]) + '-' + (+m[1]); return SHIFTS[a] ? a : SHIFTS[b] ? b : t;
+}
 const shiftTxt = x => x.s === 'c' ? fmtT(x.st) + ' to ' + fmtT(x.en) : (SHIFTS[x.s] || '');
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
@@ -185,7 +191,7 @@ async function load(text) {
   try {
     const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_me', token: TOKEN, _t: Date.now() }));
     const o = await r.json(); if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return false; }
-    if (!o.ok) { toast(o.error || 'Could not load your schedule.', true); return false; } ME = o; return true;
+    if (!o.ok) { toast(o.error || 'Could not load your schedule.', true); return false; } ME = o; (ME.requests || []).forEach(r => { r.shift = shiftKeyOf(r.shift); }); (ME.days || []).forEach(d => { if (d.s) d.s = shiftKeyOf(d.s); }); return true;
   } catch (e) { toast('No internet. Check your connection and try again.', true); return false; }
   finally { waitEnd(); }
 }
