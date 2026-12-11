@@ -253,7 +253,7 @@
   <div class="wrap hidden" id="v-emp">
     <div class="card">
       <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">Employees</b><span class="sp"></span><button class="btn" id="b-ctr" onclick="toggleCtr()">More details (name in POS, event rate, SSS and others)</button></div>
-      <details class="help"><summary>How rates work</summary><div>Rates are typed per day. The hourly rate (day rate divided by 9) is shown under each rate. Restaurant, prep and styling shifts pay one day each, as before (custom times can have a typed "Pays __ day(s)"). Event shifts are paid by the hour: an event shift pays its hours at 1.5 times the hourly rate, so a standard 9-hour event shift is one event day and custom event times pay exactly the hours they cover. Overtime pays 1.25 times. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
+      <details class="help"><summary>How rates work</summary><div>Rates are typed per day. The hourly rate (day rate divided by 9) is shown under each rate. Every shift pays one day (an event shift pays 1.5 times), and custom times can have a typed "Pays __ day(s)". Extra time is overtime at the hourly rate × 1.25, worked out from the actual Time in and Time out. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
       <div style="overflow:auto;margin-top:8px;max-height:calc(100vh - 230px);border:1px solid var(--line);border-radius:10px"><table class="t" id="emp-table"></table></div>
       <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
       <div id="others-box"></div>
@@ -795,10 +795,10 @@ async function openRun(id) {
 const OT_MIN = 3, OT_DIV = 9, OT_MULT = 1.25, OT_MULT_OLD = 1.3, OT_HRS = 9, OT_PREM = 1.25;   // overtime: from 3 hours after the shift; hourly pay = day rate / 9, x1.25 only after 12 midnight (weeks finalized before this rule keep x1.3 on every hour)
 /** Overtime needs the admin: each day with 3 or more overtime hours is approved or declined in the approval window, with the admin's PIN.
  *  'ok' approved, 'no' declined (not paid), 'pending' waiting. An approval counts only for the hours it was given for. Weeks approved the old way (a typed name for the whole week) still count as approved. */
-/** Overtime is only for staying AFTER the shift (from 3 hours). Coming in before the shift is not automatic overtime: it is a special arrangement,
- *  recorded in the Schedule as custom times or a second shift, and then paid by the hour. Weeks finalized before this keep the old early-overtime rule. */
-const earlyMinMin = i => (+(i || {}).hrPay >= 1 ? Infinity : OT_MIN * 60);
-const otMinFor = i => OT_MIN;
+/** Overtime after the shift needs 3 hours. Coming in BEFORE the shift counts only on an EVENT day, per whole hour with no minimum (the admin approves it like any overtime).
+ *  Other duties: coming in early is not overtime. Weeks finalized before this keep the old early-overtime rule (3 hours, any duty). */
+const earlyMinMin = (i, duty) => (+(i || {}).hrPay >= 1 ? (duty === 'e' ? 60 : Infinity) : OT_MIN * 60);
+const otMinFor = i => (isTimed(i) && +i.hrPay >= 1 ? 1 : OT_MIN);   // the day's hours already hold only valid hours (after the shift from 3, before an event shift from 1)
 const earlyMinTxt = () => (cur && cur.lines.some(l => +l.inputs.hrPay >= 1) ? 'special arrangement' : 'under 3 hours');
 function otDays(i) { const a = []; (i.ot || []).forEach((h, j) => { if ((+h || 0) >= otMinFor(i)) a.push(j); }); return a; }
 function otState(i, j) {
@@ -843,17 +843,23 @@ function shiftBox(fnSet, idx, d, n, dis) {
   const sel = `<select ${dis} onchange="${fnSet}(${idx},'s${n}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === d['s' + n] ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   if (d['s' + n] !== 'c') return sel;
   return sel + `<div style="display:flex;gap:4px;margin-top:3px;align-items:center"><input type="time" ${dis} value="${esc(d['st' + n] || '')}" onchange="${fnSet}(${idx},'st${n}',this.value)" style="min-width:104px"> to <input type="time" ${dis} value="${esc(d['en' + n] || '')}" onchange="${fnSet}(${idx},'en${n}',this.value)" style="min-width:104px"></div>` +
-    (() => { if (d.c !== 'e') return n === '' ? `<div class="note" style="margin-top:3px">Pays <input type="number" ${dis} step="0.25" min="0.25" max="2" value="${d.v || 1}" onchange="${fnSet}(${idx},'v',this.value)" style="width:58px"> day(s)</div>` : ''; const h = shiftHours(d, n); return h > 0 ? `<div class="note" style="margin-top:3px">Paid for <b>${r2(h)} hr</b> at the hourly rate (${r2(h / PAID_HRS_DAY)} day)</div>` : `<div class="note" style="margin-top:3px">Set the start and end times to see the hours paid.</div>`; })();
+    (() => { if (true) return n === '' ? `<div class="note" style="margin-top:3px">Pays <input type="number" ${dis} step="0.25" min="0.25" max="2" value="${d.v || 1}" onchange="${fnSet}(${idx},'v',this.value)" style="width:58px"> day(s)</div>` : ''; const h = shiftHours(d, n); return h > 0 ? `<div class="note" style="margin-top:3px">Paid for <b>${r2(h)} hr</b> at the hourly rate (${r2(h / PAID_HRS_DAY)} day)</div>` : `<div class="note" style="margin-top:3px">Set the start and end times to see the hours paid.</div>`; })();
 }
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
-  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '', startEarlyMin: 0, otEarly: 0 };
+  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '', startEarlyMin: 0, otEarly: 0, offSched: false };
   const sg = segs(x); if (!sg.length) return out;
   const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
   const rate = c => c === 'e' ? evRate(inp) : c === 's' ? (+inp.rateSty || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
+  // Worked at a different time of day than scheduled (the Time in to Time out do not overlap the scheduled shift at all): nothing is worked out as late, undertime or overtime.
+  // The day needs its shift changed in the Schedule ("Change in Schedule"), then the times are compared with that shift.
+  if (+inp.hrPay >= 1 && a != null && b0 != null) {
+    const bAct = b0 > a ? b0 : b0 + 1440;
+    if (![-1440, 0, 1440].some(k => a < last.sh.e + k && bAct > first.sh.s + k)) { out.offSched = true; return out; }
+  }
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
-  if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
+  if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
     const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
     if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * rate(last.c) / OT_DIV); }   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
@@ -868,15 +874,12 @@ function weekInfo(inp) {   // the seven days with the weekly grace applied: the 
   return (inp.days || []).slice(0, 7).map(x => { const i = dayInfo(inp, x); if (!used && i.lateMin > 0 && i.lateMin <= WEEK_GRACE_MIN) { used = true; i.graced = true; i.lateHrs = 0; i.late = 0; } return i; });
 }
 function isTimed(i) { return Array.isArray(i.days) && i.days.some(x => x && x.c); }
-/** Event shifts are paid by the hour: hours x (event hourly rate = 1.5 x day rate / 9). A standard event shift is 9 hours = 1 event day; custom times pay what they cover.
- *  Restaurant, prep and styling shifts pay one day (or the typed 'Pays __ day(s)' on custom times), as before. */
+/** Every shift pays one day (an event day pays 1.5 x). Only the time outside the scheduled shift is paid extra, as overtime, from the actual Time in and Time out. */
 const PAID_HRS_DAY = 9;
 function shiftHours(x, n) { const sh = shiftOf(x, n); return sh ? (sh.e - sh.s) / 60 : 0; }
 function dayUnits(inp, x, n) {
   const dflt = n === '' ? (+x.v > 0 ? +x.v : 1) : 1;
-  const duty = n === '' ? x.c : x.c2;
-  if (!(+inp.hrPay >= 1) || duty !== 'e' || x['s' + n] !== 'c') return dflt;   // only EVENT shifts with custom times are paid by the hour; every other shift pays a day as before
-  const h = shiftHours(x, n); return h > 0 ? Math.round(h / PAID_HRS_DAY * 1e6) / 1e6 : dflt;
+  return dflt;   // a shift always pays one day (or the typed 'Pays __ day(s)' on custom times); extra hours on event days come from the actual Time in and Time out as overtime
 }
 function applyDays(i) {
   if (!isTimed(i)) return i;
@@ -979,7 +982,7 @@ function renderRoster() {
   $('ros-grp').parentElement.style.display = $('ros-role').parentElement.style.display = hasRoles ? '' : 'none';
   const act = everyone.filter(e => !rosRole || roleOf(e) === rosRole), grouped = hasRoles && rosGrp === 'role';
   const roleList = ROLES.filter(r => act.some(e => roleOf(e) === r));
-  const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.c === 'e' && x.s === 'c' && shiftHours(x, '') > 0 && shiftHours(x, '') !== PAID_HRS_DAY ? ' (' + r2(shiftHours(x, '')) + ' hr)' : '');
+  const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.v && x.v !== 1 ? ' (' + x.v + ' day)' : '');
   const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div>${DAYNOTES[d] ? `<div class="rsub" style="color:#C84A16;font-weight:700">${esc(DAYNOTES[d])}</div>` : ''}</th>`;
   const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
   const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
@@ -1114,11 +1117,12 @@ function dayBits(x, f) {
   if (!x.c) return '<span class="note">Off</span>';
   if (!shiftOf(x, '') || (x.c2 && !shiftOf(x, '2'))) return '<b style="color:#be123c">Shift not set. Press Change in Schedule.</b>';
   const bits = [];
+  if (f.offSched) bits.push(`<b style="color:#be123c">Time in and out are outside the scheduled shift. Press Change in Schedule on this day to set the shift actually worked. Until then nothing is counted as late or overtime.</b>`);
   if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven (weekly 15-minute grace)</b>`);
   else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
   if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out</b>' : ''));
   else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: no overtime`);
-  if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'only by special arrangement: set it in the Schedule' : 'under 3 hours'})`);
+  if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'early starts count only on event days' : 'under 3 hours'})`);
   if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
   { const mi = toMin(x.i) == null, mo = toMin(x.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
   { const ls = longShift(x); if (ls) bits.unshift(longShiftMsg(ls)); }
@@ -1283,10 +1287,11 @@ function renderTimes(soft) {
     else if (!shiftOf(d, '') || (d.c2 && !shiftOf(d, '2'))) res = '<b style="color:#be123c">' + (d.s === 'c' || d.s2 === 'c' ? 'Enter the start and end times' : 'Pick the shift') + '</b>';
     else {
       const bits = [];
+      if (f.offSched) bits.push(`<b style="color:#be123c">Time in and out are outside the scheduled shift. Press Change in Schedule on this day to set the shift actually worked. Until then nothing is counted as late or overtime.</b>`);
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
       if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out: this is a very long day.</b>' : ''));
-      if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'only by special arrangement: set it in the Schedule' : 'under 3 hours'})`);
+      if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'early starts count only on event days' : 'under 3 hours'})`);
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
       if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
       { const mi = toMin(d.i) == null, mo = toMin(d.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
@@ -1309,7 +1314,7 @@ function renderTimes(soft) {
   const full = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
     <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span></p>
     <div id="tm-flags">${!fin && missingTimes(x).length ? `<div class="warn"><b>${missingTimes(x).length} day(s) still need Time in and Time out:</b> ${missingTimes(x).map(j => dow(days[j])).join(', ')}. The week cannot be finalized until they are filled in. If the person did not work, press <b>Change in Schedule</b> on that day.</div>` : ''}${!fin && otPending(x).length ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>Overtime is waiting for the admin's approval</b> (${otPending(x).map(j => dow(days[j])).join(', ')}).</span><button class="btn" onclick="openOtApproval(TM)">Approve OT</button></div>` : ''}</div>
-    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours. It counts only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). Coming in before the shift is not overtime. If someone is asked to start early (for example 12am to 6am before a 6am shift), that is a special arrangement: press Change in Schedule on that day and add the early hours as custom times or a second shift, and they are paid by the hour. It is always paid at the person's regular day rate ÷ 9 × 1.25 per hour, also on event and styling days. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
+    <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours. After the shift it counts only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). On an <b>event</b> day, coming in before the shift counts per whole hour with no minimum (an event shift of 6am, in at 12am = 6 hrs; in at 4:30am = 1 hr), and it also needs the admin's approval. On any other duty, coming in early is not overtime. It is always paid at the person's regular day rate ÷ 9 × 1.25 per hour, also on event and styling days. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
     <div id="tm-tot" style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><div><b>${sum(x.rest)}</b> restaurant day(s)</div><div><b>${sum(x.prep)}</b> event prep day(s)</div><div><b>${sum(x.ev)}</b> event day(s)</div>${sum(x.sty) ? `<div><b>${sum(x.sty)}</b> styling day(s)</div>` : ''}<div><b>${otCalc(x).hrs}</b> overtime hr(s) = ${P(c.ot)}${otCalc(x).declined ? ' (' + otCalc(x).declined + ' declined)' : ''}</div><div><b>${hm(lateMin)}</b> late = ${lateHrs} hr${grace ? ' (weekly grace used)' : ''}</div><div><b>${hm(underMin)}</b> undertime = ${underHrs} hr</div><div>Deducted for late and undertime: <b>${P(x.late)}</b></div><div style="margin-left:auto">${fin ? '' : '<button class="btn" onclick="tmFillSched()" title="Fill in any day or shift that is missing, from the Schedule. Time in and out stay.">Update from Schedule</button> <button class="btn" onclick="tmClear()">Clear time sheet</button>'}</div></div>`;
   if (soft && $('tm-tot')) {   // keep the boxes being typed in; refresh only what depends on them
@@ -1375,7 +1380,7 @@ function renderRun() {
   const d1 = d => d.slice(8).replace(/^0/, '');
   const head = `<thead><tr class="r1"><th class="nm" rowspan="2">${esc(fmtRange(cur.start, cur.end))}</th>
     ${GROUPS.filter(grpOn).map(g => `<th colspan="${GRID_CMP ? 2 : 9}" style="background:${g.bg}">${g.t}</th>`).join('')}
-    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends. Paid from 3 hours, once the admin approves it. Coming in before the shift is not overtime unless it is a special arrangement set in the Schedule. Pay per hour = regular day rate / 9 x 1.25, also on event and styling days">OVERTIME (hours after shift, 3 hrs minimum)</th>
+    <th colspan="${GRID_CMP ? 3 : 9}" style="background:#e4d9f3" title="Hours worked after the shift ends (from 3 hours), or before an event shift starts (every full hour), once the admin approves it. Pay per hour = regular day rate / 9 x 1.25, also on event and styling days">OVERTIME (after shift from 3 hrs; before an event shift per hour)</th>
     <th rowspan="2" style="background:#cfe6d6">Performance<br>bonus</th><th rowspan="2" style="background:#bfdcc8">SUBTOTAL<br>(gross)</th>
     <th colspan="7" class="c-pink" style="background:#f6d3d6">CASH ADVANCE</th><th colspan="6" style="background:#f6d3d6">DEDUCTIONS</th><th rowspan="2" style="background:#f6d3d6">SUBTOTAL</th><th rowspan="2" style="background:#f6d3d6">PREVIOUS<br>BALANCE</th>
     <th rowspan="2" style="background:#fff08a">NET<br>SALARY</th><th rowspan="2" style="background:#fff08a">DEFERRAL</th><th rowspan="2" style="background:#fff08a">ADJUSTED<br>SALARY</th><th rowspan="2" style="background:#fff08a">Paid</th></tr>
