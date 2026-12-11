@@ -531,7 +531,7 @@ const reqNow = x => x.absent ? 'Day off (approved)' : x.c ? (REQ_DUTY[x.c] || ''
 const reqWhat = r => r.kind === 'absent' ? 'Day off' : (REQ_DUTY[r.duty] || '') + ', ' + shiftLabel({ s: r.shift, st: r.st, en: r.en });
 async function loadRequests(quiet) {
   const o = await apiGet('requests', null, quiet === true ? false : undefined); if (!o || !o.ok) { return; }
-  REQS = { pending: o.pending || [], done: o.done || [] }; renderRequests();
+  REQS = { pending: o.pending || [], done: o.done || [] }; REQS.pending.concat(REQS.done).forEach(r => { r.shift = shiftKeyOf(r.shift); if (r.now && r.now.s) r.now.s = shiftKeyOf(r.now.s); }); renderRequests();
 }
 function renderRequests() {
   const n = REQS.pending.length, tb = $('tab-ros'); if (tb) tb.textContent = n ? 'Schedule (' + n + ')' : 'Schedule';
