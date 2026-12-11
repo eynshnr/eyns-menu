@@ -1794,7 +1794,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-91</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-92</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3854,6 +3854,7 @@ const eynsPush = (() => {
       const base = 'px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-lg cursor-pointer ';
       const stale = n > 0 && Date.now() - lastSavedMs() > 5 * 60000;
       if (f) { pill.className = base + 'bg-rose-600 text-white'; pill.textContent = `${f} sale${f > 1 ? 's' : ''} NOT saved (number clash) — tell the owner`; }
+      else if (n && flushing) { pill.className = base + 'bg-amber-500 text-emerald-950'; pill.innerHTML = `<i class="fa-solid fa-arrows-rotate fa-spin mr-1"></i>Saving ${n} change${n > 1 ? 's' : ''} to the sheet… wait before you leave this screen`; }
       else if (n) { pill.className = base + (stale ? 'bg-rose-600 text-white' : 'bg-amber-500 text-emerald-950'); pill.textContent = `${n} change${n > 1 ? 's' : ''} NOT yet saved to the sheet — tap to retry · last saved ${lastSavedLabel()}`; }
       else { pill.className = base + 'bg-emerald-700 text-white'; pill.textContent = `✓ All saved to the sheet · ${lastSavedLabel()}`; }
       pill.title = persistGranted === false ? 'Warning: the browser may clear this device\'s saved data. Use Backup regularly.' : '';
@@ -3927,7 +3928,7 @@ const eynsPush = (() => {
 
     async function flushOutbox(manual) {
       if (flushing) return;
-      flushing = true;
+      flushing = true; try { updateOutboxPill(); } catch (e) {}
       try {
         for (;;) {
           const list = readOutbox();
@@ -3979,7 +3980,7 @@ const eynsPush = (() => {
           showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
           if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
         }
-      } finally { flushing = false; }
+      } finally { flushing = false; try { updateOutboxPill(); } catch (e) {} }
     }
 
     // ---- SERVICE INVOICE numbers come from the BIR booklet. The cashier types the number printed on the paper copy. ----
