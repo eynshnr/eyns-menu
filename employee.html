@@ -195,6 +195,7 @@
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
     <div class="sp"></div>
+    <span class="sub" id="save-chip" title="Whether everything you typed is saved" style="font-weight:700"></span>
     <span class="sub" id="who"></span>
     <button class="btn" id="push-btn" onclick="pushToggleUi()" title="Get a notification on this device when an employee asks for a schedule change">Turn on notifications</button>
     <a class="btn" href="apps.html" style="text-decoration:none;color:inherit" title="Back to the list of apps">All apps</a>
@@ -480,7 +481,7 @@ async function enterApp() {
   await loadEmployees(); await loadRuns(); renderEmployees(); await loadSchedChanges();
   renderRun();   // no week opens by itself: the list of weeks is shown, and you press Open
   { const ob = outGet(); let any = false; Object.keys(ob).forEach(k => { if (ob[k].err) { delete ob[k].err; any = true; } }); if (any) outPut(ob); }   // anything the sheet refused earlier is sent once more
-  offerDraft(); syncKick();
+  offerDraft(); offerEmpDraft(); syncKick();
   showTab('pay');
   setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
@@ -492,7 +493,7 @@ function showTab(t) {
   if (t === 'rec') loadRecords();
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
 }
-window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || outCount()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || CT_DIRTY || outCount()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================ earlier saves of a draft week
 /** Every save replaces the whole week on the sheet, so the script keeps the copy it replaces. Here the owner can see those copies and bring one back. */
@@ -692,7 +693,7 @@ function rateCustom(e, k) {
 function empSet(i, k, v) {
   const num = ['rateRest', 'ratePrep', 'rateEvent', 'rateStyling', 'sss', 'pagibig', 'philhealth', 'erSss', 'erPagibig', 'erPhilhealth', 'sort'];
   const old = { rest: employees[i].rateRest, prep: employees[i].ratePrep, ev: employees[i].rateEvent };
-  employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : ((k === 'active' || k === 'covered') ? !!v : v); employees[i]._dirty = true;
+  employees[i][k] = num.includes(k) ? (parseFloat(v) || 0) : ((k === 'active' || k === 'covered') ? !!v : v); employees[i]._dirty = true; stashEmps();
   if (k === 'rateRest') {   // standard rates follow the restaurant rate, unless this person has their own
     const e = employees[i];
     if (!old.prep || r2c(old.prep) === r2c(old.rest)) e.ratePrep = e.rateRest;
@@ -705,8 +706,8 @@ function empSet(i, k, v) {
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
   updateEmpBar();
 }
-function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, rateStyling: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); renderEmployees(); }
-async function saveEmp(i) {
+function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, rateStyling: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); stashEmps(); renderEmployees(); }
+async function saveEmp(i, quiet) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
   let reason = '';
   if (e.id && e._sb !== undefined && JSON.stringify(empSched(e)) !== e._sb) {   // a changed schedule needs a reason, kept in the history
@@ -717,8 +718,8 @@ async function saveEmp(i) {
   if (!e.id) e.id = 'EMP-' + Date.now().toString(36).toUpperCase();
   const payload = JSON.parse(JSON.stringify(Object.assign({}, e, { changeReason: reason }))); Object.keys(payload).forEach(k => { if (k[0] === '_') delete payload[k]; });
   outQueue('emp:' + e.id, 'employee_save', payload, null);
-  e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true; toast(e.name + ' saved on this device. Sending to the sheet…');
-  const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar();   // only this row changes; every other row keeps what you typed
+  e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true; if (!quiet) toast(e.name + ' saved on this device. Sending to the sheet…');
+  const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar(); try { const d = employees.filter(z => z._dirty).map(z => JSON.parse(JSON.stringify(z))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); else localStorage.removeItem(EMPDRAFT_KEY); } catch (er) {}   // only this row changes; every other row keeps what you typed
   return true;
 }
 async function saveAllEmp() {
@@ -772,7 +773,7 @@ async function newWeek() {
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   await loadSchedChanges();
   const carry = await apiGet('carry', { before: s }, true); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
-  cur = { id: '', start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };
+  cur = { id: 'PAY-' + s.replace(/-/g, ''), start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };   // saves itself from the first entry: no Save press needed
   dirty = true; stashDraft(); renderRun();
   $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + (cur.lines.some(l => isTimed(l.inputs)) ? '<div class="warn"><b>Days are filled in from each person\'s usual schedule.</b> Open Time sheet for anyone who was absent, late, did overtime or worked an event, and change that day. Anyone without a schedule is left empty.</div>' : '') + $('pay-msg').innerHTML;
 }
@@ -808,6 +809,12 @@ function missingTimes(i) { if (!isTimed(i)) return []; const o = []; (i.days || 
 // ============================================================ time sheet: duty, shift, time in and out -> days, overtime, late deduction
 const SHIFTS = { '6-3': { n: '6am to 3pm', s: 360, e: 900 }, '7-4': { n: '7am to 4pm', s: 420, e: 960 }, '3-12': { n: '3pm to 12am', s: 900, e: 1440 }, '10-7': { n: '10am to 7pm', s: 600, e: 1140 } };   // a shift is 9 hours with the break
 const LATE_GRACE_MIN = 0, WEEK_GRACE_MIN = 15;   // once a week, a late of up to 15 minutes is forgiven
+/** Google Sheets turns a typed "6-3" into the date 3 June. This gives the shift key back from such a date. */
+function shiftKeyOf(v) {
+  const t = String(v == null ? '' : v).trim(); if (!t || t === 'c' || SHIFTS[t]) return t;
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(t); if (!m) return t;
+  const a = (+m[1]) + '-' + (+m[2]), b = (+m[2]) + '-' + (+m[1]); return SHIFTS[a] ? a : SHIFTS[b] ? b : t;
+}
 const DUTY = { r: 'Restaurant', p: 'Event prep', e: 'Event', s: 'Styling' };
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
 // a shift is one of the four standard ones, or custom times for that day (for example a part-timer who starts at 5:30pm); n is '' for the first shift of the day and '2' for the second
@@ -874,9 +881,9 @@ function scSet2(k, f, v) { scSet(k, f, f === 'v' ? (parseFloat(v) > 0 ? Math.min
 function scSet(k, f, v) {
   const e = employees[SC], x = e.schedule[k]; x[f] = v;
   if (f === 'c') { if (v && !x.s && e.shift) x.s = e.shift; if (!v) x.s = ''; }
-  e._dirty = true; updateEmpBar(); if (!['st', 'en', 'v'].includes(f)) renderSched();   // typing a time must not redraw the box being typed in
+  e._dirty = true; stashEmps(); updateEmpBar(); if (!['st', 'en', 'v'].includes(f)) renderSched();   // typing a time must not redraw the box being typed in
 }
-function scAll(from) { const e = employees[SC], s = e.schedule[from]; e.schedule = e.schedule.map((x, k) => (k === from ? x : Object.assign({}, s))); e._dirty = true; updateEmpBar(); renderSched(); }
+function scAll(from) { const e = employees[SC], s = e.schedule[from]; e.schedule = e.schedule.map((x, k) => (k === from ? x : Object.assign({}, s))); e._dirty = true; stashEmps(); updateEmpBar(); renderSched(); }
 function renderSched() {
   const e = employees[SC]; if (!e) return;
   const sel = (k, f, opts, v) => `<select onchange="scSet(${k},'${f}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
@@ -896,7 +903,7 @@ const DUTY_LET = { r: 'R', p: 'P', e: 'E', s: 'S' };
 function fridayOnOrBefore(d) { while (dow(d) !== 'Fr') d = addDays(d, -1); return d; }
 async function loadSchedChanges() {
   if (tabFresh('sch') && schedChanges.length) { SCHED_OK = true; return true; }
-  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes; TAB_AT.sch = Date.now(); SCHED_OK = true;
+  const o = await apiGet('schedchanges'); if (!o.ok) return false; schedChanges = o.changes; schedChanges.forEach(z => { z.shift = shiftKeyOf(z.shift); }); TAB_AT.sch = Date.now(); SCHED_OK = true;
   Object.values(outGet()).forEach(it => {   // changes still waiting on this device count right away
     if (it.action === 'sched_save') { const d = it.data; if (!schedChanges.some(z => z.id === d.id)) { schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) z.status = 'Replaced'; }); schedChanges.push(Object.assign({}, d, { status: 'Active', name: (employees.find(e => e.id === d.empId) || {}).name || '' })); } }
     else if (it.action === 'sched_cancel') { const z = schedChanges.find(x => x.id === it.data.id); if (z) z.status = 'Cancelled'; }
@@ -1231,7 +1238,7 @@ function followSchedule() {
     const e = employees.find(z => z.id === l.empId); if (!e || e._dirty || !isTimed(l.inputs)) return; let ch = 0;
     l.inputs.days.forEach((x, k) => {
       const t = effDay(e, addDays(cur.start, k));
-      if (t.c) { if (!x.c || schedDiff(x, t)) { useSched({ x, t }); ch++; } }
+      if (t.c) { if (!x.c || (schedDiff(x, t) && shiftOf(t, ''))) { useSched({ x, t }); ch++; } }   // a Schedule entry with no readable shift never wipes the shift a day already has
       else if (x.c && !x.c2 && !x.i && !x.o) { Object.assign(x, { c: '', s: '', st: '', en: '', v: '', n: '' }); ch++; }
     });
     if (ch) { syncDays(l); n += ch; }
@@ -1490,6 +1497,7 @@ function autoSave() {
   if (!cur || !cur.id || cur.status === 'Finalized' || !dirty) return;
   cur.notes = ($('run-notes') || {}).value || cur.notes || '';
   outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();
+  if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); try { fillRunSel(); } catch (e) {} }
 }
 function stashDraft() { clearTimeout(AUTO_T); AUTO_T = setTimeout(autoSave, 1200); try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
 function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
@@ -1563,6 +1571,44 @@ function updateSaveState() {
   else { el.textContent = 'Saved'; el.style.color = '#047857'; }
 }
 setInterval(updateSaveState, 400);
+// ---- Employees: what you type is kept on this computer at once, saved to the sheet a moment later, and brought back if the app was closed first
+const EMPDRAFT_KEY = 'eyns_emp_emp_draft'; let EMP_AUTO_T = null;
+function stashEmps() {
+  try { const d = employees.filter(e => e._dirty).map(e => JSON.parse(JSON.stringify(e))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); } catch (e) {}   // never wipes the copy here: a page that has not loaded the list yet must not erase what another one kept
+  clearTimeout(EMP_AUTO_T); EMP_AUTO_T = setTimeout(autoSaveEmps, 4000);
+}
+/** Saves the rows that can be saved without asking anything. A changed schedule needs a reason, so that row waits for the Save button. */
+async function autoSaveEmps() {
+  for (let i = 0; i < employees.length; i++) {
+    const e = employees[i]; if (!e._dirty || !String(e.name || '').trim()) continue;
+    if (e.id && e._sb !== undefined && JSON.stringify(empSched(e)) !== e._sb) continue;
+    if (employees.some(z => z !== e && norm(z.name) === norm(e.name))) continue;
+    await saveEmp(i, true);
+  }
+  stashEmps();
+}
+function offerEmpDraft() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(EMPDRAFT_KEY) || 'null'); } catch (e) {}
+  if (!d || !Array.isArray(d.emps) || !d.emps.length) return false;
+  if (!confirm('You have changes to employees that were not saved (' + d.emps.map(e => e.name || 'a new row').join(', ') + '). Bring them back?')) { try { localStorage.removeItem(EMPDRAFT_KEY); } catch (e) {} return false; }
+  d.emps.forEach(x => { x._dirty = true; const k = x.id ? employees.findIndex(z => z.id === x.id) : -1; if (k >= 0) employees[k] = x; else employees.push(x); });
+  renderEmployees(); updateEmpBar(); toast('Your unsaved employee changes are back. They save themselves, or press Save all changes.'); return true;
+}
+/** Writes everything typed to this computer the moment the app is hidden or closed. */
+function flushNow() { try { if (dirty) { clearTimeout(AUTO_T); autoSave(); } stashEmps(); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNow(); });
+window.addEventListener('pagehide', flushNow);
+function updateChip() {
+  const el = $('save-chip'); if (!el) return; const eu = empUnsaved(); let t, c;
+  if (eu) { t = 'Not saved: employees (' + eu + ')'; c = '#be123c'; }
+  else if (CT_DIRTY) { t = 'Not saved: remittances (Monthly tab)'; c = '#be123c'; }
+  else if (dirty) { t = 'Saving…'; c = '#b45309'; }
+  else if (outCount()) { const bad = Object.values(outGet()).some(z => z.err); t = bad ? 'Not accepted by the sheet' : (SYNC.offline ? 'Saved here, waiting for internet' : 'Sending to the sheet…'); c = bad ? '#be123c' : '#b45309'; }
+  else { t = '✓ All saved'; c = '#047857'; }
+  el.textContent = t; el.style.color = c; el.style.cursor = eu ? 'pointer' : 'default'; el.onclick = eu ? () => showTab('emp') : null;
+}
+setInterval(updateChip, 500);
+
 const approvedLine = () => ((String((cur && cur.notes) || '').match(/Approved by [^\n]+/) || [''])[0]);
 function printSheet() {
   if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Payroll can be printed only after it is approved and finalized.', true); return; } const rows = cur.lines.map(l => { const x = l.inputs, c = calc(x); return `<tr><td>${esc(l.empName)}</td><td>${sum(x.rest)}</td><td>${sum(x.prep)}</td><td>${sum(x.ev)}</td><td>${sum(x.sty) || ''}</td><td>${sum(x.ot) || ''}</td><td>${P(c.gross)}</td><td>${P(sum(x.ca))}</td><td>${P(x.charge)}</td><td>${P(x.late)}</td><td>${P(x.sss)}</td><td>${P(x.pagibig)}</td><td>${P(x.philhealth)}</td><td>${P(x.loan)}</td><td>${P(c.prev)}</td><td>${P(c.net)}</td><td>${P(c.deferral)}</td><td><b>${P(c.toPay)}</b></td><td style="width:90px"></td></tr>`; }).join('');
@@ -1627,15 +1673,28 @@ let contribs = [];
 function renderContrib() {
   const m = contribs.find(x => x.month === $('ct-month').value); if (!m) { $('ct-table').innerHTML = ''; return; }
   const rows = m.items.map((it, i) => `<tr><td><b>${esc(it.agency)}</b></td><td class="num">${P(it.withheld)}</td>
-    <td><input id="ct-e${i}" type="number" step="0.01" min="0" value="${it.employer === '' ? (it.suggested || '') : it.employer}" oninput="ctCalc()" placeholder="0.00"></td>
+    <td><input id="ct-e${i}" type="number" step="0.01" min="0" value="${it.employer === '' ? (it.suggested || '') : it.employer}" oninput="ctCalc(); ctStash()" placeholder="0.00"></td>
     <td class="num" id="ct-due${i}"></td>
-    <td><input id="ct-r${i}" type="number" step="0.01" min="0" value="${it.remitted}" oninput="ctCalc()" placeholder="0.00"></td>
-    <td><input id="ct-d${i}" type="date" value="${esc(it.date)}"></td><td><input id="ct-f${i}" value="${esc(it.ref)}" placeholder="Payment reference"></td>
+    <td><input id="ct-r${i}" type="number" step="0.01" min="0" value="${it.remitted}" oninput="ctCalc(); ctStash()" placeholder="0.00"></td>
+    <td><input id="ct-d${i}" type="date" value="${esc(it.date)}" onchange="ctStash()"></td><td><input id="ct-f${i}" value="${esc(it.ref)}" placeholder="Payment reference" oninput="ctStash()"></td>
     <td class="num" id="ct-left${i}"></td></tr>`).join('');
   $('ct-staff').textContent = m.staff && m.staff.length ? 'Staff with contributions this month: ' + m.staff.join(', ') + '. Part-timers and others without them are left out. Change who is covered in the Employees tab.' : 'Nobody had contributions taken this month. Tick "Has SSS, PhilHealth, Pag-IBIG" in the Employees tab for regular staff.';
   $('ct-table').innerHTML = '<tr><th>Agency</th><th>Taken from staff</th><th>Your share (employer, from the Employees tab)</th><th>Total owed</th><th>Paid from bank</th><th>Date paid</th><th>Reference</th><th>Still to pay</th></tr>' + rows + '<tr><td><b>Total</b></td><td class="num" id="ct-t0"></td><td class="num" id="ct-t1"></td><td class="num" id="ct-t2"></td><td class="num" id="ct-t3"></td><td></td><td></td><td class="num" id="ct-t4"></td></tr>';
-  ctCalc();
+  ctRestore(m); ctCalc();
 }
+// What is typed in the remittance table is kept on this computer until Save is pressed, so closing the app does not lose it.
+const CT_KEY = 'eyns_emp_contrib_draft'; let CT_DIRTY = false;
+function ctStash() {
+  const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return;
+  try { localStorage.setItem(CT_KEY, JSON.stringify({ month: m.month, at: Date.now(), items: m.items.map((it, i) => ({ agency: it.agency, e: $('ct-e' + i).value, r: $('ct-r' + i).value, d: $('ct-d' + i).value, f: $('ct-f' + i).value })) })); CT_DIRTY = true; } catch (e) {}
+}
+function ctRestore(m) {
+  CT_DIRTY = false; let d = null; try { d = JSON.parse(localStorage.getItem(CT_KEY) || 'null'); } catch (e) {}
+  if (!d || d.month !== m.month || !Array.isArray(d.items)) return;
+  d.items.forEach((x, i) => { if (!m.items[i] || m.items[i].agency !== x.agency) return; $('ct-e' + i).value = x.e; $('ct-r' + i).value = x.r; $('ct-d' + i).value = x.d; $('ct-f' + i).value = x.f; });
+  CT_DIRTY = true; toast('What you typed for ' + m.month + ' is back. It is not saved yet: press Save.');
+}
+function ctClear() { CT_DIRTY = false; try { localStorage.removeItem(CT_KEY); } catch (e) {} }
 function ctCalc() {
   const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return; const t = [0, 0, 0, 0, 0];
   m.items.forEach((it, i) => {
@@ -1650,7 +1709,7 @@ async function saveContrib() {
   const items = m.items.map((it, i) => ({ agency: it.agency, employer: $('ct-e' + i).value, remitted: $('ct-r' + i).value, date: $('ct-d' + i).value, ref: $('ct-f' + i).value.trim() }));
   const bad = items.find(x => x.remitted !== '' && !x.date); if (bad) { toast('Add the date paid for ' + bad.agency + '.', true); return; }
   const o = await api('contrib_save', { month: m.month, items }); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  toast('Contributions saved for ' + m.month + ' and sent to Financials.'); loadMonths();
+  ctClear(); toast('Contributions saved for ' + m.month + ' and sent to Financials.'); loadMonths();
 }
 async function sendMonth(i) {
   const m = months[i];
