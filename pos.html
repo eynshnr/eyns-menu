@@ -1600,6 +1600,7 @@
             <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mr-auto pr-2">Itemized Folio Statement</h4>
             <button type="button" onclick="printRoomPortfolioInHouse()" class="text-[11px] font-bold text-slate-800 bg-white hover:bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-300 transition mr-1"><i class="fa-solid fa-print"></i> Portfolio</button>
             <button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1">+ Extend stay</button>
+            <button type="button" id="folio-discount-btn" onclick="setRoomDiscount()" class="text-[11px] font-bold text-violet-900 bg-violet-50 hover:bg-violet-100 px-2.5 py-1 rounded-lg border border-violet-200 transition mr-1" title="Owner, or manager with the approval password">Discount</button>
             <button type="button" onclick="shortenRoomStay()" class="text-[11px] font-bold text-rose-900 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition mr-1" title="Owner only">Leave early</button>
             <button type="button" id="folio-si-btn" onclick="openFolioSiModal()" class="hidden text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1" title="The guest asked for a Service Invoice for room payments already made. No sales or cash are added.">Add invoice</button>
             <button type="button" id="folio-payroom-btn" onclick="payRoomNow()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="The guest pays the room now. They stay checked in, so food can still be charged to the room.">Room paid now</button>
@@ -1627,9 +1628,14 @@
           </div>
           <div id="folio-act-col" class="space-y-3 order-1 md:order-2 min-w-0">
         <div class="bg-stone-50 p-3.5 rounded-xl border border-stone-200 space-y-1.5">
+          <div id="folio-overstay-box" class="hidden rounded-xl border-2 border-rose-400 bg-rose-50 p-2.5 text-[12px] leading-snug text-rose-950 space-y-1.5"></div>
           <div class="flex justify-between text-slate-600">
-            <span>Total Folio Charges (Room + Restaurant)</span>
+            <span>Total Folio Charges (Room + Restaurant<span id="folio-ov-label"></span>)</span>
             <span id="folio-gross-total" class="font-mono font-bold text-slate-900">₱0.00</span>
+          </div>
+          <div id="folio-discount-row" class="hidden flex justify-between text-violet-800">
+            <span id="folio-discount-label">Less: Discount</span>
+            <span id="folio-discount-amt" class="font-mono font-semibold">-₱0.00</span>
           </div>
           <div class="flex justify-between text-emerald-700">
             <span>Less: Advance Collection / Deposit Paid</span>
@@ -1794,7 +1800,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-92</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-93</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3132,7 +3138,8 @@ const eynsPush = (() => {
               grossAmount: Number(t.gross_amount) || 0,
               vatLess: Number(t.vat_exempt_deduction) || 0,
               scDiscount: Number(t.sc_pwd_discount) || 0,
-              discountAmount: (Number(t.vat_exempt_deduction) || 0) + (Number(t.sc_pwd_discount) || 0),
+              discountAmount: (Number(t.vat_exempt_deduction) || 0) + (Number(t.sc_pwd_discount) || 0) + (Number(t.discount_amount) || 0),
+              hotelDiscount: Number(t.discount_amount) || 0, discountReason: String(t.discount_reason || ''), discountEarlier: Number(t.discount_earlier) || 0, overstayFee: Number(t.overstay_fee) || 0, overstayHours: Number(t.overstay_hours) || 0,
               scPwdName: String(t.sc_pwd_names || ''), scPwdId: String(t.sc_pwd_ids || ''), scHolders: Number(t.sc_holders) || 0, scDiners: Number(t.sc_diners) || 0, scEligible: Number(t.sc_eligible_amount) || 0, scVatExempt: Number(t.sc_vat_exempt_sale) || 0,
               scPeople: String(t.sc_pwd_names || '').split(';').map((n, k) => ({ name: n.trim(), id: String(t.sc_pwd_ids || '').split(';')[k] ? String(t.sc_pwd_ids).split(';')[k].trim() : '' })).filter(p => p.name || p.id),
               netAmount: Number(t.net_amount) || 0,
@@ -6098,8 +6105,8 @@ const eynsPush = (() => {
     // Past A/R and the Supplier's List are open to the owner, the manager and the cashier.
     const canStaffEntry = () => currentRole === 'owner' || currentRole === 'manager' || currentRole === 'cashier';
     // The manager does control actions (refund a deposit, shorten a stay, change the opening float) only with the approval password.
-    async function ownerCodeGate(what) {
-      if (currentRole !== 'manager') return true;
+    async function ownerCodeGate(what, everyone) {
+      if (currentRole === 'owner' || (currentRole !== 'manager' && !everyone)) return true;
       for (let i = 0; i < 3; i++) {
         const ap = await askCredentials({ title: 'Owner approval needed', note: `${what}: type the approval password. Don't have it? Ask the owner.`, needName: false, pinLabel: 'Approval password', cancelable: true });
         if (!ap) { showToast('Cancelled. Nothing was changed.', 'warning'); return false; }
@@ -8409,6 +8416,81 @@ const eynsPush = (() => {
       if (any) { saveAppState(); try { pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); } catch (e) {} }
     }
 
+    // OVERSTAY: a guest still in the room after 12 noon on the check-out day pays P200 for every started hour.
+    // Extending the stay moves the check-out day, so the charge disappears by itself. The owner or manager can waive it.
+    const OVERSTAY_PER_HOUR = 200, OVERSTAY_AFTER_HOUR = 12;
+    function overstayInfo(g, now) {
+      const out = { hours: 0, fee: 0, waived: false, day: '' };
+      if (!g || !g.checkInDate) return out;
+      const day = addDaysStr(g.checkInDate, Math.max(1, Number(g.nights) || 1));
+      const noon = new Date(day + 'T' + String(OVERSTAY_AFTER_HOUR).padStart(2, '0') + ':00:00');
+      if (isNaN(noon.getTime())) return out;
+      out.day = day;
+      const ms = (now || new Date()).getTime() - noon.getTime();
+      if (ms <= 0) return out;
+      out.hours = Math.ceil(ms / 3600000);
+      out.waived = !!g.overstayWaived;
+      out.fee = out.waived ? 0 : out.hours * OVERSTAY_PER_HOUR;
+      return out;
+    }
+    // What is still to be billed for the room, with overstay and discount. The discount only comes off room money not yet paid.
+    function hotelBill(room, now) {
+      const g = room.guest, r2 = x => Math.round((Number(x) || 0) * 100) / 100;
+      const full = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
+      const roomRevenue = Math.max(0, full - (g.billedRoom || 0));
+      const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((a, x) => a + x.amount, 0);
+      const ov = room.status === 'Occupied' ? overstayInfo(g, now) : { hours: 0, fee: 0, waived: false, day: '' };
+      const base = r2(roomRevenue + pendingRoom + ov.fee);
+      let D = 0; const d = g.discount;
+      if (d && Number(d.value) > 0) {
+        D = d.type === 'pct' ? base * Math.min(100, Number(d.value)) / 100 : Number(d.value);
+        D = r2(Math.min(base, Math.max(0, D)));
+      }
+      const dNew = r2(Math.min(D, roomRevenue + ov.fee));
+      return { full, roomRevenue, pendingRoom, ov, base, D, dNew, dOld: r2(D - dNew) };
+    }
+    let _folioFeeShown = 0;
+    function discountText(d) { return d ? (d.type === 'pct' ? `${d.value}%` : formatPHP(d.value)) + (d.reason ? ` (${d.reason})` : '') : ''; }
+    async function setRoomDiscount() {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can give a discount.', 'warning'); return; }
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
+      if (!room || !room.guest) return;
+      const g = room.guest, hb = hotelBill(room);
+      if (hb.base <= 0 && !g.discount) { showToast('Nothing is left to pay on the room (it is already paid), so there is nothing to discount. Give the discount before the guest pays.', 'warning'); return; }
+      if (!(await ownerCodeGate('Give a room discount', true))) return;
+      const cur = g.discount ? `Now: ${discountText(g.discount)}. ` : '';
+      const raw = (window.prompt(`Discount on Room ${room.number} (${g.name}). ${cur}Type pesos (example 500) or a percent (example 10%). Type 0 to remove it. It only comes off the room amount not yet paid (now ${formatPHP(hb.base)}).`, '') || '').trim();
+      if (!raw) return;
+      const pct = /%\s*$/.test(raw), val = parseFloat(raw.replace(/[^0-9.]/g, ''));
+      if (!(val >= 0) || isNaN(val)) { showToast('Type a number, like 500 or 10%.', 'warning'); return; }
+      if (val === 0) {
+        delete g.discount; saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+        openFolioModal(room); showToast('Discount removed.'); return;
+      }
+      if (pct && val > 100) { showToast('A percent cannot be more than 100.', 'warning'); return; }
+      if (!pct && val > hb.base) { showToast(`The discount cannot be more than the unpaid room amount (${formatPHP(hb.base)}).`, 'warning'); return; }
+      const reason = (window.prompt('Reason for the discount (required):', '') || '').trim();
+      if (reason.length < 3) { showToast('A reason is required. Nothing was changed.', 'warning'); return; }
+      g.discount = { type: pct ? 'pct' : 'amt', value: val, reason, by: appState.cashier || '', date: getTodayDateStr() };
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      openFolioModal(room);
+      showToast(`Discount ${discountText(g.discount)} added. It comes off the bill at check-out.`);
+    }
+    async function waiveOverstay(undo) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can waive the overstay charge.', 'warning'); return; }
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
+      if (!room || !room.guest) return;
+      const g = room.guest;
+      if (!(await ownerCodeGate(undo ? 'Charge the overstay again' : 'Waive the overstay charge', true))) return;
+      if (undo) { delete g.overstayWaived; }
+      else {
+        const reason = (window.prompt('Reason for waiving the overstay charge (required):', '') || '').trim();
+        if (reason.length < 3) { showToast('A reason is required. Nothing was changed.', 'warning'); return; }
+        g.overstayWaived = { by: appState.cashier || '', reason, date: getTodayDateStr() };
+      }
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      openFolioModal(room); showToast(undo ? 'Overstay charge is back on the bill.' : 'Overstay charge waived.');
+    }
     function openFolioModal(room) {
       if (!room || !room.guest) return;
       if (purgeVoidedFolio(room)) { saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
@@ -8467,6 +8549,22 @@ const eynsPush = (() => {
         });
       }
 
+      const hb = hotelBill(room);
+      _folioFeeShown = hb.ov.fee;
+      if (hb.ov.fee > 0) {
+        rowsHtml += `<tr class="bg-rose-50/70"><td class="py-2 px-3 font-semibold text-rose-900">Overstay (${hb.ov.hours} hr past 12 noon on ${escHtml(hb.ov.day)})</td><td class="py-2 px-3 font-mono text-slate-500">${hb.ov.hours} hr × ${formatPHP(OVERSTAY_PER_HOUR)}</td><td class="py-2 px-3 text-right font-mono font-bold text-rose-900">${formatPHP(hb.ov.fee)}</td></tr>`;
+      }
+      { const ob = document.getElementById('folio-overstay-box');
+        if (hb.ov.hours > 0) {
+          ob.classList.remove('hidden');
+          ob.innerHTML = hb.ov.waived
+            ? `<p class="font-bold">Overstay waived: ${hb.ov.hours} hr past 12 noon (${escHtml(hb.ov.day)}).</p><p class="text-[11px]">By ${escHtml(g.overstayWaived.by || '')}${g.overstayWaived.reason ? ': ' + escHtml(g.overstayWaived.reason) : ''}</p><button type="button" onclick="waiveOverstay(true)" class="text-[11px] font-bold underline">Charge it again</button>`
+            : `<p class="font-bold">Overstay: ${hb.ov.hours} hr past 12 noon on ${escHtml(hb.ov.day)} × ${formatPHP(OVERSTAY_PER_HOUR)} = ${formatPHP(hb.ov.fee)}</p><p class="text-[11px]">If the guest stays another night, tap + Extend stay and this charge goes away by itself.</p><div class="flex gap-2"><button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-white px-2.5 py-1 rounded-lg border border-sky-300">+ Extend stay</button><button type="button" onclick="waiveOverstay(false)" class="text-[11px] font-bold text-rose-900 bg-white px-2.5 py-1 rounded-lg border border-rose-300" title="Owner, or manager with the approval password">Waive</button></div>`;
+        } else { ob.classList.add('hidden'); ob.innerHTML = ''; }
+      }
+      if (hb.D > 0) {
+        rowsHtml += `<tr class="bg-violet-50/70"><td class="py-2 px-3 font-semibold text-violet-900">Discount ${escHtml(discountText(g.discount))}</td><td class="py-2 px-3 text-slate-500">${escHtml(g.discount.by || '')}</td><td class="py-2 px-3 text-right font-mono font-bold text-violet-900">-${formatPHP(hb.D)}</td></tr>`;
+      }
       document.getElementById('folio-items-tbody').innerHTML = rowsHtml;
 
       const paidRoom = g.paidRoom || 0;
@@ -8477,9 +8575,13 @@ const eynsPush = (() => {
       if (paidRoom > 0) {
         document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-emerald-50/60"><td class="py-2 px-3 font-semibold text-emerald-900">Room already paid</td><td class="py-2 px-3 text-slate-500">paid when sold</td><td class="py-2 px-3 text-right font-mono font-bold text-emerald-900">-${formatPHP(paidRoom)}</td></tr>`);
       }
-      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom;
+      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom + hb.ov.fee;
       const deposit = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
-      const balanceDue = Math.max(0, grossTotal - deposit);
+      const balanceDue = Math.max(0, grossTotal - hb.D - deposit);
+      document.getElementById('folio-ov-label').textContent = hb.ov.fee > 0 ? ' + Overstay' : '';
+      { const dr = document.getElementById('folio-discount-row'); dr.classList.toggle('hidden', !(hb.D > 0)); dr.classList.toggle('flex', hb.D > 0);
+        document.getElementById('folio-discount-label').textContent = 'Less: Discount' + (g.discount ? ' ' + discountText(g.discount) : '');
+        document.getElementById('folio-discount-amt').textContent = '-' + formatPHP(hb.D); }
 
       try { folioSiButtons(room); } catch (e) { console.error(e); }
       { const pb = document.getElementById('folio-payroom-btn'); if (pb) pb.classList.toggle('hidden', !(g.roomSales || []).some(x => !x.paid)); }   // only when a room sale is still charged to the room
@@ -8786,6 +8888,7 @@ const eynsPush = (() => {
       const tx = await postRoomSale(room, { nights: n, paidAmount: method ? dueNow : 0, method, subType: 'Stay Extension', fromDate });
       if (!tx) { showToast('Could not record the extension. Nothing was changed.', 'error'); return; }
       g.nights += n;
+      delete g.overstayWaived;   // the stay now runs to a later day, so any waiver was for the old check-out day
       saveAppState();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       openFolioModal(room); renderRoomRack();
@@ -8834,6 +8937,7 @@ const eynsPush = (() => {
         remaining -= cut;
       }
       g.nights = newN;
+      g.overstayWaived = { by: appState.cashier || '', reason: `Stay shortened by the owner: ${reason}`, date: getTodayDateStr(), auto: true };   // the owner decided the guest leaves now, so no overstay
       if (refundPaid > 0.004) {
         const refundNow = window.confirm(`The guest had already paid ${formatPHP(refundPaid)} for the removed night(s).\\n\\nOK = refund it now (recorded as a cash out)\\nCancel = keep it as credit on the room folio`);
         if (refundNow) {
@@ -8901,7 +9005,17 @@ const eynsPush = (() => {
       // Food and room nights already recorded as sales are only SETTLED here. Older charges with no sale record are counted here.
       const foodSettled = (g.roomCharges || []).filter(c => c.txId).reduce((sum, c) => sum + c.amount, 0) + pendingRoom;
       const legacyFood = roomFoodRevenue - (g.roomCharges || []).filter(c => c.txId).reduce((sum, c) => sum + c.amount, 0);
-      const grandTotal = roomRevenue + legacyFood;
+      // Overstay and discount (worked out again now, so the bill is right even if the folio stayed open past the hour).
+      const hb = hotelBill(room);
+      if (hb.ov.fee !== _folioFeeShown) {
+        openFolioModal(room);
+        showToast(`The overstay charge changed to ${formatPHP(hb.ov.fee)} (${hb.ov.hours} hr). Check the new total, then tap check-out again.`, 'warning');
+        return;
+      }
+      const overstayFee = hb.ov.fee, discountTotal = hb.D, discountNew = hb.dNew, discountOld = hb.dOld;
+      const grandTotal = roomRevenue + legacyFood + overstayFee;
+      const netTotal = grandTotal - discountNew;
+      const foodSettledNet = foodSettled - discountOld;
       if (grandTotal <= 0 && foodSettled <= 0) {
         // Everything was sold and paid already. Nothing to bill or collect; just release the room.
         let coverSi = '';
@@ -8922,7 +9036,7 @@ const eynsPush = (() => {
       // Nothing new was sold: the SI issued now is the A/R settlement record for earlier OS (room and food). It is not a new sale.
       const settlementOnly = grandTotal <= 0;
       if (wantSi) {
-        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} check-out`, amount: Math.max(grandTotal, foodSettled) + siLaterTotal, canSkip: true });
+        const r = await askSiNumber({ title: `Service Invoice for Room ${room.number} check-out`, amount: Math.max(netTotal, foodSettledNet) + siLaterTotal, canSkip: true });
         if (!r) return;
         if (r.skip) wantSi = false; else typedSi = r.si;
       }
@@ -8945,6 +9059,8 @@ const eynsPush = (() => {
       (g.roomCharges || []).forEach(rc => {
         folioItems.push({ name: `Resto Charge (${rc.osNumber}): ${rc.itemsSummary}`, qty: 1, price: rc.amount });
       });
+      if (overstayFee > 0) folioItems.push({ name: `Overstay: ${hb.ov.hours} hr past 12 noon on ${hb.ov.day} (${formatPHP(OVERSTAY_PER_HOUR)}/hr)`, qty: hb.ov.hours, price: OVERSTAY_PER_HOUR });
+      if (discountTotal > 0) folioItems.push({ name: `Less discount ${discountText(g.discount)}`, qty: 1, price: -discountTotal });
 
       const txRecord = {
         id: siId,
@@ -8957,15 +9073,15 @@ const eynsPush = (() => {
         salesClassification: wantSi ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
         detail: (g.billedRoom || 0) > 0 ? `Room ${room.number} — ${g.name} (check-out, room sold earlier)` : `Room ${room.number} — ${g.name} (${g.nights}nt)`,
         items: folioItems,
-        roomRevenue,
+        roomRevenue: roomRevenue + overstayFee,
         roomFoodRevenue,
-        foodSettled,
+        foodSettled: foodSettledNet,
         depositPaid: depositLeft,
         grossAmount: grandTotal,
         vatLess: 0,
         scDiscount: 0,
-        discountAmount: 0,
-        netAmount: grandTotal,
+        discountAmount: discountTotal,
+        netAmount: netTotal,
         paymentMethod: pm,
         refNumber: '',
         arAccount,
@@ -8973,6 +9089,8 @@ const eynsPush = (() => {
         arStatus: pm === 'Charge / A/R' ? 'Unpaid' : 'Paid',
         cashier: appState.cashier
       };
+      if (overstayFee > 0) { txRecord.overstayFee = overstayFee; txRecord.overstayHours = hb.ov.hours; }
+      if (discountTotal > 0) { txRecord.hotelDiscount = discountTotal; txRecord.discountReason = g.discount.reason || ''; txRecord.discountEarlier = discountOld; }
       const kRes = settleKeyDeposit(room, keyReturned);
       if (kRes.amount > 0) { txRecord.keyDeposit = kRes.amount; txRecord.keyRefunded = kRes.refunded; txRecord.keyMethod = g.keyMethod || 'Cash'; }
 
@@ -11685,7 +11803,7 @@ const eynsPush = (() => {
           i => `
           <tr class="border-b border-slate-200">
             <td class="py-1.5">${i.name}</td>
-            <td class="py-1.5 text-right font-mono">${formatPHP(i.price * i.qty)}</td>
+            <td class="py-1.5 text-right font-mono">${i.price * i.qty < 0 ? '-' + formatPHP(-(i.price * i.qty)) : formatPHP(i.price * i.qty)}</td>
           </tr>
         `
         )
@@ -11751,11 +11869,15 @@ const eynsPush = (() => {
       const g = room.guest;
       const roomRevenue = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomFoodRevenue = (g.roomCharges || []).reduce((sum, c) => sum + c.amount, 0);
-      const grandTotal = roomRevenue + roomFoodRevenue - (g.paidRoom || 0);
+      const hb = hotelBill(room);
+      const grandTotal = roomRevenue + roomFoodRevenue - (g.paidRoom || 0) + hb.ov.fee - hb.D;
 
       const items = [{ name: `${room.type} (${g.nights} Night/s)`, qty: g.nights, price: room.rate }];
       if (g.extraBeds > 0) items.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * g.nights, price: 400 });
       (g.roomCharges || []).forEach(rc => items.push({ name: `Resto Charge (${rc.osNumber})`, qty: 1, price: rc.amount }));
+      if ((g.paidRoom || 0) > 0) items.push({ name: 'Less: room already paid', qty: 1, price: -(g.paidRoom || 0) });
+      if (hb.ov.fee > 0) items.push({ name: `Overstay: ${hb.ov.hours} hr past 12 noon (${formatPHP(OVERSTAY_PER_HOUR)}/hr)`, qty: hb.ov.hours, price: OVERSTAY_PER_HOUR });
+      if (hb.D > 0) items.push({ name: `Less discount ${discountText(g.discount)}`, qty: 1, price: -hb.D });
 
       openGuestFolioReceipt({
         id: 'INTERIM-BILL',
@@ -11837,7 +11959,7 @@ const eynsPush = (() => {
       const firstDate = roomTx.map(t => t.date).concat(foodTx.map(t => t.date)).sort()[0] || co.date;
       const nts = roomTx.reduce((s, t) => s + (Number(t.items && t.items[0] && t.items[0].qty) || 0), 0);
       const html = buildRoomPortfolio({ inHouse: false, roomNo, guestName, checkIn: firstDate, outDate: co.date, nights: nts || 0, roomTx, foodTx, checkoutTx: co,
-        extraCharge: Number(co.netAmount) || 0,
+        extraCharge: (Number(co.netAmount) || 0) - (Number(co.discountEarlier) || 0),
         collections: (appState.collections || []).filter(c => c.clientName === nameKey && c.date <= co.date && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(x => x.recipient === guestName && String(x.notes || '').includes(`Room ${roomNo}`)) });
       showPrintPreviewModal(`Room portfolio — Room ${roomNo}`, html, 'max-w-[760px]');
