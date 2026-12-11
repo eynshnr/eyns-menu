@@ -1452,11 +1452,17 @@
         if (res.ok) {
           const data = await res.json().catch(() => ({ ok: true }));
           if (data && data.ok === false) {
-            throw new Error(data.error || 'Apps Script rejected write');
+            const rej = new Error(data.error || 'The sheet refused to save this');
+            rej.rejected = true;
+            throw rej;
           }
           return { ok: true, data };
         }
+        const bad = new Error(`HTTP ${res.status}: the sheet did not accept it`);
+        bad.rejected = true;
+        throw bad;
       } catch (err) {
+        if (err && err.rejected) throw err;   // the sheet answered "no": never report that as saved
         await fetch(cleanUrl, {
           method: 'POST',
           mode: 'no-cors',
@@ -1465,7 +1471,6 @@
         });
         return { ok: true, opaque: true };
       }
-      return { ok: true };
     }
 
     function createDefaultPackedBatch(indexNumber, defaultDate, mealType = 'Lunch', defaultPacks = 30, dayNum = 1, customLabel = '') {
