@@ -253,7 +253,7 @@
   <div class="wrap hidden" id="v-emp">
     <div class="card">
       <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">Employees</b><span class="sp"></span><button class="btn" id="b-ctr" onclick="toggleCtr()">More details (name in POS, event rate, SSS and others)</button></div>
-      <details class="help"><summary>How rates work</summary><div>Rates are typed per day, and pay is worked out by the hour: the hourly rate is the day rate divided by 9 (shown under each rate). A shift pays its hours, so a standard 9-hour shift is one full day and custom times pay exactly the hours they cover. Event shifts pay 1.5 times the hourly rate, and overtime pays 1.25 times. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
+      <details class="help"><summary>How rates work</summary><div>Rates are typed per day. The hourly rate (day rate divided by 9) is shown under each rate. Restaurant, prep and styling shifts pay one day each, as before (custom times can have a typed "Pays __ day(s)"). Event shifts are paid by the hour: an event shift pays its hours at 1.5 times the hourly rate, so a standard 9-hour event shift is one event day and custom event times pay exactly the hours they cover. Overtime pays 1.25 times. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
       <div style="overflow:auto;margin-top:8px;max-height:calc(100vh - 230px);border:1px solid var(--line);border-radius:10px"><table class="t" id="emp-table"></table></div>
       <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
       <div id="others-box"></div>
@@ -843,7 +843,7 @@ function shiftBox(fnSet, idx, d, n, dis) {
   const sel = `<select ${dis} onchange="${fnSet}(${idx},'s${n}',this.value)">${opts.map(([a, b]) => `<option value="${a}" ${a === d['s' + n] ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   if (d['s' + n] !== 'c') return sel;
   return sel + `<div style="display:flex;gap:4px;margin-top:3px;align-items:center"><input type="time" ${dis} value="${esc(d['st' + n] || '')}" onchange="${fnSet}(${idx},'st${n}',this.value)" style="min-width:104px"> to <input type="time" ${dis} value="${esc(d['en' + n] || '')}" onchange="${fnSet}(${idx},'en${n}',this.value)" style="min-width:104px"></div>` +
-    (() => { const h = shiftHours(d, n); return h > 0 ? `<div class="note" style="margin-top:3px">Paid for <b>${r2(h)} hr</b> at the hourly rate (${r2(h / PAID_HRS_DAY)} day)</div>` : `<div class="note" style="margin-top:3px">Set the start and end times to see the hours paid.</div>`; })();
+    (() => { if (d.c !== 'e') return n === '' ? `<div class="note" style="margin-top:3px">Pays <input type="number" ${dis} step="0.25" min="0.25" max="2" value="${d.v || 1}" onchange="${fnSet}(${idx},'v',this.value)" style="width:58px"> day(s)</div>` : ''; const h = shiftHours(d, n); return h > 0 ? `<div class="note" style="margin-top:3px">Paid for <b>${r2(h)} hr</b> at the hourly rate (${r2(h / PAID_HRS_DAY)} day)</div>` : `<div class="note" style="margin-top:3px">Set the start and end times to see the hours paid.</div>`; })();
 }
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
@@ -868,13 +868,14 @@ function weekInfo(inp) {   // the seven days with the weekly grace applied: the 
   return (inp.days || []).slice(0, 7).map(x => { const i = dayInfo(inp, x); if (!used && i.lateMin > 0 && i.lateMin <= WEEK_GRACE_MIN) { used = true; i.graced = true; i.lateHrs = 0; i.late = 0; } return i; });
 }
 function isTimed(i) { return Array.isArray(i.days) && i.days.some(x => x && x.c); }
-/** Pay is by the hour: a shift pays its hours x (day rate / 9). A standard shift is 9 hours = 1 day; custom times pay what they cover (6 hours = 6/9 of a day).
- *  Weeks finalized before this (no hrPay) keep the typed 'Pays __ day(s)' amount. */
+/** Event shifts are paid by the hour: hours x (event hourly rate = 1.5 x day rate / 9). A standard event shift is 9 hours = 1 event day; custom times pay what they cover.
+ *  Restaurant, prep and styling shifts pay one day (or the typed 'Pays __ day(s)' on custom times), as before. */
 const PAID_HRS_DAY = 9;
 function shiftHours(x, n) { const sh = shiftOf(x, n); return sh ? (sh.e - sh.s) / 60 : 0; }
 function dayUnits(inp, x, n) {
   const dflt = n === '' ? (+x.v > 0 ? +x.v : 1) : 1;
-  if (!(+inp.hrPay >= 1) || x['s' + n] !== 'c') return dflt;
+  const duty = n === '' ? x.c : x.c2;
+  if (!(+inp.hrPay >= 1) || duty !== 'e' || x['s' + n] !== 'c') return dflt;   // only EVENT shifts with custom times are paid by the hour; every other shift pays a day as before
   const h = shiftHours(x, n); return h > 0 ? Math.round(h / PAID_HRS_DAY * 1e6) / 1e6 : dflt;
 }
 function applyDays(i) {
@@ -978,7 +979,7 @@ function renderRoster() {
   $('ros-grp').parentElement.style.display = $('ros-role').parentElement.style.display = hasRoles ? '' : 'none';
   const act = everyone.filter(e => !rosRole || roleOf(e) === rosRole), grouped = hasRoles && rosGrp === 'role';
   const roleList = ROLES.filter(r => act.some(e => roleOf(e) === r));
-  const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.s === 'c' && shiftHours(x, '') > 0 && shiftHours(x, '') !== PAID_HRS_DAY ? ' (' + r2(shiftHours(x, '')) + ' hr)' : '');
+  const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.c === 'e' && x.s === 'c' && shiftHours(x, '') > 0 && shiftHours(x, '') !== PAID_HRS_DAY ? ' (' + r2(shiftHours(x, '')) + ' hr)' : '');
   const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div>${DAYNOTES[d] ? `<div class="rsub" style="color:#C84A16;font-weight:700">${esc(DAYNOTES[d])}</div>` : ''}</th>`;
   const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
   const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
