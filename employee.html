@@ -832,18 +832,20 @@ function shiftBox(fnSet, idx, d, n, dis) {
 }
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
-  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '' };
+  const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '', startEarlyMin: 0, otEarly: 0 };
   const sg = segs(x); if (!sg.length) return out;
   const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
   const rate = c => c === 'e' ? evRate(inp) : c === 's' ? (+inp.rateSty || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
+  if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= OT_MIN * 60) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
     const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
     if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * rate(last.c) / OT_DIV); }   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
     else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) { out.otHrs = Math.floor(out.afterMin / 60); out.otNight = r2(Math.max(0, last.sh.e + out.otHrs * 60 - Math.max(last.sh.e, 1440)) / 60); } }   // otNight: the overtime hours that fall after 12 midnight; only those carry the x1.3
 
   }
+  if (out.otEarly) { out.otNight = r2(out.otNight + Math.max(0, Math.min(first.sh.s, 360) - Math.max(first.sh.s - out.otEarly * 60, 0)) / 60); out.otHrs += out.otEarly; }   // early overtime between 12am and 6am carries the night premium too
   return out;
 }
 function weekInfo(inp) {   // the seven days with the weekly grace applied: the first late of up to 15 minutes costs nothing
@@ -1087,8 +1089,9 @@ function dayBits(x, f) {
   const bits = [];
   if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven (weekly 15-minute grace)</b>`);
   else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
-  if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out</b>' : ''));
+  if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out</b>' : ''));
   else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: no overtime`);
+  if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: under 3 hours, no overtime`);
   if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
   { const mi = toMin(x.i) == null, mo = toMin(x.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
   { const ls = longShift(x); if (ls) bits.unshift(longShiftMsg(ls)); }
@@ -1255,7 +1258,8 @@ function renderTimes(soft) {
       const bits = [];
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
-      if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time out: this is a very long day.</b>' : ''));
+      if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out: this is a very long day.</b>' : ''));
+      if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: under 3 hours, no overtime`);
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
       if (f.earlyMin) bits.push(`<b style="color:#be123c">Undertime: left ${hm(f.earlyMin)} early = ${f.underHrs} hr deducted: ${P(f.under)}</b>`);
       { const mi = toMin(d.i) == null, mo = toMin(d.o) == null; if (mi || mo) bits.unshift(`<b style="color:#be123c">Enter ${mi && mo ? 'Time in and Time out' : mi ? 'Time in' : 'Time out'}</b>`); }
