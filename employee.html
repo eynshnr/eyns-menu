@@ -221,10 +221,13 @@
         <button class="btn" id="b-reopen" onclick="reopenRun()">Reopen</button>
         <button class="btn" id="b-bk" onclick="openBackups()" title="Bring back an earlier save of this week">Earlier saves</button></div>
       <div class="actions"><button class="btn" id="b-print1" onclick="printSheet()">Print payroll sheet</button>
-        <button class="btn" id="b-print2" onclick="printSlips()">Print payslips</button><span class="div"></span>
+        <button class="btn" id="b-print2" onclick="printSlips()">Print payslips (A4)</button>
+        <button class="btn" id="b-print3" onclick="openSlip80()" title="Print each payslip on the 80 mm receipt printer">Print payslips (receipt printer)</button>
+        <span class="div"></span><button class="btn pri" id="b-pos" onclick="sendWeekToPos()" title="Puts this month's salaries into the POS Financials">Send salaries to POS</button><span class="div"></span>
         <button class="btn danger" id="b-del" onclick="deleteRun()">Delete draft</button></div>
     </div>
     <div id="pay-msg"></div>
+    <div id="pos-sent" class="note" style="margin:4px 0 0"></div>
     <div id="pay-empty" class="card hidden"><b>No week open.</b> <span class="note">Press "+ New week" and choose the first day of the week. Employees are added on the Employees tab.</span></div>
     <div id="pay-body" class="hidden">
       <div class="kpi" id="pay-kpi"></div>
@@ -1368,9 +1371,9 @@ function renderRun() {
   if (cur && cur.status !== 'Finalized') { const oldRule = cur.lines.some(l => !(+l.inputs.hrPay >= 1)); cur.lines.forEach(l => { l.inputs.otRule = 3; l.inputs.hrPay = 1; l.inputs.otBy = ''; }); const sig = () => JSON.stringify(cur.lines.map(l => [l.inputs.rest, l.inputs.prep, l.inputs.sty, l.inputs.ev, l.inputs.ot, l.inputs.late])); const before = sig(); cur.lines.forEach(syncDays); const resynced = before !== sig(); if (followSchedule() || oldRule || resynced) { dirty = true; stashDraft(); } }   // the day boxes are always recalculated from the time sheet when an open week is shown   // weeks still open use the current overtime rule (x1.3 only after 12 midnight); finalized weeks keep the rule they were finalized with
   const has = !!cur; $('run-chip').classList.toggle('hidden', !has); $('b-day').disabled = !has; $('b-close').classList.toggle('hidden', !has); $('pay-empty').classList.toggle('hidden', has); $('pay-body').classList.toggle('hidden', !has);
   const fin = has && cur.status === 'Finalized';
-  $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); $('b-bk').classList.toggle('hidden', fin || !has || !cur.id); $('b-del').disabled = !has || fin || !cur.id;
+  $('b-pull').disabled = !has || fin; $('b-rates').disabled = !has || fin; $('b-save').disabled = !has || fin; $('b-fin').disabled = !has || fin || !cur.id; $('b-reopen').classList.toggle('hidden', !fin); if (fin && cur.id && _posShownFor !== cur.id) { _posShownFor = cur.id; showPosSent(); } else if (!fin && $('pos-sent')) { $('pos-sent').textContent = ''; _posShownFor = ''; } $('b-bk').classList.toggle('hidden', fin || !has || !cur.id); $('b-del').disabled = !has || fin || !cur.id;
   $('b-fin').classList.toggle('hidden', fin);
-  ['b-print1', 'b-print2'].forEach(id => { const b = $(id); b.disabled = !fin; b.title = fin ? '' : 'Finalize the week first. Payroll can be printed only after it is approved and finalized.'; });
+  ['b-print1', 'b-print2', 'b-print3', 'b-pos'].forEach(id => { const b = $(id); b.disabled = !fin; b.title = fin ? '' : 'Finalize the week first. Payroll can be printed only after it is approved and finalized.'; });
   if (!has) { renderWeekList(); fillRunSel(); $('run-chip').textContent = ''; $('run-chip').classList.remove('fin'); return; }
   $('run-notes').value = cur.notes || ''; $('run-notes').disabled = fin;
   GRID_CMP = gridCompact();
@@ -1652,21 +1655,75 @@ function printSheet() {
     <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table></div>`;
   window.print();
 }
+// One payslip as plain rows: [text, amount, bold]. Used by the A4 print and by the 80 mm receipt print, so both always show the same figures.
+function slipRows(l) {
+  const x = l.inputs, c = calc(x), days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k)); const L = [], D = [];
+  const r = (a, b, bold) => [a, b, bold];
+  if (sum(x.rest)) L.push(r(`Restaurant: ${sum(x.rest)} day(s) × ${P(x.rateRest)}`, P(c.restSal))); if (sum(x.prep)) L.push(r(`Event preparation: ${sum(x.prep)} day(s) × ${P(x.ratePrep)}`, P(c.prepSal))); if (sum(x.ev)) L.push(r(`Event: ${sum(x.ev)} day(s) × ${P(x.rateEv)}`, P(c.evSal))); if (sum(x.sty)) L.push(r(`Styling: ${sum(x.sty)} day(s) × ${P(x.rateSty)}`, P(c.stySal)));
+  if (c.ot) L.push(r(`Overtime: ${otCalc(x).hrs} hr(s), approved by ${otNames(x)}`, P(c.ot)));
+  if (x.bonus) L.push(r('Performance bonus', P(x.bonus))); L.push(r('Gross salary', P(c.gross), 1));
+  x.ca.forEach((v, j) => { if (v) { const z = r(`Cash advance (${fmtD(days[j])})`, '- ' + P(v)); z[3] = 'ca'; z[4] = +v; z[5] = fmtD(days[j]); D.push(z); } });
+  [['Charge', x.charge], ['Late and undertime', x.late], ['SSS', x.sss], ['Pag-IBIG', x.pagibig], ['PhilHealth', x.philhealth], ['Loan', x.loan], ['Previous balance', c.prev]].forEach(([n, v]) => { if (v) D.push(r(n, '- ' + P(v))); });
+  if (c.deferral) D.push(r('Deferred to next week', '+ ' + P(c.deferral)));
+  return { L, D, c, toPay: P(c.toPay), balance: c.balanceOut ? P(c.balanceOut) : '' };
+}
 function printSlips() {
-  if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Payroll can be printed only after it is approved and finalized.', true); return; } const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k));
+  if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Payroll can be printed only after it is approved and finalized.', true); return; }
+  clearSlip80Style();
   const line = (a, b, bold) => `<tr><td style="text-align:left;${bold ? 'font-weight:700' : ''}">${a}</td><td style="${bold ? 'font-weight:700' : ''}">${b}</td></tr>`;
-  $('print-area').innerHTML = cur.lines.map(l => { const x = l.inputs, c = calc(x); const L = [];
-    if (sum(x.rest)) L.push(line(`Restaurant: ${sum(x.rest)} day(s) × ${P(x.rateRest)}`, P(c.restSal))); if (sum(x.prep)) L.push(line(`Event preparation: ${sum(x.prep)} day(s) × ${P(x.ratePrep)}`, P(c.prepSal))); if (sum(x.ev)) L.push(line(`Event: ${sum(x.ev)} day(s) × ${P(x.rateEv)}`, P(c.evSal))); if (sum(x.sty)) L.push(line(`Styling: ${sum(x.sty)} day(s) × ${P(x.rateSty)}`, P(c.stySal)));
-    if (c.ot) L.push(line(`Overtime: ${otCalc(x).hrs} hr(s), approved by ${esc(otNames(x))}`, P(c.ot)));
-    if (x.bonus) L.push(line('Performance bonus', P(x.bonus))); L.push(line('Gross salary', P(c.gross), 1));
-    const D = []; x.ca.forEach((v, j) => { if (v) D.push(line(`Cash advance (${fmtD(days[j])})`, '- ' + P(v))); });
-    [['Charge', x.charge], ['Late and undertime', x.late], ['SSS', x.sss], ['Pag-IBIG', x.pagibig], ['PhilHealth', x.philhealth], ['Loan', x.loan], ['Previous balance', c.prev]].forEach(([n, v]) => { if (v) D.push(line(n, '- ' + P(v))); });
-    if (c.deferral) D.push(line('Deferred to next week', '+ ' + P(c.deferral)));
-    return `<div class="slip"><b style="font-size:14px">EYNS Hotel &amp; Restaurant</b><br><span>Payslip: ${esc(fmtRange(cur.start, cur.end))}</span><hr><b>${esc(l.empName)}</b>
-      <table style="width:100%;margin-top:6px;border-collapse:collapse;font-size:12px">${L.join('')}${D.length ? line('<i>Deductions</i>', '') + D.join('') : ''}${line('TO RECEIVE', P(c.toPay), 1)}${c.balanceOut ? line('Balance carried to next week', P(c.balanceOut)) : ''}</table>
+  $('print-area').innerHTML = cur.lines.map(l => { const S = slipRows(l);
+    const rows = a => a.map(z => line(esc(z[0]), z[1], z[2])).join('');
+    return `<div class="slip"><b style="font-size:14px">Payslip: ${esc(fmtRange(cur.start, cur.end))}</b><hr><b>${esc(l.empName)}</b>
+      <table style="width:100%;margin-top:6px;border-collapse:collapse;font-size:12px">${rows(S.L)}${S.D.length ? line('<i>Deductions</i>', '') + rows(S.D) : ''}${line('TO RECEIVE', S.toPay, 1)}${S.balance ? line('Balance carried to next week', S.balance) : ''}</table>
       <p style="margin:8px 0 0;font-size:11px">${esc(approvedLine())}</p><p style="margin-top:18px">Received by: ______________________ &nbsp; Date: __________</p></div>`; }).join('');
   window.print();
 }
+
+// ---- Payslips on the 80 mm receipt printer (the Xprinter on the POS computer). One slip = one short strip of paper, cut after each.
+window.addEventListener('afterprint', () => { try { clearSlip80Style(); } catch (e) {} });
+function clearSlip80Style() { const el = document.getElementById('slip80-style'); if (el) el.textContent = ''; document.documentElement.classList.remove('slip80'); }
+function slip80Html(l) {
+  const S = slipRows(l), row = z => `<tr><td class="l">${esc(z[0])}</td><td class="a${z[2] ? ' b' : ''}">${z[1]}</td></tr>`;
+  // Compact on purpose: the receipt roll is paid for by the metre. Cash advances of the week are one line; no blank lines.
+  const ca = S.D.filter(z => z[3] === 'ca'), D = S.D.filter(z => z[3] !== 'ca');
+  if (ca.length) D.unshift([`Cash advance (${ca.map(z => z[5]).join(', ')})`, '- ' + P(ca.reduce((a, z) => a + z[4], 0))]);
+  return `<div class="s80"><div class="c b" style="font-size:11px">Payslip: ${esc(fmtRange(cur.start, cur.end))}</div>
+    <div class="b nm">${esc(l.empName)}</div>
+    <table>${S.L.map(row).join('')}${D.map(row).join('')}</table>
+    <table class="tot"><tr><td class="l b">TO RECEIVE</td><td class="a b" style="font-size:12px">${S.toPay}</td></tr>${S.balance ? `<tr><td class="l">Balance to next week</td><td class="a">${S.balance}</td></tr>` : ''}</table>
+    ${approvedLine() ? `<div class="sm">${esc(approvedLine())}</div>` : ''}<div class="sig">Received by / date</div></div>`;
+}
+function printOneSlip80(i) {
+  const l = cur && cur.lines[i]; if (!l) return;
+  const pa = $('print-area'); pa.innerHTML = slip80Html(l);
+  let el = document.getElementById('slip80-style'); if (!el) { el = document.createElement('style'); el.id = 'slip80-style'; document.head.appendChild(el); }
+  const rules = `html.slip80 #print-area { display:block !important; position:static !important; width:100% !important; font:9.5px/1.15 Arial,sans-serif; color:#000; overflow:hidden; }
+    html.slip80 #print-area .s80 table { width:100%; border-collapse:collapse; font:inherit; } html.slip80 #print-area .s80 td { padding:0; vertical-align:top; }
+    html.slip80 #print-area .s80 td.a { text-align:right; white-space:nowrap; padding-left:4px; } html.slip80 #print-area .s80 .b { font-weight:700; } html.slip80 #print-area .s80 .c { text-align:center; }
+    html.slip80 #print-area .s80 .nm { font-size:10.5px; margin:2px 0 1px; border-bottom:1px dashed #000; padding-bottom:1px; }
+    html.slip80 #print-area .s80 table.tot { border-top:1px solid #000; margin-top:2px; padding-top:1px; } html.slip80 #print-area .s80 .sm { font-size:8.5px; margin-top:1px; }
+    html.slip80 #print-area .s80 .sig { margin-top:11px; border-top:1px solid #000; text-align:center; font-size:8.5px; padding-top:1px; }`;
+  // Chrome ignores "auto" page height, so the slip is measured with the same rules and the page is cut to fit it (no blank paper is fed).
+  el.textContent = rules.replace(/html\.slip80 #print-area/g, '#print-area.m80').replace(/display:block !important; position:static !important; width:100% !important;/, 'display:block !important; position:absolute !important; left:-9999px; top:0; width:72mm !important;');
+  pa.classList.add('m80'); const mm = Math.min(1000, Math.max(40, Math.ceil(pa.scrollHeight * 25.4 / 96) + 4)); pa.classList.remove('m80');
+  document.documentElement.classList.add('slip80');
+  el.textContent = `@media print { @page { size: 80mm ${mm}mm; margin: 1mm 4mm 2mm; }
+    html.slip80, html.slip80 body { width:100% !important; min-width:0 !important; max-width:none !important; height:auto !important; min-height:0 !important; margin:0 !important; padding:0 !important; display:block !important; overflow:visible !important; background:#fff !important; }
+    html.slip80 body > *:not(#print-area) { display:none !important; }
+    ${rules} }`;
+  window.print();
+}
+function openSlip80() {
+  if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Payroll can be printed only after it is approved and finalized.', true); return; }
+  let m = $('slip80-modal'); if (!m) { m = document.createElement('div'); m.id = 'slip80-modal'; m.className = 'tm-back'; document.body.appendChild(m); }
+  m.innerHTML = `<div class="tm-box" style="width:min(460px,100%)"><h3 style="margin:0 0 4px">Print payslips on the receipt printer</h3>
+    <p class="note" style="margin:0 0 10px">Use this on the POS computer. In the print window choose the Xprinter, paper 80 mm, margins Default, scale 100%, headers and footers off. Each payslip prints on its own short strip.</p>
+    ${cur.lines.map((l, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(l.empName)}</b> <span class="note">To receive ${P(calc(l.inputs).toPay)}</span></span><button class="btn" onclick="printOneSlip80(${i})">Print</button></div>`).join('')}
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button class="btn pri" onclick="printAllSlip80()">Print all, one after another</button><button class="btn" onclick="closeSlip80()">Close</button></div></div>`;
+  m.classList.remove('hidden'); m.style.display = 'flex';
+}
+function closeSlip80() { const m = $('slip80-modal'); if (m) m.style.display = 'none'; clearSlip80Style(); }
+function printAllSlip80() { for (let i = 0; i < cur.lines.length; i++) printOneSlip80(i); }
 
 // ============================================================ monthly
 let DED_DETAIL = lsGet('eyns_emp_dedd') === '1';
@@ -1744,6 +1801,23 @@ async function saveContrib() {
   const bad = items.find(x => x.remitted !== '' && !x.date); if (bad) { toast('Add the date paid for ' + bad.agency + '.', true); return; }
   const o = await api('contrib_save', { month: m.month, items }); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
   ctClear(); toast('Contributions saved for ' + m.month + ' and sent to Financials.'); loadMonths();
+}
+// From the weekly screen: sends the month this week belongs to (by the week's last day) to the POS Financials.
+// The POS takes salaries as a monthly total, so this adds up every finalized week of that month, including this one.
+async function sendWeekToPos() {
+  if (!cur) return; if (cur.status !== 'Finalized') { toast('Finalize the week first. Only finalized weeks go to the POS.', true); return; }
+  const mon = String(cur.end).slice(0, 7);
+  busy(true, 'Getting the month totals…', true); let o; try { o = await apiGet('months'); } finally { busy(false, '', true); }
+  if (!o || !o.ok) { toast((o && o.error) || 'Could not load the month totals.', true); return; }
+  months = o.months; const i = months.findIndex(x => x.month === mon);
+  if (i < 0) { toast('No finalized weeks found for ' + mon + '.', true); return; }
+  await sendMonth(i); showPosSent();
+}
+let _posShownFor = '';
+async function showPosSent() {
+  const el = $('pos-sent'); if (!el || !cur) return; el.textContent = '';
+  try { const o = await apiGet('months'); if (!o || !o.ok) return; const m = o.months.find(x => x.month === String(cur.end).slice(0, 7)); if (!m) return;
+    el.textContent = m.sentSalaries != null ? `POS Financials for ${m.month} now holds ${P(m.sentSalaries)} in salaries (sent from the finalized weeks of that month).` : `Not sent to the POS yet for ${m.month}. Press "Send salaries to POS" after the last week of the month is finalized, or again whenever a week is added.`; } catch (e) {}
 }
 async function sendMonth(i) {
   const m = months[i];
