@@ -387,12 +387,15 @@
         <div id="order-scroll">
         <!-- Order Channel & 2-Tier Sales Classification -->
         <div class="p-2.5 bg-stone-50 border-b border-stone-200 flex flex-col gap-2">
-          <div class="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
+          <div class="grid grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
             <button type="button" onclick="setOrderType('Dine-In')" id="otype-Dine-In" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
               <i class="fa-solid fa-chair mr-1 text-amber-600"></i>Dine-In
             </button>
             <button type="button" onclick="setOrderType('Take-Out')" id="otype-Take-Out" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
               <i class="fa-solid fa-bag-shopping mr-1"></i>Take-Out
+            </button>
+            <button type="button" onclick="setOrderType('Event Charge')" id="otype-Event Charge" class="otype-btn py-2 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900" title="Extra orders during a booked event, charged to the event client">
+              <i class="fa-solid fa-champagne-glasses mr-1"></i>Event
             </button>
           </div>
 
@@ -575,7 +578,7 @@
 
           <div id="room-charge-notice" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-xs text-amber-900">
             <i class="fa-solid fa-circle-info mr-1 text-amber-600"></i>
-            Park this room guest's tab while ordering, or click <strong>Post to Room Folio</strong> when ready to bill out to their room.
+            <span id="room-charge-notice-text">Park this room guest's tab while ordering, or click <strong>Post to Room Folio</strong> when ready to bill out to their room.</span>
           </div>
 
         </div>
@@ -1859,7 +1862,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-114</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-117</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2256,10 +2259,14 @@
               <button type="button" onclick="printConsolidatedClientSOA()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs">
                 <i class="fa-solid fa-print mr-1"></i> Print full account statement
               </button>
+              <button type="button" onclick="openSiIssue()" class="px-3.5 py-1.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold text-xs shadow-xs">
+                <i class="fa-solid fa-file-signature mr-1"></i> Issue Service Invoice for slips
+              </button>
               <button type="button" onclick="settleAllClientAr()" class="px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs">
                 <i class="fa-solid fa-check-double mr-1"></i> Pay everything open
               </button>
             </div>
+            <div id="ca-si-list" class="hidden w-full basis-full"></div>
           </div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
             <table class="w-full text-left border-collapse text-xs">
@@ -2693,6 +2700,14 @@
     </div>
   </div>
 
+  <div id="sv-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 id="sv-title" class="text-base font-extrabold">Service Invoice</h3><p id="sv-sub" class="text-[11px] text-emerald-200"></p></div><button onclick="closeModal('sv-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800">&times;</button></div>
+      <div id="sv-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+      <div id="sv-foot" class="p-3 border-t border-stone-200 flex gap-2 shrink-0 bg-stone-50"></div>
+    </div>
+  </div>
+
   <div id="offline-ready-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 class="text-base font-extrabold">Is this tablet ready for no internet?</h3><p class="text-[11px] text-emerald-200">Do this while you still have internet. Every line should be green.</p></div><button onclick="closeModal('offline-ready-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800">&times;</button></div>
@@ -3090,7 +3105,7 @@ const eynsPush = (() => {
       const sec = document.getElementById('payment-section');
       if (sec) sec.style.display = billingStep ? '' : 'none';
       const t = document.getElementById('finalize-btn-text');
-      if (!billingStep) { if (t && currentOrder.orderType !== 'Room Charge') t.textContent = currentOrder.activeTabId ? 'Bill Out Tab' : 'Bill Out & Settle'; }
+      if (!billingStep) { if (t && !noPayStep()) t.textContent = currentOrder.activeTabId ? 'Bill Out Tab' : 'Bill Out & Settle'; }
       else { try { setPaymentMethod(currentOrder.paymentMethod); } catch (e) {} if (sec) try { sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }
     }
     let currentOrder = {
@@ -3161,7 +3176,7 @@ const eynsPush = (() => {
     // OFFLINE SAFETY. The sheet only keeps the fields the bridge knows about. A record this tablet made while offline can carry extra fields (a key deposit, a note, a discount reason...)
     // that an older bridge or sheet does not return, and loading the sheet back would silently wipe them. So before loading we remember what we have,
     // and afterwards we put back every field the sheet did not return at all (undefined). A field the sheet DID return, even empty, is the sheet's and is left alone.
-    const SYNC_LISTS = ['transactions', 'cashOuts', 'collections', 'staffDeductions', 'reservations', 'tableRes', 'eventBookings', 'supplierBills', 'cashBoxInflows', 'mgmtCashOuts'];
+    const SYNC_LISTS = ['siReg', 'transactions', 'cashOuts', 'collections', 'staffDeductions', 'reservations', 'tableRes', 'eventBookings', 'supplierBills', 'cashBoxInflows', 'mgmtCashOuts'];
     function snapshotForSync() {
       const snap = { lists: {}, rooms: appState.rooms || [] };
       SYNC_LISTS.forEach(k => { snap.lists[k] = new Map((appState[k] || []).filter(x => x && x.id != null).map(x => [String(x.id), x])); });
@@ -3341,6 +3356,10 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
+        if (Array.isArray(payload.siRegister)) {
+          const arrJ = (txt) => { try { const a = JSON.parse(txt || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+          appState.siReg = payload.siRegister.filter(r => r.si_number).map(r => ({ id: String(r.si_number), client: String(r.client || ''), date: formatAnyDate(r.si_date), amount: Number(r.amount) || 0, osIds: String(r.os_ids || '').split(',').map(x => x.trim()).filter(Boolean), osTotal: Number(r.os_total) || 0, variance: Number(r.variance) || 0, fee: Number(r.fee) || 0, feeVat: Number(r.fee_vat) || 0, status: String(r.status || 'Open'), payments: arrJ(r.payments_json), refunds: arrJ(r.refunds_json), note: String(r.note || ''), by: String(r.issued_by || ''), approvedBy: String(r.approved_by || ''), replaces: String(r.replaces || '') }));
+        }
         if (Array.isArray(payload.reservations)) {
           appState.reservations = payload.reservations.filter(r => r.reservation_id).map(r => {
             let hist = []; try { const h = JSON.parse(r.history_json || '[]'); if (Array.isArray(h)) hist = h; } catch (e) {}
@@ -3439,6 +3458,7 @@ const eynsPush = (() => {
                 id: String(pt.tab_id || `TAB-${String(idx + 1).padStart(3, '0')}`),
                 orderType: String(pt.order_type || 'Dine-In'),
                 roomNumber: String(pt.room_number || ''),
+                eventId: String(pt.event_id || ''),
                 targetLabel: String(pt.target_label || `Table #${idx + 1}`),
                 salesClassification: String(pt.sales_classification || 'Sales (OS + Service Invoice)'),
                 openedAt: extractTimeFromTimestamp(pt.opened_at),
@@ -4046,6 +4066,8 @@ const eynsPush = (() => {
         else if (it.sheet === 'Supplier_Save' && d.name && !d.supplier_id) {
           if (!(appState.suppliers || []).some(x => x.name.toLowerCase() === String(d.name).toLowerCase())) appState.suppliers.push({ id: d._localId || '', name: d.name, supplies: d.supplies || '', contactPerson: d.contactPerson || '', phone: d.phone || '', billingType: d.billingType || 'Monthly statement', statementDay: d.statementDay || '', dueDays: d.dueDays || '', notes: d.notes || '', active: true });
         }
+        else if (/^SI_(Issue|Save|Refund)$/.test(it.sheet) && d.id) { const L = siReg(), i0 = L.findIndex(x => x.id === d.id); if (i0 >= 0) L[i0] = d; else L.push(d); }
+        else if (it.sheet === 'SI_Void' && d.id) { const o = siByNo(d.id); if (o) { o.status = d.status || 'Voided'; o.note = d.note || o.note; } }
         else if (it.sheet === 'Billing_Save') applyBillingLocal(d);
         else if (it.sheet === 'Table_Res_Save' && d.id) { appState.tableRes = appState.tableRes || []; const ti = appState.tableRes.findIndex(x => x.id === d.id); if (ti >= 0) appState.tableRes[ti] = d; else appState.tableRes.push(d); }
         else if (it.sheet === 'AR_Backentry' && d.txn_id) { if (!backList().some(x => x.id === d.txn_id)) backList().push(makeBackRec(d, (d.payments || []).map(pp => ({ id: pp.payment_id, date: pp.date, amount: Number(pp.amount) || 0, method: pp.method, ref: pp.ref })))); }
@@ -4553,7 +4575,9 @@ const eynsPush = (() => {
       const foodBought = sumOf(FOOD), bevBought = sumOf(BEV);
       const invAdj = num(inp.invOpen) - num(inp.invClose);
       const cogs = foodBought + bevBought + invAdj;
-      const totalRev = rev.rooms + rev.fb + rev.events + rev.royalty;
+      // Fees on Service Invoice variances count when the fee is paid (the same VAT-included way the other sales are shown). The slips stay the sales; the refund of the client's own money is never income.
+      rev.fees = r2(siReg().filter(x => x.status !== 'Voided').reduce((t, x) => { let cum = 0, fee = 0; (x.payments || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(p => { const before = Math.min(Math.max(0, cum - x.osTotal), x.fee); cum += Number(p.amount) || 0; const after = Math.min(Math.max(0, cum - x.osTotal), x.fee); if (inM(p.date)) fee += after - before; }); return t + fee; }, 0));
+      const totalRev = rev.rooms + rev.fb + rev.events + rev.royalty + rev.fees;
       const payroll = num(inp.salaries) + num(inp.empContrib);
       // Restaurant / event split of payroll (from the Employee app). A part is used only while it still adds up to the total above, so a figure typed in by hand never gets a stale split.
       const has = v => v !== '' && v !== undefined && v !== null;
@@ -4581,7 +4605,7 @@ const eynsPush = (() => {
       return `<table style="width:100%;border-collapse:collapse;font-size:12px">
         <tr><td style="padding:2px 6px;font-weight:800;font-size:14px">EYNS Hotel &amp; Restaurant</td><td colspan="2" style="text-align:right;color:#64748b">${escHtml(r.m)}</td></tr>
         <tr><td colspan="3" style="padding:0 6px 4px;color:#64748b">Income statement for the month. Amounts in pesos; percentages are of total revenue.</td></tr>
-        ${head('Revenue')}${row('Rooms', r.rev.rooms, { indent: 1 })}${row('Food and beverage', r.rev.fb, { indent: 1 })}${row('Events and catering', r.rev.events, { indent: 1 })}${r.rev.royalty ? row('Royalty fees and VAT', r.rev.royalty, { indent: 1 }) : ''}${row('Total revenue', r.totalRev, { bold: 1, top: 1 })}
+        ${head('Revenue')}${row('Rooms', r.rev.rooms, { indent: 1 })}${row('Food and beverage', r.rev.fb, { indent: 1 })}${row('Events and catering', r.rev.events, { indent: 1 })}${r.rev.royalty ? row('Royalty fees and VAT', r.rev.royalty, { indent: 1 }) : ''}${r.rev.fees ? row('Service invoice fees (VAT included)', r.rev.fees, { indent: 1 }) : ''}${row('Total revenue', r.totalRev, { bold: 1, top: 1 })}
         ${head('Cost of sales')}${row('Food purchases', r.foodBought, { indent: 1 })}${row('Beverage purchases', r.bevBought, { indent: 1 })}${row('Change in stock (start less end)', r.invAdj, { indent: 1 })}${row('Total cost of sales', r.cogs, { bold: 1, top: 1, neg: 1 })}
         ${row('Gross profit', r.gross, { bold: 1, bg: 1, top: 1 })}
         ${head('Payroll and related')}${row('Salaries and wages', Number(r.inp.salaries) || 0, { indent: 1 })}${row('Employer SSS, PhilHealth, Pag-IBIG', Number(r.inp.empContrib) || 0, { indent: 1 })}${row('Total payroll and related', r.payroll, { bold: 1, top: 1, neg: 1 })}
@@ -4999,6 +5023,7 @@ const eynsPush = (() => {
     // Order Slip is always made at the time of the sale. A Service Invoice goes with it only when it is paid right now.
     // Charged orders (Client A/R, Staff charge, Room charge) get the SI later, when the account is settled.
     let issueSI = true; try { issueSI = localStorage.getItem('eyns_issue_si') !== '0'; } catch (e) {}
+    function noPayStep() { return currentOrder.orderType === 'Room Charge' || currentOrder.orderType === 'Event Charge'; }
     function isChargedMethod() { return /^(Charge \/ A\/R|Employee Charge|Room Charge)$/.test(currentOrder.paymentMethod || ''); }
     function autoClass() { return (isChargedMethod() || !issueSI) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)'; }
     function setIssueSI(on) { issueSI = !!on; try { localStorage.setItem('eyns_issue_si', on ? '1' : '0'); } catch (e) {} autoClassify(); if (currentOrder.paymentMethod === 'Split') splitChanged(); }
@@ -5032,7 +5057,7 @@ const eynsPush = (() => {
       { const tw = document.getElementById('si-toggle-wrap'), tg = document.getElementById('si-toggle');
         if (tw) tw.classList.toggle('hidden', isChargedMethod()); if (tg) tg.checked = issueSI; }
 
-      if (finalizeBtnText && currentOrder.orderType !== 'Room Charge' && currentOrder.paymentMethod !== 'Room Charge') {
+      if (finalizeBtnText && !noPayStep() && currentOrder.paymentMethod !== 'Room Charge') {
         finalizeBtnText.textContent = currentOrder.activeTabId
           ? 'Bill Out Consolidated Tab'
           : classification === 'Takeouts (OS Only)'
@@ -5063,7 +5088,16 @@ const eynsPush = (() => {
       const finalizeBtnText = document.getElementById('finalize-btn-text');
       const parkBtn = document.getElementById('park-order-btn');
 
-      if (type === 'Room Charge') {
+      const rcText = document.getElementById('room-charge-notice-text');
+      if (type === 'Event Charge') {
+        classBox.classList.add('hidden');
+        paymentSec.classList.add('hidden');
+        roomNotice.classList.remove('hidden');
+        if (rcText) rcText.innerHTML = 'Extra orders during the event. Park the tab while the event runs. At the end, <strong>Bill Out</strong> charges everything to the event client\'s A/R. No payment is taken here.';
+        if (parkBtn) parkBtn.classList.remove('hidden');
+        finalizeBtnText.textContent = currentOrder.activeTabId ? 'Bill Out Tab to Event Client (A/R)' : 'Charge to Event Client (A/R)';
+      } else if (type === 'Room Charge') {
+        if (rcText) rcText.innerHTML = 'Park this room guest\'s tab while ordering, or click <strong>Post to Room Folio</strong> when ready to bill out to their room.';
         classBox.classList.add('hidden');
         paymentSec.classList.add('hidden');
         roomNotice.classList.remove('hidden');
@@ -5091,6 +5125,13 @@ const eynsPush = (() => {
       setBillingStep(billingStep);
     }
 
+    // ---- Event tab: extra orders during a booked event, charged to the event client ----
+    function evtOpenList() { return (appState.eventBookings || []).filter(e => e.status !== 'Removed' && EVB_ACTIVE.includes(e.status) && !e.closed).sort((a, b) => String(a.dateFrom).localeCompare(String(b.dateFrom))); }
+    function evtPick(id) { currentOrder.eventId = id; renderOrderTypeDetail(); }
+    const evtTag = e => `Event Extras (${e.id})`;
+    function evtPosted(e) { return (appState.transactions || []).filter(t => t.subType === evtTag(e) || t.subType === evtTag(e) + ' (Bill Out)' || String(t.subType || '').indexOf('Event Extras (' + e.id + ')') === 0).filter(t => !t.voided); }
+    function evtPending(e) { return (appState.parkedTabs || []).filter(t => t.orderType === 'Event Charge' && t.eventId === e.id); }
+    function evtSum(items) { return (items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0); }
     function renderOrderTypeDetail() {
       const container = document.getElementById('order-type-detail-container');
       if (currentOrder.orderType === 'Dine-In') {
@@ -5113,6 +5154,23 @@ const eynsPush = (() => {
             <input type="text" id="takeout-customer-name" placeholder="Take-Out Customer Name / Order Note (Optional)" class="w-full text-xs focus:outline-none" />
           </div>
         `;
+      } else if (currentOrder.orderType === 'Event Charge') {
+        const evs = evtOpenList();
+        const loaded = currentOrder.activeTabId;
+        if (!evs.length) {
+          container.innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-800 px-3 py-2 rounded-xl text-xs font-semibold">No open confirmed event. Confirm a quotation in the Events Builder first.</div>`;
+          currentOrder.eventId = '';
+        } else {
+          if (currentOrder.eventId && !evs.some(e => e.id === currentOrder.eventId)) currentOrder.eventId = '';
+          const opts = `<option value="">Choose the event…</option>` + evs.map(e => { const a = evbAccount(e); return `<option value="${escHtml(e.id)}" ${currentOrder.eventId === e.id ? 'selected' : ''}>${escHtml(e.id)} · ${escHtml(e.occasion || 'Event')} · ${escHtml(e.org || e.client || '')} · ${escHtml(prettyDay(e.dateFrom))}${a ? '' : ' (no client linked)'}</option>`; }).join('');
+          const ev = currentOrder.eventId ? evs.find(e => e.id === currentOrder.eventId) : null, ac = ev ? evbAccount(ev) : null;
+          container.innerHTML = `
+            <div class="bg-white px-3 py-2 rounded-xl border border-amber-300">
+              <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Charge to this event's client:</label>
+              <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
+              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
+            </div>`;
+        }
       } else if (currentOrder.orderType === 'Room Charge') {
         const occupiedRooms = appState.rooms.filter(r => r.status === 'Occupied');
         if (occupiedRooms.length === 0) {
@@ -5337,6 +5395,10 @@ const eynsPush = (() => {
         }
         const rm = appState.rooms.find(r => r.number === currentOrder.roomNumber);
         targetLabel = rm && rm.guest ? `Room ${rm.number} (${rm.guest.name})` : `Room ${currentOrder.roomNumber}`;
+      } else if (currentOrder.orderType === 'Event Charge') {
+        const ev = evtOpenList().find(x => x.id === currentOrder.eventId);
+        if (!ev) { showToast('Choose the event before parking this tab.', 'warning'); return; }
+        targetLabel = `Event ${ev.id} (${ev.org || ev.client || ev.occasion || 'client'})`;
       }
 
       let existingTab = null;
@@ -5379,6 +5441,7 @@ const eynsPush = (() => {
         id: localId('TAB'),
         orderType: currentOrder.orderType,
         roomNumber: currentOrder.orderType === 'Room Charge' ? currentOrder.roomNumber : '',
+        eventId: currentOrder.orderType === 'Event Charge' ? currentOrder.eventId : '',
         targetLabel,
         salesClassification: currentOrder.salesClassification,
         openedAt: timeNow,
@@ -5531,6 +5594,7 @@ const eynsPush = (() => {
       } else if (tab.orderType === 'Room Charge' && tab.roomNumber) {
         currentOrder.roomNumber = tab.roomNumber;
       }
+      currentOrder.eventId = tab.orderType === 'Event Charge' ? (tab.eventId || '') : '';
       currentOrder.items = (tab.items || []).map(i => ({ ...i }));
       closeModal('parked-tabs-modal');
       setOrderType(currentOrder.orderType);
@@ -5897,7 +5961,7 @@ const eynsPush = (() => {
         empBox.classList.remove('hidden');
       }
 
-      if (finalizeBtnText && currentOrder.orderType !== 'Room Charge') {
+      if (finalizeBtnText && !noPayStep()) {
         if (method === 'Room Charge') {
           finalizeBtnText.textContent = currentOrder.activeTabId
             ? 'Bill Out Tab to Room Folio'
@@ -5994,7 +6058,7 @@ const eynsPush = (() => {
     }
 
     async function finalizeOrderSlip() {
-      if (!billingStep && currentOrder.orderType !== 'Room Charge' && currentOrder.items.length > 0) { setBillingStep(true); showToast('Choose how the guest pays, then press the button again to bill out.'); return; }
+      if (!billingStep && !noPayStep() && currentOrder.items.length > 0) { setBillingStep(true); showToast('Choose how the guest pays, then press the button again to bill out.'); return; }
       if (!tapLock('finalize', 2000)) return;
       if (!requireTill()) return;
       if (currentOrder.items.length === 0) {
@@ -6022,8 +6086,21 @@ const eynsPush = (() => {
         ? loadedTab.osNumbers.join('+')
         : osId;
 
+      // Event extras: always charged to the event client's A/R. Order Slip only; the Service Invoice is issued later with the rest of that client's slips.
+      let evtCtx = null, prevPayMethod = currentOrder.paymentMethod;
+      if (currentOrder.orderType === 'Event Charge') {
+        const ev = evtOpenList().find(x => x.id === currentOrder.eventId);
+        const acc = ev ? evbAccount(ev) : null;
+        if (!ev) { showToast('Choose the event first. It may also have been closed or cancelled.', 'warning'); return; }
+        if (!acc) { showToast('This event has no client linked. Link the client in the Events Builder first.', 'warning'); return; }
+        if (totals.depositCredit > 0) { showToast('Reservation deposits do not apply to event extras.', 'warning'); return; }
+        evtCtx = { ev, acc };
+        currentOrder.paymentMethod = 'Charge / A/R';
+        currentOrder.salesClassification = 'Takeouts (OS Only)';
+      }
+
       // Case A: Charge to Room (Either chosen up front OR chosen as final Bill Out method on a Parked Tab)
-      if (currentOrder.orderType === 'Room Charge' || currentOrder.paymentMethod === 'Room Charge') {
+      if (!evtCtx && (currentOrder.orderType === 'Room Charge' || currentOrder.paymentMethod === 'Room Charge')) {
         const chosenRoomNum = currentOrder.orderType === 'Room Charge'
           ? currentOrder.roomNumber
           : (document.getElementById('billout-room-select')?.value || currentOrder.roomNumber);
@@ -6093,7 +6170,7 @@ const eynsPush = (() => {
       }
 
       // Case B: Direct Settlement / Consolidated Bill Out
-      let detailLabel = loadedTab ? loadedTab.targetLabel : currentOrder.tableNumber;
+      let detailLabel = loadedTab ? loadedTab.targetLabel : (evtCtx ? `Event ${evtCtx.ev.id} (${evtCtx.acc.name})` : currentOrder.tableNumber);
       if (!loadedTab && currentOrder.orderType === 'Take-Out') {
         const custName = (document.getElementById('takeout-customer-name')?.value || '').trim();
         detailLabel = custName ? `Take-Out (${custName})` : 'Walk-in Take-Out';
@@ -6135,7 +6212,7 @@ const eynsPush = (() => {
           return;
         }
       } else if (currentOrder.paymentMethod === 'Charge / A/R') {
-        arAccount = (document.getElementById('ar-account-select')?.value || '').trim();
+        arAccount = evtCtx ? evtCtx.acc.name : (document.getElementById('ar-account-select')?.value || '').trim();
         if (!arAccount) {
           showToast('Please select or create a Client A/R Account first.', 'warning');
           openClientAccountsModal();
@@ -6149,7 +6226,7 @@ const eynsPush = (() => {
         }
       }
 
-      let isServiceInvoice = currentOrder.salesClassification === 'Sales (OS + Service Invoice)';
+      let isServiceInvoice = !evtCtx && currentOrder.salesClassification === 'Sales (OS + Service Invoice)';
       let siTag = '';
       if (isServiceInvoice) {
         // The Service Invoice number is the one printed on the BIR booklet copy. The cashier types it.
@@ -6166,7 +6243,7 @@ const eynsPush = (() => {
         date: today,
         time: timeNow,
         source: 'Restaurant',
-        subType: loadedTab ? `${currentOrder.orderType} (Bill Out)` : currentOrder.orderType,
+        subType: evtCtx ? evtTag(evtCtx.ev) : (loadedTab ? `${currentOrder.orderType} (Bill Out)` : currentOrder.orderType),
         salesClassification: isServiceInvoice ? currentOrder.salesClassification : 'Takeouts (OS Only)',
         detail: detailLabel,
         items: [...currentOrder.items],
@@ -6183,7 +6260,7 @@ const eynsPush = (() => {
         cashChange,
         refNumber,
         arAccount,
-        office: currentOrder.paymentMethod === 'Charge / A/R' ? chargeOfficeValue('ar-office-input') : '',
+        office: currentOrder.paymentMethod === 'Charge / A/R' ? (evtCtx ? '' : chargeOfficeValue('ar-office-input')) : '',
         arStatus: currentOrder.paymentMethod === 'Charge / A/R' ? 'Unpaid' : 'Paid',
         cashier: appState.cashier
       };
@@ -6216,6 +6293,7 @@ const eynsPush = (() => {
       saveAppState();
       pushToGoogleSheets('POS_Transactions', txRecord);
 
+      if (evtCtx) currentOrder.paymentMethod = prevPayMethod;
       clearCurrentOrder();
       autoClassify();
       renderClientAccountDropdowns();
@@ -7280,6 +7358,7 @@ const eynsPush = (() => {
               if (String(t.arAccount || '') === oldName) t.arAccount = name;
               if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === oldName) t.detail = name;
             });
+            siReg().forEach(x => { if (x.client === oldName) x.client = name; });
             if (selectedClientAccountName === oldName) selectedClientAccountName = name;
           }
           saveAppState();
@@ -7329,6 +7408,17 @@ const eynsPush = (() => {
       document.getElementById('ca-form-cancel').classList.add('hidden');
     }
 
+    // A client with no charges, no payments and no invoices can be deleted (owner). One with any history is hidden instead, so no A/R is ever left without a client.
+    async function deleteClientAccount(id) {
+      const acc = (appState.clientAccounts || []).find(c => c.id === id); if (!acc) return;
+      if (getClientConsolidatedSummary(acc.name).txs.length || siReg().some(x => String(x.client || '').toLowerCase() === acc.name.toLowerCase()) || (appState.collections || []).some(c => String(c.clientName || '').toLowerCase().startsWith(acc.name.toLowerCase()))) { showToast(`${acc.name} has records. Hide it instead of deleting.`, 'warning'); return; }
+      if (!isOwnerRole() && !(await ownerCodeGate('Delete the client ' + acc.name, true))) return;
+      showConfirmDialog('Delete ' + acc.name + '?', 'This client has no charges, payments or invoices. It will be removed from the Client List.', () => {
+        appState.clientAccounts = (appState.clientAccounts || []).filter(c => c.id !== id); saveAppState();
+        pushToGoogleSheets('Client_Delete', { client_id: id });
+        renderClientAccountDropdowns(); renderClientAccountsDirectory(); showToast(`${acc.name} deleted.`, 'warning');
+      });
+    }
     function toggleClientHidden(id) {
       const acc = (appState.clientAccounts || []).find(c => c.id === id);
       if (!acc) return;
@@ -7390,6 +7480,7 @@ const eynsPush = (() => {
               </button>
               <button type="button" onclick="startClientEdit('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">Edit</button>
               <button type="button" onclick="toggleClientHidden('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">${acc.active === false ? 'Unhide' : 'Hide'}</button>
+              ${stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === acc.name.toLowerCase()) ? `<button type="button" onclick="deleteClientAccount('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]">Delete</button>` : ''}
             </td>
           </tr>
         `;
@@ -7403,7 +7494,7 @@ const eynsPush = (() => {
       renderClientAccountsDirectory();
 
       const stats = getClientConsolidatedSummary(clientName);
-      renderClientBillings(clientName);
+      renderClientBillings(clientName); try { renderSiList(clientName); } catch (e) {}
       document.getElementById('ca-stmt-title').textContent = `${clientName} — Consolidated Balance: ${formatPHP(stats.openBalance)}`;
 
       const actionsEl = document.getElementById('ca-stmt-actions');
@@ -7420,7 +7511,7 @@ const eynsPush = (() => {
         const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
         return `
           <tr class="hover:bg-stone-50">
-            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${t.office ? ' • ' + escHtml(t.office) : ''}${t.backEntry ? ' • Past entry' + (t.soaRef ? ' • SOA ' + escHtml(t.soaRef) : '') : ''}</span></td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${((t.laterSi && t.laterSi.number) || t.siNumber) ? ' • ' + escHtml((t.laterSi && t.laterSi.number) || t.siNumber) : ''}${t.office ? ' • ' + escHtml(t.office) : ''}${t.backEntry ? ' • Past entry' + (t.soaRef ? ' • SOA ' + escHtml(t.soaRef) : '') : ''}</span></td>
             <td class="py-2 px-2.5 font-mono text-slate-500">${t.date}</td>
             <td class="py-2 px-2.5 text-slate-700">${itemsText}</td>
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
@@ -7438,6 +7529,219 @@ const eynsPush = (() => {
           </tr>
         `;
       }).join('');
+    }
+
+
+    // =========================================================================
+    // SERVICE INVOICES (the SI register)
+    // Order Slips are always the true sales. A Service Invoice is the BIR paper attached to one or more A/R slips of ONE client.
+    // - One invoice per slip. Only a lost invoice (affidavit of loss, owner approved) can be replaced.
+    // - If the invoice amount is MORE than its slips, the excess is a variance: owner approval, and a 20% fee on the excess (VAT included in the fee).
+    // - A payment is attached to the invoice. It pays the slips first, then the fee, and anything above that is the client's money to refund.
+    // =========================================================================
+    const SI_FEE_RATE = 0.20;
+    const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+    function siReg() { if (!Array.isArray(appState.siReg)) appState.siReg = []; return appState.siReg; }
+    function siByNo(no) { return siReg().find(x => x.id === no); }
+    function siIsLive(x) { return x && x.status !== 'Voided' && x.status !== 'Replaced'; }
+    function siActiveFor(txId) { return siReg().find(x => siIsLive(x) && (x.osIds || []).indexOf(txId) >= 0); }
+    function siCalc(amount, osTotal) { const variance = Math.max(0, r2(amount - osTotal)), fee = r2(variance * SI_FEE_RATE), feeVat = r2(fee * 12 / 112); return { variance, fee, feeVat, feeNet: r2(fee - feeVat) }; }
+    // Everything about one invoice's money, worked out from its payments (so a retried or re-synced record can never double count).
+    function siSummary(x) {
+      const paid = r2((x.payments || []).reduce((t, p) => t + (Number(p.amount) || 0) + (Number(p.wht) || 0), 0)), withheld = r2((x.payments || []).reduce((t, p) => t + (Number(p.wht) || 0), 0)), refunded = r2((x.refunds || []).reduce((t, p) => t + (Number(p.amount) || 0), 0));
+      const toOs = r2(Math.min(paid, x.osTotal)), toFee = r2(Math.min(Math.max(0, paid - x.osTotal), x.fee)), over = Math.max(0, r2(paid - x.osTotal - x.fee));
+      return { paid, withheld, toOs, toFee, over, refunded, refundable: Math.max(0, r2(over - refunded)), left: Math.max(0, r2(Math.max(x.amount, x.osTotal) - paid)) };
+    }
+    // A slip can be put on an invoice when it is an unpaid A/R charge of this client with no invoice yet.
+    function siSlipState(t) {
+      if (!t || t.voided || t.paymentMethod !== 'Charge / A/R') return 'no';
+      if ((Number(t.arPaid) || 0) > 0.005 || arRemaining(t) <= 0.004) return 'paid';
+      const has = siActiveFor(t.id); const no = (has && has.id) || t.siNumber || (t.laterSi && t.laterSi.number);
+      return no ? 'has:' + no : 'free';
+    }
+    let _siClient = '', _siSel = {}, _siAmt = '', _siOverride = false, _siReason = '';
+    function openSiIssue() {
+      if (!selectedClientAccountName) { showToast('Pick a client first.', 'warning'); return; }
+      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = '';
+      renderSiIssue(); openModal('sv-modal');
+    }
+    function siSlips() { return getClientConsolidatedSummary(_siClient).txs.filter(t => { const st = siSlipState(t); return st === 'free' || st.startsWith('has:'); }); }
+    function siPick(id, on) { const t = findTx(id); if (!t) return; if (on) _siSel[id] = 1; else delete _siSel[id]; _siAmt = ''; renderSiIssue(); }
+    function siSetOverride(on) { _siOverride = !!on; if (!on) Object.keys(_siSel).forEach(id => { if (siSlipState(findTx(id)).startsWith('has:')) delete _siSel[id]; }); renderSiIssue(); }
+    function siTotals() {
+      const ids = Object.keys(_siSel), osTotal = r2(ids.reduce((t, id) => t + (receivedNow(findTx(id) || {}) || 0), 0));
+      const amount = _siAmt === '' ? osTotal : (Number(_siAmt) || 0);
+      return Object.assign({ ids, osTotal, amount }, siCalc(amount, osTotal));
+    }
+    function renderSiIssue() {
+      const slips = siSlips(); const T = siTotals(); const P = formatPHP;
+      document.getElementById('sv-title').textContent = 'Service Invoice for ' + _siClient;
+      document.getElementById('sv-sub').textContent = 'One invoice for one or more unpaid slips. The slips stay the real sales.';
+      const hasAny = slips.some(t => siSlipState(t).startsWith('has:'));
+      const rows = slips.length ? slips.map(t => {
+        const st = siSlipState(t), has = st.startsWith('has:'), lock = has && !_siOverride;
+        return `<label class="flex items-center gap-2 border rounded-lg px-2.5 py-2 ${lock ? 'bg-stone-100 text-slate-400' : 'bg-white cursor-pointer'} ${_siSel[t.id] ? 'border-sky-500 bg-sky-50' : 'border-stone-200'}"><input type="checkbox" ${_siSel[t.id] ? 'checked' : ''} ${lock ? 'disabled' : ''} onchange="siPick('${String(t.id).replace(/'/g, "\\'")}', this.checked)"><span class="font-mono font-bold">${escHtml(t.id)}</span><span class="text-[10px]">${escHtml(t.date)}</span><span class="flex-1 text-right font-mono font-bold">${P(receivedNow(t))}</span>${has ? `<span class="text-[10px] font-bold text-amber-700">has ${escHtml(st.slice(4))}</span>` : ''}</label>`;
+      }).join('') : '<p class="text-slate-500 py-3 text-center">This client has no unpaid slips without an invoice.</p>';
+      const money = T.ids.length ? `<div class="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-1.5">
+          <div class="flex justify-between"><span>Slips selected (${T.ids.length})</span><span class="font-mono font-bold">${P(T.osTotal)}</span></div>
+          <div class="flex justify-between items-center"><span class="font-bold">Amount printed on the invoice ₱</span><input id="sv-amount" type="number" min="0.01" step="0.01" value="${_siAmt === '' ? T.osTotal : _siAmt}" oninput="_siAmt=this.value;siMoneyOnly()" class="w-36 border border-stone-300 rounded-lg px-2 py-1 text-right font-mono font-bold"></div>
+          <div id="sv-money">${siMoneyHtml(T)}</div></div>` : '';
+      document.getElementById('sv-body').innerHTML = `<div class="space-y-1.5 max-h-64 overflow-y-auto">${rows}</div>`
+        + (hasAny && isOwnerRole() ? `<label class="flex items-start gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded-lg p-2"><input type="checkbox" ${_siOverride ? 'checked' : ''} onchange="siSetOverride(this.checked)" class="mt-0.5"><span><b>Replace a lost invoice.</b> Only with the client's affidavit of loss. The old invoice is cancelled and the slips get the new number.</span></label>` : '')
+        + (_siOverride ? `<input id="sv-reason" value="${escHtml(_siReason)}" oninput="_siReason=this.value" placeholder="Affidavit of loss: who signed it and the date" class="w-full border border-stone-300 rounded-lg px-3 py-2">` : '') + money;
+      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice</button>`;
+    }
+    function siMoneyHtml(T) {
+      const P = formatPHP;
+      if (T.amount < T.osTotal - 0.004) return `<p class="text-emerald-800">The invoice covers only ${P(T.amount)} of the ${P(T.osTotal)} slips. The slips stay the full sale and the full amount owed. No variance, no fee.</p>`;
+      if (T.variance <= 0) return `<p class="text-emerald-800">Same as the slips. No variance, no fee.</p>`;
+      const refundIfPaid = r2(T.amount - T.osTotal - T.fee);
+      return `<div class="border-t border-stone-300 pt-1.5 space-y-1"><div class="flex justify-between text-amber-800 font-bold"><span>Variance (above the slips)</span><span class="font-mono">${P(T.variance)}</span></div>
+        <div class="flex justify-between"><span>Fee ${SI_FEE_RATE * 100}% of the variance (VAT ${P(T.feeVat)} included)</span><span class="font-mono font-bold">${P(T.fee)}</span></div>
+        <div class="flex justify-between"><span>If the client pays the full invoice, we refund</span><span class="font-mono font-bold">${P(refundIfPaid)}</span></div>
+        <p class="text-[10px] text-amber-700">Owner approval is needed to issue this.</p></div>`;
+    }
+    function siMoneyOnly() { const el = document.getElementById('sv-money'); if (el) el.innerHTML = siMoneyHtml(siTotals()); }
+    async function siIssueSave() {
+      const T = siTotals(); if (!T.ids.length) { showToast('Tick the slips this invoice covers.', 'warning'); return; }
+      if (!(T.amount > 0)) { showToast('Type the amount printed on the invoice.', 'warning'); return; }
+      if (_siOverride && _siReason.trim().length < 5) { showToast('Write who signed the affidavit of loss and when.', 'warning'); return; }
+      if (!requireTill()) return; if (!tapLock('siissue', 3000)) return;
+      const replacing = _siOverride && T.ids.some(id => siSlipState(findTx(id)).startsWith('has:'));
+      if (T.variance > 0 || replacing) { if (!(await ownerCodeGate(replacing ? 'Replace a lost Service Invoice' : 'Issue a Service Invoice above its slips', true))) return; }
+      const r = await askSiNumber({ title: `Service Invoice for ${_siClient}`, amount: T.amount });
+      if (!r || !r.si) { showToast('No invoice number given. Nothing was changed.', 'warning'); return; }
+      const no = r.si; if (siByNo(no)) { showToast(`${no} is already in the register.`, 'error'); return; }
+      const today = getTodayDateStr(), replaced = [];
+      const rec = { id: no, client: _siClient, date: today, amount: T.amount, osIds: T.ids.slice(), osTotal: T.osTotal, variance: T.variance, fee: T.fee, feeVat: T.feeVat, status: 'Open', payments: [], refunds: [], by: appState.cashier || '', approvedBy: (T.variance > 0 || replacing) ? (currentRole === 'owner' ? 'owner' : 'owner code') : '', note: replacing ? _siReason.trim() : '', replaces: '' };
+      if (replacing) {
+        const olds = new Set(); T.ids.forEach(id => { const o = siActiveFor(id); if (o) olds.add(o.id); else { const t = findTx(id); const n = (t.laterSi && t.laterSi.number) || t.siNumber; if (n) olds.add(n); } });
+        rec.replaces = Array.from(olds).join(',');
+        olds.forEach(on => { const o = siByNo(on); if (o) { o.osIds = (o.osIds || []).filter(x => T.ids.indexOf(x) < 0); if (!o.osIds.length) { o.status = 'Replaced'; o.note = `Replaced by ${no} (affidavit of loss): ${_siReason.trim()}`; replaced.push(o); } } });
+        replaced.forEach(o => pushToGoogleSheets('SI_Void', { id: o.id, status: 'Replaced', note: o.note }));
+      }
+      siReg().push(rec); pushToGoogleSheets('SI_Issue', rec);   // first, so the sheet knows which slips belong to this invoice before it sees their numbers
+      T.ids.forEach(id => { const t = findTx(id); if (!t) return; t.laterSi = { number: no, date: today, by: appState.cashier || '' }; t.laterSiTyped = true; pushToGoogleSheets('Transaction_SI_Later', { txn_id: t.id, si_number: no, si_date: today, issued_by: appState.cashier || '' }); });
+      saveAppState();
+      closeModal('sv-modal'); try { inspectClientStatement(_siClient); renderSalesSummary(); } catch (e) {}
+      showToast(`${no} issued for ${T.ids.length} slip(s).${T.variance > 0 ? ' Variance ' + formatPHP(T.variance) + ', fee ' + formatPHP(T.fee) + '.' : ''}`);
+      setTimeout(prefetchNumbers, 400);
+    }
+
+    // ---- the invoices of one client, shown under the statement buttons ----
+    function renderSiList(client) {
+      const el = document.getElementById('ca-si-list'); if (!el) return;
+      const list = siReg().filter(x => String(x.client || '').toLowerCase().trim() === String(client || '').toLowerCase().trim());
+      if (!list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      el.classList.remove('hidden'); const P = formatPHP;
+      el.innerHTML = `<div class="rounded-xl border border-sky-200 bg-sky-50 p-2.5 space-y-1.5"><p class="text-[10px] font-bold uppercase text-sky-900">Service Invoices</p>` + list.slice().reverse().map(x => {
+        const S = siSummary(x), live = siIsLive(x), q = String(x.id).replace(/'/g, "\\'");
+        return `<div class="bg-white rounded-lg border border-sky-100 p-2 flex flex-wrap items-center gap-2 ${live ? '' : 'opacity-50'}"><div class="flex-1 min-w-[160px]"><p class="font-mono font-bold">${escHtml(x.id)} <span class="font-sans font-normal text-[10px] text-slate-500">${escHtml(x.date)} · ${(x.osIds || []).length} slip(s)${live ? '' : ' · ' + escHtml(x.status)}</span></p>
+          <p class="text-[10px] text-slate-600">Invoice ${P(x.amount)} · slips ${P(x.osTotal)}${x.variance > 0 ? ` · fee ${P(x.fee)}` : ''} · paid ${P(S.paid)}${S.withheld > 0 ? ` (incl. tax withheld ${P(S.withheld)})` : ''}${S.refundable > 0.004 ? ` · <b class="text-amber-800">refund due ${P(S.refundable)}</b>` : ''}${S.left > 0.004 && live ? ` · left to pay ${P(S.left)}` : ''}</p></div>
+          ${live ? `<button onclick="openSiPay('${q}')" class="px-2 py-1 rounded-lg bg-emerald-900 text-white font-bold text-[10px]">Receive payment</button>` : ''}
+          ${live && S.refundable > 0.004 ? `<button onclick="siRefund('${q}')" class="px-2 py-1 rounded-lg bg-amber-500 text-emerald-950 font-bold text-[10px]">Refund ${P(S.refundable)}</button>` : ''}
+          <button onclick="printSiStatement('${q}')" class="px-2 py-1 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[10px]">Statement</button>
+          ${live && !(x.payments || []).length ? `<button onclick="siCancel('${q}')" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[10px]">Cancel</button>` : ''}</div>`;
+      }).join('') + `</div>`;
+    }
+
+    // ---- receive a payment on an invoice ----
+    let _siPayNo = '';
+    function openSiPay(no) {
+      const x = siByNo(no); if (!x) return; _siPayNo = no; const S = siSummary(x);
+      document.getElementById('sv-title').textContent = 'Payment for ' + no; document.getElementById('sv-sub').textContent = `${x.client} · invoice ${formatPHP(x.amount)} · paid so far ${formatPHP(S.paid)}`;
+      document.getElementById('sv-body').innerHTML = `<label class="block font-bold">Tax withheld by the client ₱ <span class="font-normal text-slate-500">(government or withholding agent; 0 if none)</span><input id="sip-wht" type="number" min="0" step="0.01" value="0" oninput="siWhtChanged()" class="mt-1 w-full border border-stone-300 rounded-lg px-3 py-2 font-mono font-bold"></label>
+        <label id="sip-2307-wrap" class="block font-bold hidden">Form 2307 / voucher no.<input id="sip-2307" placeholder="" class="mt-1 w-full border border-stone-300 rounded-lg px-3 py-2"></label>
+        <label class="block font-bold">Amount actually received ₱<input id="sip-amt" type="number" min="0" step="0.01" value="${S.left > 0 ? S.left : ''}" oninput="this.dataset.touched='1'; siPayPreview()" data-left="${S.left}" class="mt-1 w-full border border-stone-300 rounded-lg px-3 py-2 font-mono font-bold"></label>
+        <label class="block font-bold">How was it paid<select id="sip-method" onchange="siPayPreview()" class="mt-1 w-full border border-stone-300 rounded-lg px-3 py-2"><option value="Cash">Cash (goes in the drawer)</option><option value="Check">Check (not in the drawer)</option><option value="GCash">Bank Payment (not in the drawer)</option></select></label>
+        <label id="sip-ref-wrap" class="block font-bold hidden"><span id="sip-ref-lbl">Reference</span><input id="sip-ref" placeholder="" class="mt-1 w-full border border-stone-300 rounded-lg px-3 py-2"></label>
+        <div id="sip-preview" class="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-1"></div>`;
+      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siPaySave()" class="flex-[2] py-2.5 rounded-xl bg-emerald-900 text-white font-bold">Record payment</button>`;
+      openModal('sv-modal'); siPayPreview();
+    }
+    // typing the tax withheld lowers the money we expect to receive, until the cashier types the received amount by hand
+    function siWhtChanged() { const a = document.getElementById('sip-amt'), w = Number(document.getElementById('sip-wht').value) || 0; document.getElementById('sip-2307-wrap').classList.toggle('hidden', !(w > 0)); if (!a.dataset.touched) a.value = Math.max(0, r2((Number(a.dataset.left) || 0) - w)) || ''; siPayPreview(); }
+    function siPayPreview() {
+      const x = siByNo(_siPayNo); if (!x) return; const a0 = Number(document.getElementById('sip-amt').value) || 0, w = Number(document.getElementById('sip-wht').value) || 0, a = a0 + w, m = document.getElementById('sip-method').value;
+      const wrap = document.getElementById('sip-ref-wrap'); wrap.classList.toggle('hidden', m === 'Cash' || !(a0 > 0)); document.getElementById('sip-ref-lbl').textContent = m === 'Check' ? 'Check number and bank' : 'Bank and reference number';
+      const before = siSummary(x), after = siSummary(Object.assign({}, x, { payments: (x.payments || []).concat([{ amount: a0, wht: w }]) })), P = formatPHP;
+      document.getElementById('sip-preview').innerHTML = `<p class="font-bold text-slate-700">This payment goes to:</p><div class="flex justify-between"><span>The slips (A/R becomes paid)</span><span class="font-mono font-bold">${P(r2(after.toOs - before.toOs))}</span></div>${x.fee > 0 ? `<div class="flex justify-between"><span>Our 20% fee</span><span class="font-mono font-bold">${P(r2(after.toFee - before.toFee))}</span></div>` : ''}${after.over - before.over > 0.004 ? `<div class="flex justify-between text-amber-800 font-bold"><span>Client's money, to refund</span><span class="font-mono">${P(r2(after.over - before.over))}</span></div>` : ''}`;
+    }
+    async function siPaySave() {
+      const x = siByNo(_siPayNo); if (!x || !siIsLive(x)) return;
+      const a = r2(document.getElementById('sip-amt').value || 0), w = r2(document.getElementById('sip-wht').value || 0), m = document.getElementById('sip-method').value, ref = (document.getElementById('sip-ref').value || '').trim(), whtRef = (document.getElementById('sip-2307').value || '').trim();
+      if (a < 0 || w < 0 || !(a + w > 0)) { showToast('Type the amount received, the tax withheld, or both.', 'warning'); return; }
+      if (w > r2(x.osTotal + x.fee) + 0.004) { showToast('The tax withheld is more than the slips and fee. Check the amount.', 'warning'); return; }
+      if (w > 0 && whtRef.length < 3) { showToast('Type the Form 2307 or voucher number for the tax withheld.', 'warning'); return; }
+      if (a > 0 && m !== 'Cash' && ref.length < 4) { showToast(m === 'Check' ? 'Type the check number and bank.' : 'Type the bank and reference number.', 'warning'); return; }
+      if (!requireTill()) return; if (!tapLock('sipay', 3000)) return;
+      const before = siSummary(x), today = getTodayDateStr(), time = getCurrentTimeStr(), pid = localId('SIP');
+      x.payments = (x.payments || []).concat([{ id: pid, date: today, time, amount: a, wht: w, whtRef, method: a > 0 ? m : 'Tax Withheld', ref, by: appState.cashier || '' }]);
+      const after = siSummary(x), incOs = r2(after.toOs - before.toOs), incFee = r2(after.toFee - before.toFee), incOver = r2(after.over - before.over);
+      // the withheld tax settles the slips first, then the fee; the money actually received settles the rest
+      const wOs = Math.min(w, incOs), wFee = Math.min(r2(w - wOs), incFee), cOs = r2(incOs - wOs), cFee = r2(incFee - wFee);
+      const crId = `CR-SI-${pid.slice(-5)}`;
+      const settle = (amt, method, tag, note) => {   // settle the slips, oldest first
+        if (amt <= 0.004) return;
+        let left = amt; const slips = (x.osIds || []).map(id => findTx(id)).filter(Boolean).sort((p, q) => String(p.date).localeCompare(String(q.date)));
+        slips.forEach(t => { if (left <= 0.004) return; const rem = arRemaining(t); if (rem <= 0.004) return; const pay = Math.min(rem, left); left = r2(left - pay);
+          t.arPaid = r2((Number(t.arPaid) || 0) + pay); if (arRemaining(t) <= 0.004) t.arStatus = 'Paid'; t.collectedMethod = method === 'GCash' ? 'Bank Payment' : method; t.collectedDate = today;
+          if (t.backEntry) backNotePay(t, `PAY-${tag}-${t.id}`, today, pay, method, tag, true);
+          pushToGoogleSheets('AR_Payment', { payment_id: `PAY-${tag}-${t.id}`, txn_id: t.id, date: today, account_name: x.client, amount: pay, method, cr_number: tag, notes: `${x.id}${note ? ' ' + note : ''}` }); });
+        const col = { id: tag, siNumber: x.id, date: today, time, source: 'A/R Collection', subType: method === 'Tax Withheld' ? 'Service Invoice Tax Withheld' : 'Service Invoice Payment', salesClassification: 'A/R Payment Received', detail: `${method === 'Tax Withheld' ? 'Tax withheld' : 'Payment'} on ${x.id} for ${x.client} (${(x.osIds || []).join(', ')})`, items: [{ name: `${method === 'Tax Withheld' ? 'Tax withheld' : 'Payment'} on ${x.id}`, qty: 1, price: amt }], grossAmount: amt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: amt, paymentMethod: method, refNumber: note, cashier: appState.cashier };
+        appState.transactions.push(col); pushToGoogleSheets('POS_Transactions', col);
+      };
+      settle(wOs, 'Tax Withheld', `${crId}W`, whtRef);
+      settle(cOs, m, crId, ref);
+      const money = (type, amt, status, note, method) => { if (amt <= 0.004) return; const e = { id: localId(type === 'SI Variance Fee' ? 'SF' : 'SH'), date: today, time, clientName: x.client, type, amount: amt, contractTotal: 0, method: method === 'GCash' ? 'GCash' : method, targetDate: today, notes: `${note} (${x.id}${(method === 'Tax Withheld' ? whtRef : ref) ? ', ' + (method === 'Tax Withheld' ? whtRef : ref) : ''})`, status, cashier: appState.cashier }; appState.collections.push(e); pushToGoogleSheets('Collections_Log', e); };
+      money('SI Variance Fee', wFee, 'Fee earned', `20% fee on the variance of ${x.id}, VAT included, covered by tax withheld`, 'Tax Withheld');
+      money('SI Variance Fee', cFee, 'Fee earned', `20% fee on the variance of ${x.id}, VAT included`, m);
+      money('SI Variance Held', incOver, 'Held (Refundable)', `Client's money above slips and fee of ${x.id}, to be refunded`, m);
+      saveAppState(); pushToGoogleSheets('SI_Save', x);
+      closeModal('sv-modal'); try { inspectClientStatement(x.client); renderSalesSummary(); } catch (e) {}
+      showToast(`${a > 0 ? formatPHP(a) + ' received' : 'Tax withheld'}${w > 0 && a > 0 ? ' + ' + formatPHP(w) + ' tax withheld' : ''} recorded on ${x.id}.${incOver > 0.004 ? ' ' + formatPHP(incOver) + ' is the client\'s to refund.' : ''}`);
+    }
+    async function siRefund(no) {
+      const x = siByNo(no); if (!x) return; const S = siSummary(x); if (S.refundable <= 0.004) return;
+      if (!(await ownerCodeGate('Refund the variance on ' + no, true))) return; if (!requireTill()) return;
+      const raw = window.prompt(`Refund how much to ${x.client}? (up to ${formatPHP(S.refundable)}). It is paid out of the cash drawer.`, String(S.refundable)); if (raw === null) return;
+      const a = r2(raw); if (!(a > 0 && a <= S.refundable + 0.004)) { showToast(`Enter an amount up to ${formatPHP(S.refundable)}.`, 'warning'); return; }
+      if (!tapLock('sirefund', 3000)) return;
+      const e = returnClientMoney(x.client, a, `Refund of invoice variance (${no})`);
+      x.refunds = (x.refunds || []).concat([{ id: e.id, date: getTodayDateStr(), amount: a, method: 'Cash', by: appState.cashier || '' }]);
+      saveAppState(); pushToGoogleSheets('SI_Refund', x);
+      try { inspectClientStatement(x.client); renderSalesSummary(); } catch (er) {}
+      showToast(`${formatPHP(a)} refunded to ${x.client}.`);
+    }
+    async function siCancel(no) {
+      const x = siByNo(no); if (!x || (x.payments || []).length) return;
+      if (!(await ownerCodeGate('Cancel Service Invoice ' + no, true))) return;
+      const why = (window.prompt('Why is this invoice cancelled? (required)', '') || '').trim(); if (why.length < 3) { showToast('A reason is required.', 'warning'); return; }
+      x.status = 'Voided'; x.note = why;
+      (x.osIds || []).forEach(id => { const t = findTx(id); if (t && t.laterSi && t.laterSi.number === no) { t.laterSi = null; t.laterSiTyped = false; pushToGoogleSheets('Transaction_SI_Clear', { txn_id: t.id, si_number: no, reason: why }); } });
+      saveAppState(); pushToGoogleSheets('SI_Void', { id: no, status: 'Voided', note: why });
+      try { inspectClientStatement(x.client); renderSalesSummary(); } catch (e) {}
+      showToast(`${no} cancelled. Its slips can get a new invoice.`, 'warning');
+    }
+    // ---- one invoice's statement: what it covers, what was paid, where the money went ----
+    function printSiStatement(no) {
+      const x = siByNo(no); if (!x) return; const S = siSummary(x), P = formatPHP, acc = (appState.clientAccounts || []).find(c => c.name === x.client) || { name: x.client };
+      const slips = (x.osIds || []).map(id => findTx(id)).filter(Boolean);
+      const td = 'padding:3px 6px;border-bottom:1px solid #e2e8f0';
+      const html = `<div class="text-xs text-slate-900 space-y-3"><div class="flex justify-between items-end border-b-2 border-slate-900 pb-2"><div><h1 class="text-lg font-extrabold">EYNS' HOTEL &amp; RESTAURANT</h1><p class="text-[11px] text-slate-600">Statement of Service Invoice ${escHtml(x.id)}</p></div><div class="text-right font-mono text-[11px]"><p>Issued ${escHtml(x.date)}</p><p>Printed ${getTodayDateStr()}</p></div></div>
+        <div class="bg-slate-50 p-2.5 rounded border border-slate-300"><p class="text-[10px] font-bold text-slate-500">Billed to</p><p class="text-sm font-extrabold">${escHtml(acc.name)}</p></div>
+        <table class="w-full" style="border-collapse:collapse"><tr style="background:#f1f5f9"><th style="${td};text-align:left">Order Slip</th><th style="${td};text-align:left">Date</th><th style="${td};text-align:right">Amount</th></tr>${slips.map(t => `<tr><td style="${td}" class="font-mono">${escHtml(t.id)}</td><td style="${td}">${escHtml(t.date)}</td><td style="${td};text-align:right" class="font-mono">${P(receivedNow(t))}</td></tr>`).join('')}</table>
+        <div class="flex justify-end"><div class="w-80 space-y-1 border-t-2 border-slate-800 pt-2">
+          <div class="flex justify-between"><span>Order Slips total</span><span class="font-mono">${P(x.osTotal)}</span></div>
+          <div class="flex justify-between font-bold"><span>Amount on the invoice</span><span class="font-mono">${P(x.amount)}</span></div>
+          ${x.variance > 0 ? `<div class="flex justify-between"><span>Variance above the slips</span><span class="font-mono">${P(x.variance)}</span></div><div class="flex justify-between"><span>Fee 20% of the variance (VAT ${P(x.feeVat)} included)</span><span class="font-mono">${P(x.fee)}</span></div>` : ''}
+          <div class="border-t border-slate-300 pt-1 font-bold">Payments received</div>
+          ${(x.payments || []).map(p => (Number(p.amount) > 0 ? `<div class="flex justify-between"><span>${escHtml(p.date)} ${p.method === 'GCash' ? 'Bank Payment' : escHtml(p.method)}${p.ref ? ' ' + escHtml(p.ref) : ''}</span><span class="font-mono">${P(p.amount)}</span></div>` : '') + (Number(p.wht) > 0 ? `<div class="flex justify-between"><span>${escHtml(p.date)} Tax withheld${p.whtRef ? ' (2307 ' + escHtml(p.whtRef) + ')' : ''}</span><span class="font-mono">${P(p.wht)}</span></div>` : '')).join('') || '<div class="text-slate-500">None yet</div>'}
+          <div class="flex justify-between border-t border-slate-300 pt-1"><span>Paid to the slips</span><span class="font-mono">${P(S.toOs)}</span></div>
+          ${x.variance > 0 ? `<div class="flex justify-between"><span>Paid to our fee</span><span class="font-mono">${P(S.toFee)}</span></div><div class="flex justify-between"><span>Client's money above slips and fee</span><span class="font-mono">${P(S.over)}</span></div><div class="flex justify-between"><span>Refunded</span><span class="font-mono">${P(S.refunded)}</span></div><div class="flex justify-between font-extrabold"><span>Refund still due to the client</span><span class="font-mono">${P(S.refundable)}</span></div>` : ''}
+          <div class="flex justify-between font-extrabold text-sm"><span>Left to pay on the invoice</span><span class="font-mono">${P(S.left)}</span></div></div></div>
+        <div class="grid grid-cols-2 gap-8 pt-6 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared by: ${escHtml(appState.cashier)}</div><div class="border-t border-slate-800 pt-1">Received / Acknowledged by</div></div></div>`;
+      closeModal('client-accounts-modal'); showPrintPreviewModal('Statement ' + x.id, html, 'max-w-[680px]');
     }
 
     function settleAllClientAr() {
@@ -7881,6 +8185,8 @@ const eynsPush = (() => {
             </thead>
             <tbody>${rowsHtml}</tbody>
           </table>
+          ${(() => { const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim()); if (!sis.length) return ''; const tdq = 'padding:3px 6px;border-bottom:1px solid #e2e8f0';
+            return `<p class="font-bold pt-1">Service Invoices on this account</p><table class="w-full text-[11px]" style="border-collapse:collapse"><tr style="background:#f1f5f9"><th style="${tdq};text-align:left">Invoice</th><th style="${tdq};text-align:left">Slips</th><th style="${tdq};text-align:right">Invoice amount</th><th style="${tdq};text-align:right">Paid</th><th style="${tdq};text-align:right">Left to pay</th></tr>${sis.map(x => { const S = siSummary(x); return `<tr><td style="${tdq}" class="font-mono">${escHtml(x.id)}</td><td style="${tdq}">${escHtml((x.osIds || []).join(', '))}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(x.amount)}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(S.paid)}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(S.left)}</td></tr>`; }).join('')}</table>`; })()}
 
           <div class="flex justify-end">
             <div class="w-64 space-y-1 text-xs border-t-2 border-slate-800 pt-2">
@@ -10394,7 +10700,7 @@ const eynsPush = (() => {
       const tx = (appState.transactions || []).filter(t => t.date === date && !t.voided);
       let osOnly = 0, withSI = 0, arPay = 0;
       tx.forEach(t => {
-        if (t.source === 'A/R Collection') arPay += t.netAmount;
+        if (t.source === 'A/R Collection') { if (!t.paymentMethod || t.paymentMethod === 'Cash') arPay += t.netAmount; }   // a check or bank payment is not cash in the drawer
         else if (payAmt(t, 'Cash') > 0) { if (t.siNumber || (t.source === 'Hotel' && t.laterSi && t.laterSi.number)) withSI += payAmt(t, 'Cash'); else osOnly += payAmt(t, 'Cash'); }
       });
       const sum = (arr, f) => (arr || []).filter(f).reduce((s, c) => s + (Number(c.amount) || 0), 0);
@@ -11128,6 +11434,25 @@ const eynsPush = (() => {
     function evbMode(m) { evb.mode = m; evb.day = ''; renderEventsBoard(); }
     function evbShift(n) { const [y, m] = evb.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); evb.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); evb.day = ''; renderEventsBoard(); }
     function evbPickDay(iso) { evb.day = evb.day === iso ? '' : iso; renderEventsBoard(); }
+    function evtExtrasHtml(e, cancelled) {
+      if (cancelled || e.closed) return '';
+      const posted = evtPosted(e), pend = evtPending(e);
+      const pt = posted.reduce((s, t) => s + (Number(t.netAmount) || 0), 0), pp = pend.reduce((s, t) => s + evtSum(t.items), 0);
+      const acct = evbAccount(e);
+      return `<div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
+        ${posted.length ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Extras charged ${formatPHP(pt)}</span>` : ''}
+        ${pend.length ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Open tab ${formatPHP(pp)}</span>` : ''}
+        ${acct ? `<button type="button" onclick="evtOpenAtPos('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-amber-400 text-amber-900 hover:bg-amber-50 font-bold">${pend.length ? 'Open the extras tab' : 'Add extras at the POS'}</button>` : '<span class="text-slate-400">Link a client in the Events Builder to add extras at the POS</span>'}</div>`;
+    }
+    function evtOpenAtPos(id) {
+      const e = evbFind(id); if (!e) return;
+      if (!evbAccount(e)) { showToast('Link the client in the Events Builder first.', 'warning'); return; }
+      closeModal('evb-modal'); switchTab('pos');
+      const pend = evtPending(e);
+      if (pend.length) { loadParkedTabToPos(pend[0].id, false); return; }
+      if (currentOrder.activeTabId) detachLoadedTab();
+      currentOrder.eventId = id; setOrderType('Event Charge');
+    }
     function evbCard(e, all) {
       const held = evbHeld(e), billed = evbBilled(e), clash = evbClashesOf(e, all), cancelled = e.status === 'Cancelled';
       const bal = Math.max(0, e.total - held);
@@ -11143,6 +11468,7 @@ const eynsPush = (() => {
           ${clash.length ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">Venue clash with ${escHtml(clash.map(c => c.id).join(', '))}</span>` : ''}
         </div>
         ${evbCollectionsHtml(e)}
+        ${evtExtrasHtml(e, cancelled)}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
         </div>`;
