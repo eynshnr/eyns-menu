@@ -1535,6 +1535,8 @@
         return () => window.removeEventListener('keydown', onKey);
       }, []);
       const [agreeOk, setAgreeOk] = useState(false);
+      const [agreeNudge, setAgreeNudge] = useState(false);
+      const [confirmBusy, setConfirmBusy] = useState(false);
       const [agreedBy, setAgreedBy] = useState('');
       const [justConfirmed, setJustConfirmed] = useState(false);
       const [showSpecsEarly, setShowSpecsEarly] = useState(false);
@@ -3746,9 +3748,18 @@
         return { ok: false };
       };
       const confirmFromReview = async () => {
-        if (!agreeOk) { showToast('Tick the box to confirm the client agreed.'); return; }
-        if (!venueClashOk()) return;
-        if (!(await ownerCode(`Confirm quotation ${docNumber}`))) return;
+        if (confirmBusy) return;
+        if (!agreeOk) {
+          setAgreeNudge(true); showToast('First tick the box: "The client agreed to this quotation". Then tap Confirm again.');
+          try { const el = [...document.querySelectorAll('.agree-box')].find(x => x.offsetParent !== null); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+          return;
+        }
+        setConfirmBusy(true);
+        try { await confirmFromReviewRun(); } finally { setConfirmBusy(false); }
+      };
+      const confirmFromReviewRun = async () => {
+        if (!venueClashOk()) { showToast('Not confirmed. Change the date, time or venue, or confirm the double booking.'); return; }
+        if (!(await ownerCode(`Confirm quotation ${docNumber}`))) { showToast('Not confirmed. The approval was cancelled or did not match.'); return; }
         const acct = await ensureClientAccount();
         if (!acct.ok) { showToast('Not confirmed yet. Add or skip the client account first.'); return; }
         const who = agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : '';
@@ -3763,12 +3774,13 @@
         <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
           <div className="font-serif text-lg font-bold text-emerald-950">Confirm this quotation</div>
           <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Quotation</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
-          <label className="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" checked={agreeOk} onChange={e => setAgreeOk(e.target.checked)} className="mt-1 w-4 h-4 accent-emerald-700" />
+          <label className={`agree-box flex items-start gap-2.5 cursor-pointer rounded-xl p-2 -m-2 ${agreeNudge && !agreeOk ? 'ring-2 ring-rose-500 bg-rose-50' : ''}`}>
+            <input type="checkbox" checked={agreeOk} onChange={e => { setAgreeOk(e.target.checked); if (e.target.checked) setAgreeNudge(false); }} className="mt-1 w-6 h-6 accent-emerald-700 shrink-0" />
             <span className="text-sm font-bold text-emerald-950">The client agreed to this quotation and the total of {formatCurrency(totals.grandTotal)}.</span>
           </label>
+          {agreeNudge && !agreeOk && <p className="text-xs font-bold text-rose-700">Tick the box above first, then tap Confirm.</p>}
           <input type="text" value={agreedBy} onChange={e => setAgreedBy(e.target.value)} placeholder="Who agreed? (e.g. Mrs. Santos, by phone) Optional" className="w-full px-3 py-2 rounded-xl border border-emerald-700/30 bg-white text-xs" />
-          <button type="button" disabled={!agreeOk} onClick={confirmFromReview} className="w-full px-5 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-extrabold shadow transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"><i className="fa-solid fa-circle-check mr-2"></i>Confirm quotation</button>
+          <button type="button" aria-disabled={!agreeOk || confirmBusy} onClick={confirmFromReview} className={`w-full px-5 py-3.5 rounded-xl text-white text-base font-extrabold shadow transition active:scale-95 ${agreeOk ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-emerald-700/50'}`}><i className="fa-solid fa-circle-check mr-2"></i>{confirmBusy ? 'Confirming…' : agreeOk ? 'Confirm quotation' : 'Confirm quotation (tick the box first)'}</button>
         </div>
       );
       const handleRevise = async () => {
@@ -4844,6 +4856,15 @@
                 </div>
               </div>
             </div>
+            {quoteSaved && !revising && (quoteStatus === 'Draft' || quoteStatus === 'Sent') && (
+              <div className="no-print bg-emerald-50 border-b border-emerald-300">
+                <div className="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <span className="text-sm font-extrabold text-emerald-900"><i className="fa-solid fa-circle-check mr-1.5"></i>{quoteStatus === 'Sent' ? 'Saved and sent' : 'Draft saved'}: {docNumber}</span>
+                  <span className="text-xs text-emerald-900/80">Not confirmed yet. Confirm it once the client agrees.</span>
+                  {!reviewing && <button type="button" onClick={() => { setReviewMode(true); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-extrabold">Review &amp; confirm</button>}
+                </div>
+              </div>
+            )}
             {homeOpen && (
               <div className="no-print fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Quotations">
               <div className="absolute inset-0 bg-espresso-950/50" onClick={() => setHomeOpen(false)}></div>
