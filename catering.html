@@ -56,6 +56,8 @@
   <!-- html2canvas for High-Res JPEG Export -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 
+  <script>if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { navigator.serviceWorker.register('sw.js').catch(function () {}); }</script>
+
   <style>
     body {
       background-color: #F7F2E8;
@@ -1527,6 +1529,7 @@
       const [calOpen, setCalOpen] = useState(false);
       const [calMonth, setCalMonth] = useState(() => localIsoDate().slice(0, 7));
       const [bkTick, setBkTick] = useState(0);
+      const justSentRef = useRef({});   // quotes this device just sent, so a sync that was already in flight cannot put the older shared copy back
       const bookingBusyRef = useRef(false);
       const bookingRetryRef = useRef(0);
       useEffect(() => {
@@ -2093,12 +2096,12 @@
               nextDiag.quotesOk = true;
               nextDiag.quotes = `Connected! Synced ${cloudList.length} saved quote(s) across devices.`;
               setSavedQuotes(prevLocal => {
-                const cloudIds = new Set(cloudList.map(item => String(item.docNumber || '').trim()));
-                const localUnsynced = prevLocal.filter(
-                  item => item._pendingCloudSync && !cloudIds.has(String(item.docNumber || '').trim())
-                );
+                // A quote saved on this device that has not reached the shared sheet yet (for example edited offline) is newer than the shared copy: keep it and send it, never overwrite it.
+                const localUnsynced = prevLocal.filter(item => item._pendingCloudSync);
+                const keepIds = new Set(localUnsynced.map(item => String(item.docNumber || '').trim()));
                 // Keep the "already sent to the POS" marker so a sync does not resend every event.
-                const withMark = cloudList.map(c => { const o = prevLocal.find(x => x.docNumber === c.docNumber); return o && o._bkSig ? { ...c, _bkSig: o._bkSig } : c; });
+                const fresh = c => { const j = justSentRef.current[String(c.docNumber || '').trim()]; return j && Date.now() - j.at < 120000 ? prevLocal.find(x => String(x.docNumber || '').trim() === String(c.docNumber || '').trim()) : null; };
+                const withMark = cloudList.filter(c => !keepIds.has(String(c.docNumber || '').trim())).map(c0 => { const c = fresh(c0) || c0; return c; }).map(c => { const o = prevLocal.find(x => x.docNumber === c.docNumber); return o && o._bkSig ? { ...c, _bkSig: o._bkSig } : c; });
                 return [...localUnsynced, ...withMark].slice(0, 120);
               });
             } catch (err) {
@@ -3283,6 +3286,34 @@
         })();
       }, [savedQuotes, posUrl, posKey, authInfo.authRequired, authUser, bkTick, posRoomsLoaded]);
 
+      // Quotes saved while offline (or when the sheet could not be reached) are sent on their own once the internet is back. Nothing is lost if the tablet is closed first: they stay marked Local Cache.
+      const pendBusyRef = useRef(false), pendRetryRef = useRef(0);
+      const [pendTick, setPendTick] = useState(0);
+      useEffect(() => {
+        if (!quotesSheetUrl.trim() || isSavingCloudQuote || pendBusyRef.current || Date.now() < pendRetryRef.current) return;
+        const todo = savedQuotes.filter(q => q._pendingCloudSync);
+        if (!todo.length) return;
+        pendBusyRef.current = true;
+        (async () => {
+          let sent = 0;
+          try {
+            for (const item of todo) {
+              const clean = { ...item, _pendingCloudSync: false }; delete clean._bkSig;
+              await postCloudQuoteAction(quotesSheetUrl, { action: 'upsert', docNumber: item.docNumber, quote: clean });
+              sent++; justSentRef.current[String(item.docNumber || '').trim()] = { at: Date.now() };
+              setSavedQuotes(prev => prev.map(q => (q.docNumber === item.docNumber && q.savedAt === item.savedAt ? { ...q, _pendingCloudSync: false } : q)));
+            }
+            if (sent) showToast(`Sent ${sent} saved quote${sent === 1 ? '' : 's'} to the shared sheet.`);
+          } catch (e) {
+            pendRetryRef.current = Date.now() + 45000;   // try again in a minute
+          } finally {
+            pendBusyRef.current = false;
+            setPendTick(t => t + 1);
+          }
+        })();
+      }, [savedQuotes, quotesSheetUrl, isSavingCloudQuote, pendTick]);
+      useEffect(() => { const t = setInterval(() => setPendTick(x => x + 1), 60000); const on = () => { pendRetryRef.current = 0; setPendTick(x => x + 1); }; window.addEventListener('online', on); return () => { clearInterval(t); window.removeEventListener('online', on); }; }, []);
+
       // The POS bills events from its Events board ("Pull up"). When it has, this quotation shows as billed here too, and it is un-marked if the owner voids that billing.
       useEffect(() => {
         const mine = (posData.eventBookings || []).find(b => String(b.doc_number) === String(docNumber));
@@ -3842,9 +3873,9 @@
       };
       const claimPaymentDevice = async () => {
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
-        if (!window.confirm('Make THIS device the only place where quotation payments are recorded?\n\nDo this on the POS tablet, the one with the cashbox. Other devices can still make and confirm quotes, but cannot record payments.')) return;
+        if (!window.confirm('Make THIS device the only place where quotation payments are recorded?\n\nDo this on the device that stays with the cash box. Other devices can still make and confirm quotes, but cannot record payments.')) return;
         try {
-          const out = await postPosAction(posUrl, posKey, 'Device_Claim_POS', { device_id: builderDeviceId, name: 'POS tablet', page: 'builder' });
+          const out = await postPosAction(posUrl, posKey, 'Device_Claim_POS', { device_id: builderDeviceId, name: 'Payment device (set ' + todayIsoDate + ')', page: 'builder' });
           if (out.control) setPayDevice({ id: out.control.builderDeviceId || '', name: out.control.builderDeviceName || '' });
           showToast('This device now takes payments.');
         } catch (err) { showToast(`Could not set: ${err.message}`); }
@@ -3857,7 +3888,7 @@
       const recordPayment = async () => {
         if (!posUrl.trim()) { showToast('Set the POS Web App URL in Sheets Sync first.'); return; }
         if (authInfo.authRequired && !authUser) { const ok = await ensureSignedIn(true); if (ok) showToast('Signed in. Press Record again.'); return; }
-        if (!paymentsHere) { showToast(`Money is received at the POS tablet${payDevice.name ? ' (' + payDevice.name + ')' : ''}, where the cash box is. There, open More, Events board and press Take reservation fee / downpayment on this event.`); return; }
+        if (!paymentsHere) { showToast(`Payments are set to be recorded on another device${payDevice.name ? ' (' + payDevice.name + ')' : ''}. The owner can choose Make this the payment device in the menu here, or record it there: POS, More, Events board, Take reservation fee / downpayment.`); return; }
         if (!canCollect) { showToast('Payments are recorded by the cashier or the owner.'); return; }
         if (eventPosting) { showToast('This event is already billed. Record further payments in the POS.'); return; }
         const amt = Math.round((Number(payForm.amount) || 0) * 100) / 100;
@@ -4172,6 +4203,7 @@
             docNumber,
             quote: record
           });
+          justSentRef.current[String(docNumber || '').trim()] = { at: Date.now() };
           setSavedQuotes(prev =>
             prev.map(q => (q.docNumber === docNumber ? { ...record, _pendingCloudSync: false } : q))
           );
@@ -4812,7 +4844,7 @@
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
                   { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
                   { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) },
-                  ...(myRole === 'owner' || !authInfo.authRequired ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'POS tablet only', onClick: claimPaymentDevice }] : []),
+                  ...(myRole === 'owner' || !authInfo.authRequired ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'one device at a time', onClick: claimPaymentDevice }] : []),
                   { label: 'Clear saved quotes on this device', hint: 'test data only', onClick: handleClearLocalQuotes }
                 ]} />
                 <HeaderMenu icon="🔑" label={authUser ? `${authUser.name} · ${authUser.role}` : authInfo.authRequired ? 'Sign in' : 'Access'} dot={authUser ? 'ok' : authInfo.authRequired ? 'warn' : (authInfo.known && authInfo.setupNeeded ? 'warn' : '')} items={[
@@ -5472,7 +5504,7 @@
                                 <button type="button" onClick={() => handleSaveCurrentQuoteToLog()} className="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-extrabold">Save &amp; sync now</button>
                               </div>
                             )}
-                            {!paymentsHere && <div className="text-[11px] font-bold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">The Record button is off on this device because money is received where the cash box is, the POS tablet{payDevice.name ? ` (${payDevice.name})` : ''}. There, open More, Events board, find this event and press <strong>Take reservation fee / downpayment</strong>. It is tagged to this quotation, and the bill picks it up.</div>}
+                            {!paymentsHere && <div className="text-[11px] font-bold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">Payments are set to be recorded on another device{payDevice.name ? `, "${payDevice.name}"` : ''}, so Record is off here. To take payments on this device, the owner opens the menu here and chooses <strong>Make this the payment device</strong>. Or record it on the other device: POS, More, Events board, <strong>Take reservation fee / downpayment</strong>. Either way it is tagged to this quotation and the bill picks it up.</div>}
                             {!canCollect && <div className="text-[11px] font-semibold text-amber-900">Payments are recorded by the cashier or the owner. Your role can view this only.</div>}
                           </div>
                         )}
