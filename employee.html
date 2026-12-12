@@ -285,11 +285,11 @@
       <div style="overflow:auto;margin-top:8px"><table class="t" id="wk-table"></table></div>
     </div>
     <div class="card" style="margin-top:12px">
-      <b>SSS, PhilHealth and Pag-IBIG</b> <span class="note">What you owe each month (the share taken from staff plus your own share) against what you paid from the bank. Saving also updates the POS Financials for that month.</span>
+      <b>SSS, PhilHealth and Pag-IBIG</b> <span class="note">What you owe each month (the share taken from staff plus your own share) against what was paid. Payments are not typed here: record them in the POS under Cash Out (choose SSS contribution, PhilHealth contribution or Pag-IBIG contribution, and the month it is for) and they appear here. Save only your own share, which goes to the POS Financials.</span>
       <div class="bar" style="margin-top:8px"><label><b>Month</b> <select id="ct-month" onchange="renderContrib()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label></div>
       <p class="note" id="ct-staff" style="margin-top:8px"></p>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="ct-table"></table></div>
-      <div style="margin-top:8px"><button class="btn pri" onclick="saveContrib()">Save contributions</button></div>
+      <div style="margin-top:8px"><button class="btn pri" onclick="saveContrib()">Save my share</button></div>
     </div>
   </div>
 </div>
@@ -1766,30 +1766,30 @@ function renderContrib() {
   const rows = m.items.map((it, i) => `<tr><td><b>${esc(it.agency)}</b></td><td class="num">${P(it.withheld)}</td>
     <td><input id="ct-e${i}" type="number" step="0.01" min="0" value="${it.employer === '' ? (it.suggested || '') : it.employer}" oninput="ctCalc(); ctStash()" placeholder="0.00"></td>
     <td class="num" id="ct-due${i}"></td>
-    <td><input id="ct-r${i}" type="number" step="0.01" min="0" value="${it.remitted}" oninput="ctCalc(); ctStash()" placeholder="0.00"></td>
-    <td><input id="ct-d${i}" type="date" value="${esc(it.date)}" onchange="ctStash()"></td><td><input id="ct-f${i}" value="${esc(it.ref)}" placeholder="Payment reference" oninput="ctStash()"></td>
+    <td class="num" id="ct-r${i}">${it.remitted ? P(it.remitted) : '<span class="note">none yet</span>'}</td>
+    <td>${it.date ? esc(fmtD(it.date)) : ''}${it.ref ? '<div class="note">' + esc(it.ref) + '</div>' : ''}</td>
     <td class="num" id="ct-left${i}"></td></tr>`).join('');
   $('ct-staff').textContent = m.staff && m.staff.length ? 'Staff with contributions this month: ' + m.staff.join(', ') + '. Part-timers and others without them are left out. Change who is covered in the Employees tab.' : 'Nobody had contributions taken this month. Tick "Has SSS, PhilHealth, Pag-IBIG" in the Employees tab for regular staff.';
-  $('ct-table').innerHTML = '<tr><th>Agency</th><th>Taken from staff</th><th>Your share (employer, from the Employees tab)</th><th>Total owed</th><th>Paid from bank</th><th>Date paid</th><th>Reference</th><th>Still to pay</th></tr>' + rows + '<tr><td><b>Total</b></td><td class="num" id="ct-t0"></td><td class="num" id="ct-t1"></td><td class="num" id="ct-t2"></td><td class="num" id="ct-t3"></td><td></td><td></td><td class="num" id="ct-t4"></td></tr>';
+  $('ct-table').innerHTML = '<tr><th>Agency</th><th>Taken from staff</th><th>Your share (employer, from the Employees tab)</th><th>Total owed</th><th>Paid (recorded in the POS)</th><th>Last paid, reference</th><th>Still to pay</th></tr>' + rows + '<tr><td><b>Total</b></td><td class="num" id="ct-t0"></td><td class="num" id="ct-t1"></td><td class="num" id="ct-t2"></td><td class="num" id="ct-t3"></td><td></td><td class="num" id="ct-t4"></td></tr>';
   ctRestore(m); ctCalc();
 }
 // What is typed in the remittance table is kept on this computer until Save is pressed, so closing the app does not lose it.
 const CT_KEY = 'eyns_emp_contrib_draft'; let CT_DIRTY = false;
 function ctStash() {
   const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return;
-  try { localStorage.setItem(CT_KEY, JSON.stringify({ month: m.month, at: Date.now(), items: m.items.map((it, i) => ({ agency: it.agency, e: $('ct-e' + i).value, r: $('ct-r' + i).value, d: $('ct-d' + i).value, f: $('ct-f' + i).value })) })); CT_DIRTY = true; } catch (e) {}
+  try { localStorage.setItem(CT_KEY, JSON.stringify({ month: m.month, at: Date.now(), items: m.items.map((it, i) => ({ agency: it.agency, e: $('ct-e' + i).value })) })); CT_DIRTY = true; } catch (e) {}
 }
 function ctRestore(m) {
   CT_DIRTY = false; let d = null; try { d = JSON.parse(localStorage.getItem(CT_KEY) || 'null'); } catch (e) {}
   if (!d || d.month !== m.month || !Array.isArray(d.items)) return;
-  d.items.forEach((x, i) => { if (!m.items[i] || m.items[i].agency !== x.agency) return; $('ct-e' + i).value = x.e; $('ct-r' + i).value = x.r; $('ct-d' + i).value = x.d; $('ct-f' + i).value = x.f; });
+  d.items.forEach((x, i) => { if (!m.items[i] || m.items[i].agency !== x.agency) return; $('ct-e' + i).value = x.e; });
   CT_DIRTY = true; toast('What you typed for ' + m.month + ' is back. It is not saved yet: press Save.');
 }
 function ctClear() { CT_DIRTY = false; try { localStorage.removeItem(CT_KEY); } catch (e) {} }
 function ctCalc() {
   const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return; const t = [0, 0, 0, 0, 0];
   m.items.forEach((it, i) => {
-    const e = +$('ct-e' + i).value || 0, r = +$('ct-r' + i).value || 0, due = it.withheld + e, left = due - r;
+    const e = +$('ct-e' + i).value || 0, r = +it.remitted || 0, due = it.withheld + e, left = due - r;
     $('ct-due' + i).textContent = P(due); $('ct-left' + i).textContent = P(left);
     t[0] += it.withheld; t[1] += e; t[2] += due; t[3] += r; t[4] += left;
   });
@@ -1797,10 +1797,9 @@ function ctCalc() {
 }
 async function saveContrib() {
   const m = contribs.find(x => x.month === $('ct-month').value); if (!m) return;
-  const items = m.items.map((it, i) => ({ agency: it.agency, employer: $('ct-e' + i).value, remitted: $('ct-r' + i).value, date: $('ct-d' + i).value, ref: $('ct-f' + i).value.trim() }));
-  const bad = items.find(x => x.remitted !== '' && !x.date); if (bad) { toast('Add the date paid for ' + bad.agency + '.', true); return; }
+  const items = m.items.map((it, i) => ({ agency: it.agency, employer: $('ct-e' + i).value }));
   const o = await api('contrib_save', { month: m.month, items }); if (!o.ok) { toast(o.error || 'Not saved.', true); return; }
-  ctClear(); toast('Contributions saved for ' + m.month + ' and sent to Financials.'); loadMonths();
+  ctClear(); toast('Your share for ' + m.month + ' is saved and sent to Financials.'); loadMonths();
 }
 // From the weekly screen: sends the month this week belongs to (by the week's last day) to the POS Financials.
 // The POS takes salaries as a monthly total, so this adds up every finalized week of that month, including this one.
