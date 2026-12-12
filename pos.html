@@ -136,7 +136,7 @@
           <div><label class="block font-bold text-slate-700 mb-1">Agreed royalty fee (%) *</label><input id="roy-pct" type="number" min="0" max="100" step="0.01" oninput="royaltyRecalc()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:border-emerald-700 focus:outline-none" /></div>
           <div><label class="block font-bold text-slate-700 mb-1">Paid by</label>
             <select id="roy-method" onchange="royaltyMethodChanged()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-semibold focus:outline-none">
-              <option value="Cash">Cash</option><option value="GCash">GCash</option><option value="Card">Card</option><option value="Charge / A/R">Charge / Client Account A/R</option>
+              <option value="Cash">Cash</option><option value="GCash">Bank Payment</option><option value="Card">Card</option><option value="Charge / A/R">Charge / Client Account A/R</option>
             </select></div>
           <div id="roy-ar-box" class="col-span-2 hidden"><label class="block font-bold text-amber-800 mb-1">Client account (A/R) *</label><select id="roy-ar-select" onchange="refreshOfficeList(this.value)" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/50 font-bold focus:outline-none"></select><div class="mt-1.5"><input type="text" id="roy-office-input" list="office-list" maxlength="60" placeholder="Office / department (optional), e.g. Mayor's Office" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div></div>
           <label class="col-span-2 flex items-center gap-2 font-bold text-slate-700 bg-stone-50 border border-stone-200 px-2.5 py-2 rounded-lg cursor-pointer"><input type="checkbox" id="roy-si" checked class="w-4 h-4 accent-emerald-800" /> Issue Service Invoice (untick for Order Slip only)</label>
@@ -233,17 +233,17 @@
       <!-- Main Module Tabs -->
       <nav class="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-start">
         <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
-          <i class="fa-solid fa-utensils"></i><span>POS & Sales</span>
+          <i class="fa-solid fa-utensils"></i><span>Orders &amp; Menu</span>
         </button>
         <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
-          <i class="fa-solid fa-bed"></i><span>Hotel</span>
+          <i class="fa-solid fa-bed"></i><span>Hotel Rooms</span>
           <span id="badge-occupied-rooms" class="px-1.5 py-0.2 rounded-full text-[10px] bg-gold-300/60 text-espresso-900 font-mono">0</span>
         </button>
-        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Purchases & Staff">
-          <i class="fa-solid fa-vault"></i><span>Cash Box</span>
+        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Daily Purchases, Bills Payment, Staff Advances">
+          <i class="fa-solid fa-vault"></i><span>Cash &amp; Expenses</span>
         </button>
-        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Daily Reconciliation">
-          <i class="fa-solid fa-file-invoice-dollar"></i><span>Reconciliation</span>
+        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="End of day: count the drawer, print the daily summary, close the day">
+          <i class="fa-solid fa-file-invoice-dollar"></i><span>End of Day</span>
         </button>
       </nav>
 
@@ -278,6 +278,8 @@
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
             <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
             <button id="push-btn" onclick="pushToggleUi()" class="hidden more-item" title="Get a notification on this device when someone needs your approval, or a void or refund is made"><i class="fa-solid fa-bell"></i><span id="push-btn-t">Turn on notifications</span></button>
+            <button id="offline-ready-btn" onclick="openOfflineReady()" title="Check that this tablet can sell with no internet and no power at the shop"><i class="fa-solid fa-plug-circle-check"></i><span>Is this tablet ready? (offline)</span></button>
+            <button id="menu-edit-btn" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
             <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
@@ -325,7 +327,7 @@
                   Loading sheet...
                 </span>
               </div>
-              <p class="text-xs text-slate-500">Tap an item to add to the active order slip</p>
+              <p class="text-xs text-slate-500">Tap an item to add to the active order slip <button type="button" id="menu-edit-link" onclick="openMenuEditor()" class="ml-1 font-bold text-emerald-800 underline">Edit menu</button></p>
             </div>
             <div class="relative w-full sm:w-64">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
@@ -411,6 +413,7 @@
 
         <!-- Itemized Cart List -->
         <div id="cart-items-container" class="p-3.5 divide-y divide-stone-100"></div>
+        <div class="px-3.5 pb-3"><button type="button" onclick="openOtherCharge()" class="w-full py-2 rounded-xl border border-dashed border-stone-400 text-xs font-bold text-slate-600 hover:bg-stone-50"><i class="fa-solid fa-plus mr-1"></i>Other charge (broken item, lost key, special price)</button></div>
         </div>
 
         <!-- Totals, Discounts & Settlement -->
@@ -465,7 +468,7 @@
                 Cash
               </button>
               <button type="button" onclick="setPaymentMethod('GCash')" id="pm-GCash" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
-                GCash
+                Bank Payment
               </button>
               <button type="button" onclick="setPaymentMethod('Room Charge')" id="pm-Room Charge" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
                 Chg Room
@@ -487,7 +490,7 @@
                   <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Payment 1 (₱)</label>
                   <input type="number" id="split-cash" oninput="splitChanged()" placeholder="0.00" inputmode="decimal" class="w-full font-mono text-sm font-bold text-slate-900 border border-stone-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-700" />
                 </div>
-                <select id="split-m1" onchange="splitChanged()" class="text-xs font-bold border border-stone-300 rounded-lg px-2 py-2 bg-white"><option value="Cash">Cash</option><option value="GCash">GCash</option></select>
+                <select id="split-m1" onchange="splitChanged()" class="text-xs font-bold border border-stone-300 rounded-lg px-2 py-2 bg-white"><option value="Cash">Cash</option><option value="GCash">Bank Payment</option></select>
               </div>
               <div class="grid grid-cols-[1fr_auto] gap-2 items-center">
                 <div>
@@ -539,7 +542,11 @@
             </div>
 
             <div id="ref-number-box" class="hidden">
-              <input type="text" id="payment-ref-input" placeholder="GCash Reference # (Optional)" class="w-full text-xs px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none focus:border-emerald-700" />
+              <p class="text-[11px] font-bold text-slate-600 mb-1">Bank Payment details (to confirm the payment) *</p>
+              <div class="grid grid-cols-3 gap-1.5">
+                <select id="payment-bank" class="col-span-1 text-xs px-2 py-2 rounded-xl border border-stone-300 bg-white font-semibold"><option>GCash</option><option>Maya</option><option>BPI</option><option>BDO</option><option>Other bank</option></select>
+                <input type="text" id="payment-ref-input" placeholder="Reference no. (required)" class="col-span-2 text-xs px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none focus:border-emerald-700" />
+              </div>
             </div>
 
             <!-- Room Charge Selector (Decided at Bill Out) -->
@@ -776,7 +783,7 @@
                 <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
                 <select id="col-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
                   <option value="Cash">Cash</option>
-                  <option value="GCash">GCash</option>
+                  <option value="GCash">Bank Payment</option>
                 </select>
               </div>
             </div>
@@ -845,9 +852,12 @@
     <!-- ===================================================================== -->
     <section id="view-cashout" class="module-view hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
           <button type="button" onclick="setDrawerFormMode('purchase')" id="dmode-purchase" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
-            Buy something
+            Daily purchase
+          </button>
+          <button type="button" onclick="setDrawerFormMode('bills')" id="dmode-bills" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            Pay a bill
           </button>
           <button type="button" onclick="setDrawerFormMode('cashbox')" id="dmode-cashbox" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
             Cash in from mgmt
@@ -858,22 +868,31 @@
           <button type="button" onclick="setDrawerFormMode('advance')" id="dmode-advance" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
             Staff advance
           </button>
+          <button type="button" onclick="setDrawerFormMode('charge')" id="dmode-charge" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            Charge a staff
+          </button>
         </div>
 
         <!-- 1. PURCHASES & SUPPLIER PAYMENTS -->
         <form id="form-drawer-purchase" onsubmit="submitCashOut(event)" novalidate class="drawer-subform flex flex-col gap-4">
           <div class="pb-2 border-b border-stone-100">
-            <h2 class="text-base font-bold text-slate-900">Record a Purchase</h2>
-            <p class="text-xs text-slate-500">Money you spent on the hotel or restaurant. Do steps 1, 2 and 3, then tap Record.</p>
+            <h2 id="co-title" class="text-base font-bold text-slate-900">Record a Daily Purchase</h2>
+            <p id="co-sub" class="text-xs text-slate-500">Food, drinks, supplies and fare bought for the hotel or restaurant. List the items, then confirm the slip and choose the type.</p>
           </div>
           <div id="co-quick-wrap" class="hidden"><label class="block text-[11px] font-bold text-slate-500 mb-1">Your usual buys. Tap one to start.</label><div id="co-quick" class="flex flex-wrap gap-2"></div></div>
 
-          <section>
-            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">1</span>What was it for?</p>
+          <div id="co-bills-due" class="hidden border border-amber-300 bg-amber-50/70 rounded-xl p-3"></div>
+          <section id="co-sec-type">
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">1</span><span id="co-type-title">What was it for?</span></p>
             <div id="co-tiles" class="grid grid-cols-2 gap-2"></div>
             <select id="co-category" onchange="coCatChanged(); coStepsRefresh()" class="hidden w-full mt-2 px-3 py-3 text-sm font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none">
               <option value="">— Choose what it was for —</option>
             </select>
+            <div id="co-formonth-wrap" class="hidden mt-2 border border-sky-300 bg-sky-50 rounded-xl p-2.5">
+              <label class="block text-xs font-bold text-sky-900 mb-1">Which month are these contributions for? *</label>
+              <input type="month" id="co-formonth" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-300 bg-white" />
+              <p class="text-[10px] text-sky-900 mt-1">Example: paying in December for November, choose November. The Employee app matches this payment against what is owed for that month.</p>
+            </div>
             <input type="checkbox" id="co-split-on" onchange="coSplitToggle(); coStepsRefresh()" class="hidden" />
             <div id="co-split-box" class="hidden mt-2 border border-amber-200 bg-amber-50/60 rounded-xl p-2.5 space-y-1.5">
               <p class="text-[11px] text-slate-600">Share the receipt total across the types. The parts must add up to the amount you paid.</p>
@@ -882,31 +901,32 @@
             </div>
           </section>
 
-          <section>
-            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-1"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">2</span>Who did you buy from?<span id="co-sup-req" class="hidden text-rose-700">*</span></p>
+          <section id="co-sec-who">
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-1"><span id="co-num-who" class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">2</span><span id="co-who">Who did you buy from?</span><span id="co-sup-req" class="hidden text-rose-700">*</span></p>
             <p id="co-sup-help" class="text-[11px] text-slate-500 mb-2"></p>
             <div id="co-sup-chips" class="flex flex-wrap gap-2"></div>
             <select id="co-supplier" onchange="onPurchaseSupplierChange(); coStepsRefresh()" class="hidden w-full mt-2 px-3 py-3 text-sm font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:outline-none"></select>
           </section>
 
-          <section>
-            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">3</span>How much did you pay?</p>
+          <section id="co-sec-pay">
+            <p class="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-2"><span id="co-num-pay" class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs flex items-center justify-center">3</span><span id="co-pay-title">How much did you pay?</span></p>
+            <p id="co-pay-help" class="hidden text-[11px] text-slate-500 mb-1.5">Optional. Type the receipt total only to check that the items add up to it.</p>
             <input type="number" step="0.01" min="1" id="co-amount" inputmode="decimal" oninput="this.dataset.touched=1; coLinesNote(); coSplitNote(); coSummary()" placeholder="0.00" class="w-full px-4 py-3 text-2xl font-mono font-extrabold rounded-xl border-2 border-stone-300 focus:border-emerald-700 focus:outline-none" />
             <input type="hidden" id="co-source" value="Cash Drawer" />
             <div class="grid grid-cols-2 gap-2 mt-2">
               <button type="button" id="co-src-cash" onclick="coSetSource('Cash Drawer')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-cash-register mr-1"></i>Paid from the cash box</button>
-              <button type="button" id="co-src-gcash" onclick="coSetSource('GCash / Bank')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-mobile-screen mr-1"></i>Paid by GCash / bank</button>
+              <button type="button" id="co-src-gcash" onclick="coSetSource('GCash / Bank')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-mobile-screen mr-1"></i>Paid by bank / e-wallet</button>
             </div>
           </section>
 
           <div id="co-items-link" class="hidden"><button type="button" onclick="coItemsOpen()" class="text-xs font-bold text-emerald-800 underline py-1">+ List the items bought (optional, adds them to Inventory)</button></div>
           <div id="co-items-wrap" class="border border-stone-200 rounded-xl p-2.5 bg-stone-50/60">
-            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">What exactly did you buy? <span class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
+            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700"><span id="co-items-label">What exactly did you buy?</span> <span id="co-items-sub" class="font-normal text-slate-500">(each item, how many, price. Adds them to Inventory)</span></label><span class="text-[11px]">Total <b id="co-lines-total" class="font-mono">₱0.00</b></span></div>
             <div id="co-chips" class="mb-2"></div>
             <div id="co-lines" data-lines class="flex flex-col gap-1.5"></div>
             <button type="button" onclick="addLineRow('co-lines')" class="mt-1.5 text-xs font-bold text-emerald-800 underline py-1">+ Add item</button>
             <p id="co-lines-note" class="text-[10px] text-amber-700 mt-1"></p>
-            <p class="text-[10px] text-slate-500 mt-1">Leave this empty if you do not need to list items. Goods delivered now and paid later: use Payables, or Inventory → Receive delivery.</p>
+            <p id="co-items-hint" class="text-[10px] text-slate-500 mt-1">Leave this empty if you do not need to list items. Goods delivered now and paid later: use Payables, or Inventory → Receive delivery.</p>
           </div>
           <button type="button" id="co-more-btn" onclick="coMoreToggle()" class="text-xs font-bold text-emerald-800 underline text-left py-1">+ More details (receipt no., notes). Optional.</button>
           <div id="co-more" class="hidden flex-col gap-3">
@@ -925,7 +945,7 @@
             <textarea id="co-notes" rows="2" placeholder="Itemized description..." class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none"></textarea>
           </div>
           </div>
-          <div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
+          <div id="co-summary-box" class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
             <p id="co-summary" class="text-xs font-bold text-slate-800 leading-snug"></p>
             <p id="co-missing" class="text-[11px] font-bold text-amber-800 mt-0.5"></p>
           </div>
@@ -1020,6 +1040,35 @@
           <button type="submit" class="w-full py-3 px-4 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-sm shadow-sm transition">
             + Disburse Employee Cash Advance
           </button>
+        </form>
+
+        <!-- STAFF CHARGE: a loss the staff member pays back through salary. No cash leaves the box. -->
+        <form id="form-drawer-charge" onsubmit="submitStaffCharge(event)" class="drawer-subform hidden flex-col gap-3">
+          <div class="pb-2 border-b border-stone-100">
+            <h2 class="text-base font-bold text-rose-950">Charge a Staff Member</h2>
+            <p class="text-xs text-slate-500">For a loss the staff member answers for: lost key, broken glass, cash shortage. No cash moves. It goes to the Employee Management weekly salary as a deduction. A guest or customer who broke something is charged on their own order slip or folio: use <b>+ Other charge</b> on the order.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Staff member *</label>
+            <select id="cg-emp-sel" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none hidden"></select>
+            <input type="text" id="cg-emp-name" placeholder="Full name" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">What happened? *</label>
+            <div id="cg-reasons" class="grid grid-cols-2 gap-2"></div>
+          </div>
+          <div id="cg-what-wrap" class="hidden">
+            <input type="text" id="cg-what" placeholder="Say what it was (e.g. broken serving tray)" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Amount to charge (₱) *</label>
+            <input type="number" step="0.01" min="1" id="cg-amount" placeholder="0.00" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-rose-300 bg-rose-50/40 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Note (room, date, who saw it)</label>
+            <input type="text" id="cg-notes" placeholder="e.g., Room 4 key lost, guest left without a key deposit" class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none" />
+          </div>
+          <button type="submit" class="w-full py-3 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-sm shadow-sm transition">Charge to this staff member</button>
         </form>
       </div>
 
@@ -1225,7 +1274,7 @@
                 <span id="sum-tender-cash" class="font-mono font-bold text-slate-900">₱0.00</span>
               </div>
               <div class="flex justify-between py-1 border-b border-stone-100">
-                <span class="text-slate-700">GCash / Digital Sales</span>
+                <span class="text-slate-700">Bank Payment / Card Sales</span>
                 <span id="sum-tender-digital" class="font-mono font-bold text-slate-900">₱0.00</span>
               </div>
               <div class="flex justify-between py-1 border-b border-stone-100 text-amber-800">
@@ -1508,7 +1557,7 @@
             <div>
               <label class="block font-bold text-slate-700 mb-1">Paid by</label>
               <select id="ci-paynow-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:border-emerald-700 focus:outline-none">
-                <option value="Cash">Cash</option><option value="GCash">GCash</option><option value="Card">Card</option>
+                <option value="Cash">Cash</option><option value="GCash">Bank Payment</option><option value="Card">Card</option>
               </select>
             </div>
           </div>
@@ -1525,7 +1574,7 @@
             <label class="block font-bold text-slate-700 mb-1">Deposit Method</label>
             <select id="ci-deposit-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:border-emerald-700 focus:outline-none">
               <option value="Cash">Cash</option>
-              <option value="GCash">GCash</option>
+              <option value="GCash">Bank Payment</option>
             </select>
           </div>
         </div>
@@ -1539,7 +1588,7 @@
             <label class="block font-bold text-sky-900 mb-1">Key Deposit Method</label>
             <select id="ci-key-method" class="w-full px-3 py-2 rounded-xl border border-sky-300 bg-white focus:border-sky-700 focus:outline-none">
               <option value="Cash">Cash</option>
-              <option value="GCash">GCash</option>
+              <option value="GCash">Bank Payment</option>
             </select>
           </div>
           <p class="col-span-2 text-[11px] text-sky-900/80 leading-snug">Optional: leave at 0 for guests you do not ask. If taken, it is held for the key, is not a sale, and is not used for the bill. It is given back at check-out when the key is returned.</p>
@@ -1549,6 +1598,8 @@
           <span class="font-semibold text-amber-950">Room total for the stay:</span>
           <span id="ci-est-total" class="font-mono text-base font-extrabold text-amber-900">₱1,400.00</span>
         </div>
+
+        <div id="ci-guide" class="guide-box"></div>
 
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('checkin-modal')" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Cancel</button>
@@ -1662,6 +1713,11 @@
           </div>
           <p id="folio-key-note" class="text-[11px] font-bold text-amber-950 leading-snug"></p>
         </div>
+        <div id="folio-voided-banner" class="hidden rounded-xl border-2 border-rose-500 bg-rose-50 p-3 space-y-2">
+          <p class="text-xs font-extrabold text-rose-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>This check-in was voided, but the room is still checked in.</p>
+          <p class="text-[11px] text-rose-900">If the guest never stayed, release the room here. Any key deposit held goes back to the guest and the room becomes available.</p>
+          <button type="button" onclick="releaseVoidedStayFromFolio()" class="w-full py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold">Release this room (the check-in was voided)</button>
+        </div>
         <div id="folio-key-none" class="hidden text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5"><i class="fa-solid fa-key mr-1"></i>No key deposit was taken for this stay. Still ask the guest to hand back the room key before they leave.</div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1669,7 +1725,7 @@
             <label class="block font-bold text-slate-700 mb-1">Settlement Payment Method</label>
             <select id="folio-payment-method" onchange="toggleFolioArInput()" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white font-semibold focus:border-emerald-700 focus:outline-none">
               <option value="Cash">Cash</option>
-              <option value="GCash">GCash</option>
+              <option value="GCash">Bank Payment</option>
               <option value="Charge / A/R">Charge / Client Account A/R</option>
             </select>
           </div>
@@ -1688,6 +1744,7 @@
         </div>
       </div>
 
+      <div id="co-guide" class="guide-box mx-4 mb-0 shrink-0"></div>
       <div class="p-4 bg-stone-50 border-t border-stone-200 flex flex-wrap justify-between items-center gap-2 shrink-0">
         <button type="button" onclick="printGuestFolioPreview()" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 text-xs font-bold flex items-center gap-1.5">
           <i class="fa-solid fa-file-invoice"></i> Preview Interim Bill
@@ -1781,6 +1838,9 @@
           <span id="paper-len-wrap" class="hidden inline-flex items-center gap-1 whitespace-nowrap font-semibold" title="Leave empty: the page is as long as the slip. Only type a length if the slip lands in the middle of the paper, then use the paper length chosen in the printer app.">Length
             <input id="paper-len" type="number" inputmode="numeric" min="60" max="600" step="10" value="" placeholder="Auto" onchange="setPaperLen(this.value)" class="w-14 px-1.5 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-center"> mm</span>
         </label>
+        <button id="print-pdf-btn" onclick="saveReportPdf()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-emerald-900 text-emerald-900 text-xs font-bold shadow-sm flex items-center gap-2" title="Makes an A4 PDF file. Open it and print it on the A4 printer. Use this if Print sends the report to the POS printer.">
+          <i class="fa-solid fa-file-pdf"></i> Save as A4 PDF
+        </button>
         <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
           <i class="fa-solid fa-image"></i> Share as JPEG
         </button>
@@ -1799,7 +1859,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-95</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-114</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -1985,7 +2045,7 @@
         <input type="hidden" id="bp-bill-id" />
         <div class="grid grid-cols-2 gap-2.5">
           <div><label class="block font-bold text-slate-700 mb-1">Amount paid (₱) *</label><input type="number" step="0.01" min="0.01" id="bp-amount" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" /></div>
-          <div><label class="block font-bold text-slate-700 mb-1">Paid from *</label><select id="bp-source" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"><option value="Cash Drawer">Cash Box</option><option value="GCash / Bank">GCash / Bank</option></select></div>
+          <div><label class="block font-bold text-slate-700 mb-1">Paid from *</label><select id="bp-source" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"><option value="Cash Drawer">Cash Box</option><option value="GCash / Bank">Bank / e-wallet</option></select></div>
         </div>
         <div><label class="block font-bold text-slate-700 mb-1">Receipt / voucher #</label><input type="text" id="bp-ref" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" /></div>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Record payment</button>
@@ -2083,7 +2143,7 @@
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
           <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Business day</h4>
-          <p class="text-slate-600">The day stays open past midnight until someone presses <b>Close the Day</b> in the Daily Reconciliation. If nobody does, it rolls over by itself at 6:00 AM. Use this only to set the open day by hand (for example the first time).</p>
+          <p class="text-slate-600">The day stays open past midnight until someone presses <b>Close the Day</b> in End of Day. If nobody does, it rolls over by itself at 6:00 AM. Use this only to set the open day by hand (for example the first time).</p>
           <div class="flex flex-wrap items-center gap-2"><input id="ctl-bizdate" type="date" class="text-xs border border-stone-300 rounded-lg px-2 py-1.5"><button type="button" onclick="setBusinessDateFromApp()" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Set open day</button><span class="text-slate-500">Open now: <b id="bizday-label-ctl" class="font-mono"></b></span></div>
         </div>
         <div class="border border-rose-200 bg-rose-50/40 rounded-2xl p-4 space-y-3">
@@ -2295,7 +2355,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5">
         <h3 class="text-base font-extrabold"><i class="fa-solid fa-receipt text-amber-400 mr-1.5"></i>Slip printer on this device</h3>
-        <p class="text-[11px] text-emerald-300">Order slips and invoices go to the POS printer. Reports (Daily Reconciliation) always let you choose a printer.</p>
+        <p class="text-[11px] text-emerald-300">Order slips and invoices go to the POS printer. Reports (End of Day summary) always let you choose a printer, or save an A4 PDF.</p>
       </div>
       <div class="p-5 space-y-3 text-xs">
         <label class="block"><span class="block font-bold text-slate-700 mb-1">Slips print through</span>
@@ -2375,7 +2435,7 @@
         <div><label class="block font-bold text-slate-700 mb-1">Amount received (₱)</label>
           <input type="number" step="0.01" min="1" id="evbf-amount" inputmode="decimal" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold text-base focus:outline-none" /></div>
         <div><label class="block font-bold text-slate-700 mb-1">Payment method</label>
-          <select id="evbf-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50"><option value="Cash">Cash</option><option value="GCash">GCash</option></select></div>
+          <select id="evbf-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50"><option value="Cash">Cash</option><option value="GCash">Bank Payment</option></select></div>
         <p class="text-slate-500">The money is held in the Cash Box and tagged to this event. The bill picks it up when you pull the event up.</p>
         <button type="button" id="evbf-save" onclick="evbfSave()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Record reservation fee</button>
       </div>
@@ -2410,7 +2470,7 @@
           <label for="hsi-amt" class="block font-bold text-slate-700">Amount on the invoice (&#8369;)</label>
           <input id="hsi-amt" type="number" min="0" step="0.01" oninput="hsiRecalc(false)" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono font-bold text-sm" />
           <div id="hsi-calc" class="text-[11px] leading-snug text-slate-600"></div>
-          <div id="hsi-vat-pay" class="hidden"><label for="hsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="hsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option>GCash</option><option>Card</option></select></div>
+          <div id="hsi-vat-pay" class="hidden"><label for="hsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="hsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option value="GCash">Bank Payment</option><option>Card</option></select></div>
         </div>
         <button type="button" id="hsi-go" onclick="hotelSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
       </div>
@@ -2433,7 +2493,7 @@
           <label for="fsi-amt" class="block font-bold text-slate-700">Amount on the invoice (&#8369;)</label>
           <input id="fsi-amt" type="number" min="0" step="0.01" oninput="fsiRecalc(false)" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono font-bold text-sm" />
           <div id="fsi-calc" class="text-[11px] leading-snug text-slate-600"></div>
-          <div id="fsi-vat-pay" class="hidden"><label for="fsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="fsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option>GCash</option><option>Card</option></select></div>
+          <div id="fsi-vat-pay" class="hidden"><label for="fsi-vat-method" class="block font-bold text-slate-700 mb-1">The 12% is paid by</label><select id="fsi-vat-method" class="w-full px-3 py-2 rounded-lg border border-stone-300 font-bold"><option>Cash</option><option value="GCash">Bank Payment</option><option>Card</option></select></div>
         </div>
         <button type="button" onclick="folioSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
       </div>
@@ -2517,7 +2577,7 @@
         <div id="tf-dep-box" class="rounded-xl border border-sky-200 bg-sky-50 p-2.5 space-y-1.5">
           <div class="font-bold text-sky-900">Deposit or reservation fee <span class="font-normal text-sky-800">(optional)</span> <span id="tf-dep-have" class="font-semibold"></span></div>
           <div class="grid grid-cols-2 gap-2"><input id="tf-dep" type="number" step="0.01" min="0" placeholder="Amount received now" class="px-2 py-2 rounded-lg border border-sky-300 font-mono bg-white" />
-            <select id="tf-depm" class="px-2 py-2 rounded-lg border border-sky-300 bg-white"><option>Cash</option><option>GCash</option></select></div>
+            <select id="tf-depm" class="px-2 py-2 rounded-lg border border-sky-300 bg-white"><option>Cash</option><option value="GCash">Bank Payment</option></select></div>
         </div>
         <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Notes</span><input id="tf-notes" type="text" placeholder="occasion, allergies, cake, window seat..." class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
         <div class="flex gap-2 pt-1"><button type="button" onclick="closeModal('tres-form-modal')" class="flex-1 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-slate-700">Cancel</button>
@@ -2586,13 +2646,58 @@
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Kind</span>
             <select id="find-kind" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Restaurant</option><option>Hotel</option><option>Royalty</option><option>Collection Settlement</option></select></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Paid by</span>
-            <select id="find-pay" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Cash</option><option>GCash</option><option>Card</option><option>Charge / A/R</option><option>Room Charge</option><option>Employee Charge</option></select></label>
+            <select id="find-pay" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Cash</option><option value="GCash">Bank Payment</option><option>Card</option><option>Charge / A/R</option><option>Room Charge</option><option>Employee Charge</option></select></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span>
             <select id="find-state" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">Everything</option><option value="live">Not voided</option><option value="void">Voided only</option><option value="unpaid">Unpaid A/R only</option></select></label>
         </div>
         <div id="find-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
         <div id="find-list" class="max-h-[46vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
       </div>
+    </div>
+  </div>
+
+  <div id="other-charge-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-3 border border-stone-200">
+      <div><h3 class="text-base font-extrabold text-slate-900">Other charge on this order</h3><p class="text-xs text-slate-500">For something not on the menu, such as a broken table, a lost key or a special price. It is added to this order like any dish, so it is paid or charged to the room with the rest.</p></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">What is it? *</label><input id="oc-name" type="text" placeholder="e.g. Broken table (Mr. Cruz)" class="w-full px-3 py-2 text-sm rounded-xl border border-stone-300"></div>
+      <div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-bold text-slate-700 mb-1">Price (₱) *</label><input id="oc-price" type="number" step="0.01" min="0.01" inputmode="decimal" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-stone-300"></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">How many</label><input id="oc-qty" type="number" min="1" step="1" value="1" class="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl border border-stone-300"></div></div>
+      <div class="flex gap-2 pt-1"><button type="button" onclick="closeModal('other-charge-modal')" class="flex-1 py-2.5 rounded-xl bg-stone-100 text-slate-700 text-sm font-bold">Cancel</button><button type="button" onclick="addOtherCharge()" class="flex-1 py-2.5 rounded-xl bg-emerald-900 text-white text-sm font-bold">Add to order</button></div>
+    </div>
+  </div>
+
+  <div id="menu-edit-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div><h3 class="text-base font-extrabold">Edit menu</h3><p class="text-[11px] text-emerald-200">Add a dish, change a price, or hide a dish. Nothing is deleted, so past bills never change.</p></div>
+        <button onclick="closeModal('menu-edit-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="flex gap-2"><input id="me-q" type="text" oninput="renderMenuEditor()" placeholder="Search the menu" class="flex-1 px-3 py-2 rounded-xl border border-stone-300"><button type="button" onclick="menuForm(null)" class="px-4 py-2 rounded-xl bg-emerald-900 text-white font-bold">+ Add a dish</button></div>
+        <div id="me-form" class="hidden rounded-xl border-2 border-emerald-700/40 bg-emerald-50/50 p-3 space-y-2">
+          <input type="hidden" id="me-id"><input type="hidden" id="me-old">
+          <p id="me-form-title" class="font-extrabold text-sm text-emerald-950">Add a dish</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div><label class="block font-bold text-slate-700 mb-1">Dish name *</label><input id="me-name" type="text" class="w-full px-3 py-2 rounded-xl border border-stone-300"></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Price (₱) *</label><input id="me-price" type="number" step="0.01" min="0" inputmode="decimal" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold"></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Group on the menu *</label><select id="me-cat" onchange="document.getElementById('me-newcat').classList.toggle('hidden', this.value !== '__new')" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white"></select><input id="me-newcat" type="text" placeholder="Name of the new group" class="hidden mt-1 w-full px-3 py-2 rounded-xl border border-stone-300"></div>
+            <div><label class="block font-bold text-slate-700 mb-1">Sold by</label><select id="me-unit" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white"><option value="">Each (a plate, a glass, a bottle)</option><option value="kg">Weight: price per kg</option><option value="100g">Weight: price per 100 g</option><option value="g">Weight: price per gram</option></select></div>
+          </div>
+          <div><label class="block font-bold text-slate-700 mb-1">Note (optional)</label><input id="me-notes" type="text" placeholder="e.g. good for 2, spicy" class="w-full px-3 py-2 rounded-xl border border-stone-300"></div>
+          <p id="me-warn" class="text-[11px] text-amber-900"></p>
+          <div class="flex gap-2"><button type="button" onclick="document.getElementById('me-form').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-700 font-bold">Cancel</button><button type="button" onclick="menuSave()" class="flex-1 px-4 py-2 rounded-xl bg-emerald-900 text-white font-bold">Save dish</button></div>
+        </div>
+        <div id="me-list" class="space-y-2"></div>
+        <div id="me-hidden" class="space-y-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="offline-ready-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 class="text-base font-extrabold">Is this tablet ready for no internet?</h3><p class="text-[11px] text-emerald-200">Do this while you still have internet. Every line should be green.</p></div><button onclick="closeModal('offline-ready-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800">&times;</button></div>
+      <div id="or-body" class="p-4 overflow-y-auto space-y-2 text-xs"></div>
+      <div class="p-3 border-t border-stone-200 flex gap-2 shrink-0 bg-stone-50"><button onclick="orSync()" class="flex-1 py-2.5 rounded-xl bg-emerald-900 text-white font-bold text-xs">Sync now</button><button onclick="downloadBackup()" class="flex-1 py-2.5 rounded-xl bg-white border border-emerald-900 text-emerald-900 font-bold text-xs">Backup now</button><button onclick="openOfflineReady()" class="flex-1 py-2.5 rounded-xl bg-stone-100 text-slate-700 font-bold text-xs">Check again</button></div>
     </div>
   </div>
 
@@ -3053,6 +3158,30 @@ const eynsPush = (() => {
       return list.map((i, n) => [i, n]).sort((a, b) => rank.get(a[0].category) - rank.get(b[0].category)
         || String(a[0].name).localeCompare(String(b[0].name), undefined, { numeric: true, sensitivity: 'base' }) || a[1] - b[1]).map(x => x[0]);
     }
+    // OFFLINE SAFETY. The sheet only keeps the fields the bridge knows about. A record this tablet made while offline can carry extra fields (a key deposit, a note, a discount reason...)
+    // that an older bridge or sheet does not return, and loading the sheet back would silently wipe them. So before loading we remember what we have,
+    // and afterwards we put back every field the sheet did not return at all (undefined). A field the sheet DID return, even empty, is the sheet's and is left alone.
+    const SYNC_LISTS = ['transactions', 'cashOuts', 'collections', 'staffDeductions', 'reservations', 'tableRes', 'eventBookings', 'supplierBills', 'cashBoxInflows', 'mgmtCashOuts'];
+    function snapshotForSync() {
+      const snap = { lists: {}, rooms: appState.rooms || [] };
+      SYNC_LISTS.forEach(k => { snap.lists[k] = new Map((appState[k] || []).filter(x => x && x.id != null).map(x => [String(x.id), x])); });
+      return snap;
+    }
+    function fillUndefined(dst, src) {
+      let n = 0;
+      Object.keys(src || {}).forEach(k => { if (dst[k] === undefined && src[k] !== undefined) { dst[k] = src[k]; n++; } });
+      return n;
+    }
+    function restoreUnmappedFields(snap) {
+      if (!snap) return 0; let n = 0;
+      SYNC_LISTS.forEach(k => { (appState[k] || []).forEach(x => { const old = x && x.id != null ? snap.lists[k].get(String(x.id)) : null; if (old) n += fillUndefined(x, old); }); });
+      (appState.rooms || []).forEach(r => {
+        const old = snap.rooms.find(o => String(o.number) === String(r.number)); if (!old || !r.guest || !old.guest) return;
+        if (String(old.guest.name).trim().toLowerCase() === String(r.guest.name).trim().toLowerCase() && String(old.guest.checkInDate || '') === String(r.guest.checkInDate || '')) n += fillUndefined(r.guest, old.guest);
+      });
+      if (n) console.info('Offline safety: kept ' + n + ' field(s) the sheet did not return.');
+      return n;
+    }
     async function syncFromGoogleSheets(showToastOnComplete = false) {
       const url = DEFAULT_WEBHOOK_URL;
       const refreshIcon = document.getElementById('sheets-refresh-icon');
@@ -3085,6 +3214,8 @@ const eynsPush = (() => {
           throw new Error(payload?.error || 'Invalid JSON response from Apps Script');
         }
 
+        const _before = snapshotForSync();
+        if (Array.isArray(payload.menuHidden)) MENU_HIDDEN = payload.menuHidden;
         if (Array.isArray(payload.menu) && payload.menu.length > 0) {
           MENU_ITEMS = sortMenuItems(payload.menu);
           CATEGORIES = ['All', ...new Set(MENU_ITEMS.map(i => i.category).filter(Boolean))];
@@ -3255,6 +3386,7 @@ const eynsPush = (() => {
             cashier: String(c.cashier || appState.cashier)
           }));
         }
+        try { recoverKeyDeposits(); } catch (e) {}
 
         if (Array.isArray(payload.staffDeductions)) {
           appState.staffDeductions = payload.staffDeductions.map((d, idx) => ({
@@ -3369,6 +3501,7 @@ const eynsPush = (() => {
             split: (() => { try { const a = JSON.parse(b.split_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })()
           }));
         }
+        try { restoreUnmappedFields(_before); } catch (e) { console.error(e); }
         reapplyUnsaved(syncStartedAt);
         ensureClientAccountsFromTransactions();
         isSheetConnected = true; markOnline();
@@ -3882,8 +4015,14 @@ const eynsPush = (() => {
     function enqueue(sheetName, payloadObj) {
       let list = readOutbox();
       if (SNAPSHOT_SHEETS.includes(sheetName)) list = list.filter(x => x.sheet !== sheetName);
-      list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString() });
+      list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString(), qid: 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) });
       writeOutbox(list);
+    }
+    // Take ONE sent item out of the queue, by its own id. (It used to drop "whatever is first". While an item was on its way,
+    // a newer Rooms_Master snapshot could replace it in the queue, and then the next item, such as a key deposit or a sale, was dropped by mistake.)
+    function dropSent(item) {
+      const list = readOutbox(); let i = item && item.qid ? list.findIndex(x => x.qid === item.qid) : list.findIndex(x => item && x.sheet === item.sheet && x.ts === item.ts);
+      if (i >= 0) { list.splice(i, 1); writeOutbox(list); }
     }
 
     // A sync replaces this till's lists with the sheet's. Anything still waiting in the outbox (or sent while the sync was
@@ -3944,7 +4083,7 @@ const eynsPush = (() => {
           try { out = await sendOne(item); }
           catch (e) { markFail(); if (manual) showToast('Still offline. Your changes are kept on this device and will retry.', 'warning'); break; }
           if (out && out.ok !== false) {
-            markSaved(); markOnline(); writeOutbox(readOutbox().slice(1)); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
+            markSaved(); markOnline(); dropSent(item); _recentSent.push({ ...item, at: Date.now() }); _recentSent = _recentSent.filter(x => Date.now() - x.at < 120000);
             if (out.siDuplicate) alert('SERVICE INVOICE NUMBER REPEATED\n\nThe number you typed (' + ((item.data && (item.data.siNumber || item.data.si_number)) || '') + ') is already on ' + out.siDuplicate + '.\n\nThe sale WAS saved and marked in the sheet. Check the booklet copy and tell the owner.');
             if (item.sheet === 'Rooms_Master' && out.conflicts && out.conflicts.length) {
               alert('DOUBLE BOOKING PREVENTED\n\n' + out.conflicts.join('\n') + '\n\nThe sheet kept the first booking. This screen will now reload the real room status. If you took a deposit or booked a guest here, re-check and tell the owner.');
@@ -3957,14 +4096,14 @@ const eynsPush = (() => {
           if (code === 'NEEDS_APPROVAL' || code === 'APPROVAL_FAILED') {
             if (code === 'APPROVAL_FAILED') showToast(out.error, 'warning');
             const ap = await askCredentials({ title: 'Owner approval needed', note: `${item.sheet.replace(/_/g, ' ')}: type the approval password. Don't have it? Ask the owner.`, needName: false, pinLabel: 'Approval password', cancelable: true });
-            if (!ap) { writeOutbox(readOutbox().slice(1)); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
+            if (!ap) { dropSent(item); showToast('Cancelled. That change was NOT saved.', 'error'); if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert('That change was not approved, so it was NOT saved to the sheet. This till will now reload the sheet\'s version.'); syncFromGoogleSheets(false); } continue; }
             let o2; try { o2 = await sendOne(item, { code: String(ap.pin || '').trim() }); } catch (e) { break; }
-            if (o2 && o2.ok !== false) { writeOutbox(readOutbox().slice(1)); showToast('Approved and saved.'); continue; }
+            if (o2 && o2.ok !== false) { dropSent(item); showToast('Approved and saved.'); continue; }
             showToast((o2 && o2.error) || 'Approval failed.', 'error');
             continue; // ask again for the same item
           }
           if (code === 'DOUBLE_BOOKED') {
-            writeOutbox(readOutbox().slice(1));
+            dropSent(item);
             const failedRsv = item.data || {};
             const rolled = item.sheet === 'Table_Res_Save' ? tresRollback(failedRsv) : rsvRollback(failedRsv);
             alert('DOUBLE BOOKING PREVENTED\n\n' + out.error + '\n\nThis reservation was NOT saved' + (rolled && rolled.dep > 0 ? `. A deposit of ${formatPHP(rolled.dep)} was already recorded for it: ask the owner to refund it.` : '.') );
@@ -3976,13 +4115,15 @@ const eynsPush = (() => {
             const failed = (() => { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); } catch (e) { return []; } })();
             failed.push({ ...item, error: out.error, at: new Date().toISOString() });
             try { localStorage.setItem(FAILED_KEY, JSON.stringify(failed)); } catch (e) {}
-            writeOutbox(readOutbox().slice(1));
+            dropSent(item);
             alert(out.error + '\n\nThe number clashed with another device. Tell the owner now: this sale must be re-entered with a new number. Do not use the same slip.');
             syncFromGoogleSheets(false);
             continue;
           }
-          // The server understood and refused (validation, role). Retrying will not help.
-          writeOutbox(readOutbox().slice(1));
+          // The server understood and refused (validation, role). Retrying will not help, but never lose it silently:
+          // keep a copy in the "could not be saved" list (shown in the readiness check and included in Backup now).
+          try { const fl = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); fl.push({ ...item, error: (out && out.error) || 'refused', at: new Date().toISOString() }); localStorage.setItem(FAILED_KEY, JSON.stringify(fl.slice(-200))); } catch (e) {}
+          dropSent(item);
           showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
           if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
         }
@@ -4106,6 +4247,8 @@ const eynsPush = (() => {
 
     // Device-proof ids: date + random tail, made once when the entry is created (a retry re-sends the same id,
     // two tills can never make the same one). Row counts are NOT used any more.
+    /** What staff see. The stored value stays "GCash" so the sheets and old records keep working; it now means any Bank Payment. */
+    function payName(m) { return m === 'GCash' ? 'Bank Payment' : m === 'Cash + GCash' ? 'Cash + Bank Payment' : (m || ''); }
     function localId(prefix) {
       const d = new Date();
       const ymd = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
@@ -4421,7 +4564,7 @@ const eynsPush = (() => {
       const opexLines = OPEX.map(([l, ks]) => [l, sumOf(ks)]).concat([['Transport and other', otherOpex], ['Rent', num(inp.rent)], ['Other expenses not in the POS', num(inp.otherExp)]]);
       const opex = opexLines.reduce((x, o) => x + o[1], 0);
       const gross = totalRev - cogs; const ebitda = gross - payroll - opex; const net = ebitda - num(inp.depreciation);
-      const remitted = sumOf(REMIT) + (Number(inp.remitted) || 0); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
+      const remitted = sumOf(REMIT); const nonBiz = sumOf(NONBIZ); const capex = sumOf(CAPEX);
       const arOut = arPool().filter(t => t.paymentMethod === 'Charge / A/R').reduce((x, t) => x + arRemaining(t), 0);
       const owed = liveBills().reduce((x, b) => x + billBalance(b), 0);
       const held = (appState.collections || []).filter(c => !/Hotel (Room|Key) Deposit|Royalty Pass-through/i.test(c.type || '') && /^(Held|Reserved)/.test(String(c.status || ''))).reduce((x, c) => x + num(c.amount), 0);
@@ -4455,7 +4598,8 @@ const eynsPush = (() => {
         <tr><td style="padding:2px 6px 2px 18px">Prime cost (cost of sales + payroll) to total revenue</td><td colspan="2" style="text-align:right;font-family:monospace">${prime}</td></tr>
         ${head('Not in profit: money and balances to watch')}
         ${row('Assets bought (equipment, building, event assets). Spread over their life as depreciation.', r.capex, { indent: 1, nopct: 1 })}
-        ${row('Paid to SSS, PhilHealth, Pag-IBIG from the bank (entered in the Employee app)', r.remitted, { indent: 1, nopct: 1 })}
+        ${row('Paid to SSS, PhilHealth, Pag-IBIG (recorded in Cash Out)', r.remitted, { indent: 1, nopct: 1 })}
+        ${r.remitted > 0 ? row('of which our own share (counted as an expense above)', Math.min(r.remitted, Number(r.inp.empContrib) || 0), { indent: 2, nopct: 1 }) + row('of which taken from staff pay (not our expense)', Math.max(0, r.remitted - (Number(r.inp.empContrib) || 0)), { indent: 2, nopct: 1 }) : ''}
         ${row('Owner withdrawals and non-business payments', r.nonBiz, { indent: 1, nopct: 1 })}
         ${row('Customers still owe you (A/R, all dates)', r.arOut, { indent: 1, nopct: 1 })}
         ${row('You still owe suppliers (unpaid bills, all dates)', r.owed, { indent: 1, nopct: 1 })}
@@ -4563,7 +4707,7 @@ const eynsPush = (() => {
       // Cash box / purchases
       { const r = rng('cash');
         const rows = [].concat(
-          (appState.cashOuts || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: c.billId ? 'Supplier bill payment' : 'Purchase', what: `${c.payee || ''} — ${c.category || ''}${c.lines && c.lines.length ? ' (' + c.lines.length + ' item' + (c.lines.length > 1 ? 's' : '') + ')' : ''}`, ref: c.ref || c.id, src: c.source, amount: -c.amount, voided: c.voided, by: c.cashier })),
+          (appState.cashOuts || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: c.billId ? 'Supplier bill payment' : 'Purchase', what: `${c.payee || ''} — ${purBreakdownInline(c)}`, ref: c.ref || c.id, src: c.source, amount: -c.amount, voided: c.voided, by: c.cashier })),
           (appState.cashBoxInflows || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: 'Cash box inflow', what: `From ${c.from || ''} (${c.type || ''})`, ref: c.id, src: 'Cash Drawer', amount: c.amount, by: c.cashier })),
           (appState.mgmtCashOuts || []).filter(c => c.date >= r.start && c.date <= r.end).map(c => ({ date: c.date, time: c.time, kind: 'Remittance to management', what: `To ${c.recipient || ''}`, ref: c.id, src: 'Cash Drawer', amount: -c.amount, by: c.cashier }))
         ).filter(x => !r.q || pk([x.kind, x.what, x.ref, x.src, x.by].join(' ')).includes(r.q)).sort(byNewest);
@@ -4678,6 +4822,115 @@ const eynsPush = (() => {
     // Two steps: category tiles first, then the dishes of the tapped category. Searching looks through all dishes.
     const CATEGORY_ICONS = [[/liquor|bar|beer|wine|cocktail/i, 'fa-martini-glass-citrus'], [/beverage|drink|coffee|juice|shake/i, 'fa-mug-hot'], [/noodle|rice|pasta|silog/i, 'fa-bowl-rice'], [/sizzl/i, 'fa-fire-burner'], [/soup|sabaw/i, 'fa-bowl-food'], [/dessert|sweet|cake/i, 'fa-ice-cream'], [/seafood|fish/i, 'fa-fish'], [/pizza|burger|snack|appet/i, 'fa-burger'], [/main|dish|meat|pork|chicken|beef/i, 'fa-drumstick-bite']];
     const categoryIcon = c => { const hit = CATEGORY_ICONS.find(([re]) => re.test(c)); return hit ? hit[1] : 'fa-utensils'; };
+    // ---- OFFLINE READINESS: one screen that says whether this tablet can keep selling with no internet (and survive the power going off). ----
+    async function openOfflineReady() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      const body = document.getElementById('or-body'); body.innerHTML = '<p class="text-slate-500">Checking…</p>'; openModal('offline-ready-modal');
+      const rows = [];   // [state, title, detail]  state: ok | warn | bad
+      const add = (st, t, d) => rows.push([st, t, d]);
+      // 1 till
+      if (isClaimedTill()) add('ok', 'This tablet is the POS till', 'It can sell, and issue order numbers, with no internet.');
+      else if (!control.posDeviceId) add('warn', 'No POS till is chosen yet', 'Without a chosen till, this tablet cannot get order numbers with no internet. Owner: More, then Control, then make this tablet the POS.');
+      else add('bad', `Another device is the POS till (${control.posDeviceName || 'other device'})`, 'This tablet will refuse to sell offline. Owner: More, then Control, then make THIS tablet the POS while you still have internet.');
+      // 2 saved copy of the app
+      let appSaved = false, cdnSaved = false;
+      try { appSaved = !!(await caches.match('./pos.html', { ignoreSearch: true })); cdnSaved = !!(await caches.match('https://cdn.tailwindcss.com')); } catch (e) {}
+      if (appSaved && cdnSaved) add('ok', 'The POS page is saved on this tablet', 'It will open with no internet.');
+      else add('bad', 'The POS page is NOT fully saved on this tablet', `Open the POS once with internet and wait about 30 seconds, then check again.${appSaved ? ' (Styling is missing.)' : ''}`);
+      // 3 sign-in
+      const users = readOffUsers(), names = Object.values(users), hasOwner = names.some(u => u.role === 'owner'), lo = lastOnlineAt();
+      if (!names.length) add('bad', 'Nobody can sign in with no internet', 'Sign out and sign in again once with internet, so this tablet remembers the PIN.');
+      else add(hasOwner ? 'ok' : 'warn', `${names.length} sign-in${names.length === 1 ? '' : 's'} saved for offline: ${names.map(u => u.name).join(', ')}`, hasOwner ? `Offline sign-in works for ${OFFLINE_DAYS} days after the last time online.` : 'The owner has not signed in on this tablet. Voids and approvals offline need the owner. Owner: sign in once here with internet.');
+      // 4 unsent
+      const unsent = readOutbox().length, failed = failedCount();
+      if (failed) add('bad', `${failed} change${failed === 1 ? '' : 's'} could not be saved to the sheet`, 'Tell the owner. Press Backup now so nothing is lost.');
+      else if (unsent && navigator.onLine !== false) add('warn', `${unsent} change${unsent === 1 ? '' : 's'} waiting to be sent`, 'Press Sync now. It should reach zero.');
+      else add('ok', unsent ? `${unsent} change${unsent === 1 ? '' : 's'} saved here, waiting for internet` : 'Everything is sent to the sheet', unsent ? 'They are safe on this tablet and will be sent when the internet is back.' : 'Nothing is waiting.');
+      // 5 data
+      const rooms = (appState.rooms || []).length, menu = (typeof MENU_ITEMS !== 'undefined' ? MENU_ITEMS.length : 0);
+      add(menu > 0 && rooms > 0 ? 'ok' : 'bad', `Menu (${menu} dishes) and rooms (${rooms}) are loaded`, menu > 0 && rooms > 0 ? 'They stay on this tablet with no internet.' : 'Press Sync now with internet so the menu and rooms are saved on this tablet.');
+      // 6 storage protection
+      add(persistGranted === false ? 'warn' : 'ok', persistGranted === false ? 'The browser may clear saved data if the tablet runs low on space' : 'Saved data is protected from being cleared', persistGranted === false ? 'Keep free space on the tablet. Do not clear the browser data.' : 'Your sales stay on the tablet even when it restarts.');
+      // 7 battery
+      try {
+        if (navigator.getBattery) { const b = await navigator.getBattery(), pc = Math.round(b.level * 100); add(pc >= 60 || b.charging ? 'ok' : pc >= 30 ? 'warn' : 'bad', `Battery ${pc}%${b.charging ? ', charging' : ''}`, pc >= 60 || b.charging ? 'Enough for now. When the power is out, keep the screen dim and close other apps.' : 'Charge it, or use a power bank, before the power goes off.'); }
+        else add('warn', 'Battery level cannot be read on this tablet', 'Check it yourself. Charge it fully before the power goes off.');
+      } catch (e) {}
+      add(navigator.onLine === false ? 'warn' : 'ok', navigator.onLine === false ? 'No internet right now' : 'Internet is on', navigator.onLine === false ? 'You can keep selling. Everything is saved on this tablet.' : 'Good time to sync and run this check.');
+      const col = { ok: 'bg-emerald-50 border-emerald-300 text-emerald-900', warn: 'bg-amber-50 border-amber-300 text-amber-900', bad: 'bg-rose-50 border-rose-400 text-rose-900' }, mark = { ok: '✔', warn: '!', bad: '✘' };
+      const bad = rows.filter(r => r[0] === 'bad').length, warn = rows.filter(r => r[0] === 'warn').length;
+      body.innerHTML = `<div class="rounded-xl p-3 font-extrabold text-sm ${bad ? col.bad : warn ? col.warn : col.ok}">${bad ? `Not ready: fix the ${bad} red line${bad === 1 ? '' : 's'} below.` : warn ? 'Almost ready. Read the yellow lines.' : 'Ready. This tablet can keep selling with no internet.'}</div>`
+        + rows.map(r => `<div class="flex gap-2.5 rounded-xl border p-2.5 ${col[r[0]]}"><span class="font-extrabold w-4 text-center shrink-0">${mark[r[0]]}</span><div><p class="font-extrabold">${escHtml(r[1])}</p><p class="text-[11px] opacity-90">${escHtml(r[2])}</p></div></div>`).join('')
+        + `<div class="rounded-xl bg-stone-100 p-3 text-[11px] text-slate-700 space-y-1"><p class="font-extrabold text-slate-900">When the internet and power are out</p><p>1. Keep selling as usual. Every sale, check-in and cash entry is saved on this tablet first.</p><p>2. Press <b>Backup now</b> a few times in the day. It saves a copy file you can keep.</p><p>3. Do not clear the browser data, do not sign out, and do not use Start Fresh.</p><p>4. When the internet is back, leave the POS open. The pill at the top counts the changes going to the sheet down to zero. Wait for zero before you close it.</p><p>5. Voids and refunds approved by a manager need the internet. The owner signed in on this tablet can do them offline.</p></div>`;
+    }
+    async function orSync() { try { await flushOutbox(true); await syncFromGoogleSheets(true); } catch (e) {} openOfflineReady(); }
+    // ---- EDIT MENU: add, change or hide a dish. Menu_Master is the source; a dish is hidden, never deleted, and bills keep their own copy of what was sold. ----
+    let MENU_HIDDEN = [];
+    function openMenuEditor() {
+      try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change the menu.', 'warning'); return; }
+      document.getElementById('me-form').classList.add('hidden'); document.getElementById('me-q').value = '';
+      renderMenuEditor(); openModal('menu-edit-modal');
+    }
+    function renderMenuEditor() {
+      const q = (document.getElementById('me-q').value || '').trim().toLowerCase(), by = {};
+      MENU_ITEMS.filter(m => !q || (m.name + ' ' + m.category).toLowerCase().includes(q)).forEach(m => { (by[m.category || 'Other'] = by[m.category || 'Other'] || []).push(m); });
+      const unitTxt = u => u === 'kg' ? ' / kg' : u === '100g' ? ' / 100 g' : u === 'g' ? ' / g' : '';
+      document.getElementById('me-list').innerHTML = Object.keys(by).map(c => `<div class="border border-stone-200 rounded-xl overflow-hidden"><p class="px-3 py-1.5 bg-stone-100 font-extrabold text-slate-800">${escHtml(c)} <span class="font-normal text-slate-500">(${by[c].length})</span></p>` + by[c].map(m => `<div class="flex items-center justify-between gap-2 px-3 py-2 border-t border-stone-100"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">${escHtml(m.name)}</p></div><div class="flex items-center gap-2 shrink-0"><span class="font-mono font-bold">${formatPHP(m.price)}${unitTxt(m.unit)}</span><button type="button" onclick="menuForm('${escHtml(m.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">Edit</button><button type="button" onclick="menuHide('${escHtml(m.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold">Hide</button></div></div>`).join('') + '</div>').join('') || '<p class="py-6 text-center text-slate-400">No dishes match.</p>';
+      document.getElementById('me-hidden').innerHTML = MENU_HIDDEN.length ? `<p class="font-extrabold text-slate-700 pt-2">Hidden dishes (not on the menu, kept for the records)</p>` + MENU_HIDDEN.map(m => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-200"><span class="truncate text-slate-600">${escHtml(m.name)} <span class="text-slate-400">${escHtml(m.category || '')}</span></span><button type="button" onclick="menuRestore('${escHtml(m.id || '').replace(/'/g, "\\'")}','${escHtml(m.name).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold shrink-0">Put back</button></div>`).join('') : '';
+    }
+    function menuForm(id) {
+      const m = id ? MENU_ITEMS.find(x => x.id === id) : null;
+      document.getElementById('me-id').value = m ? m.id : ''; document.getElementById('me-old').value = m ? m.name : '';
+      document.getElementById('me-form-title').textContent = m ? 'Change: ' + m.name : 'Add a dish';
+      document.getElementById('me-name').value = m ? m.name : ''; document.getElementById('me-price').value = m ? m.price : '';
+      const cats = [...new Set(MENU_ITEMS.map(x => x.category).filter(Boolean))], sel = document.getElementById('me-cat');
+      sel.innerHTML = cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('') + '<option value="__new">+ A new group…</option>';
+      sel.value = m && m.category ? m.category : (cats[0] || '__new'); document.getElementById('me-newcat').value = ''; document.getElementById('me-newcat').classList.toggle('hidden', sel.value !== '__new');
+      document.getElementById('me-unit').value = m ? (m.unit || '') : ''; document.getElementById('me-notes').value = m ? String(m.desc || '').replace(/\s*•?\s*Priced per [^•]*$/, '') : '';
+      document.getElementById('me-warn').textContent = m ? 'Changing the name or price does not change bills already made. They keep what was sold.' : '';
+      document.getElementById('me-form').classList.remove('hidden'); document.getElementById('me-name').focus();
+      try { document.getElementById('me-form').scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    function menuRefreshAfterEdit() {
+      MENU_ITEMS = sortMenuItems(MENU_ITEMS); CATEGORIES = ['All', ...new Set(MENU_ITEMS.map(i => i.category).filter(Boolean))]; if (!CATEGORIES.includes(activeCategory)) activeCategory = 'All';
+      try { renderCategoryPills(); renderMenuGrid(); } catch (e) {} renderMenuEditor();
+    }
+    function menuSave() {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change the menu.', 'warning'); return; }
+      if (!tapLock('menusave', 1500)) return;
+      const id = document.getElementById('me-id').value, old = document.getElementById('me-old').value;
+      const name = document.getElementById('me-name').value.trim().replace(/\s+/g, ' '), price = Math.round((parseFloat(document.getElementById('me-price').value) || 0) * 100) / 100;
+      let cat = document.getElementById('me-cat').value; if (cat === '__new') cat = document.getElementById('me-newcat').value.trim();
+      const unit = document.getElementById('me-unit').value, notes = document.getElementById('me-notes').value.trim();
+      if (!name) { showToast('Type the dish name.', 'warning'); return; }
+      if (!(price > 0)) { showToast('Type the price.', 'warning'); return; }
+      if (!cat) { showToast('Choose the group, or name the new group.', 'warning'); return; }
+      if (MENU_ITEMS.some(x => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase())) { showToast(`"${name}" is already on the menu.`, 'warning'); return; }
+      const itemId = id || ('M-' + Date.now().toString(36));
+      const ex = id ? MENU_ITEMS.find(x => x.id === id) : null;
+      if (ex) Object.assign(ex, { name, price, category: cat, unit, desc: notes }); else MENU_ITEMS.push({ id: itemId, name, price, category: cat, unit, desc: notes });
+      pushToGoogleSheets('Menu_Save', { item_id: itemId, old_name: old, edit: !!id, name, category: cat, price, unit, notes, available: true });
+      document.getElementById('me-form').classList.add('hidden'); menuRefreshAfterEdit();
+      showToast(ex ? `${name} updated.` : `${name} added to the menu.`);
+    }
+    function menuHide(id) {
+      const m = MENU_ITEMS.find(x => x.id === id); if (!m) return;
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change the menu.', 'warning'); return; }
+      const open = (appState.parkedTabs || []).filter(t => (t.items || []).some(i => i.id === id || i.name === m.name)).length + ((currentOrder.items || []).some(i => i.id === id) ? 1 : 0);
+      showConfirmDialog(`Hide ${m.name}?`, `It will no longer show on the menu. Nothing is deleted: past bills, reports and Inventory keep it, and you can put it back from Edit menu.${open ? `\n\n${open} open order${open === 1 ? '' : 's'} already ${open === 1 ? 'has' : 'have'} this dish. ${open === 1 ? 'It keeps' : 'They keep'} it.` : ''}`, () => {
+        MENU_ITEMS = MENU_ITEMS.filter(x => x.id !== id); MENU_HIDDEN.push({ id: m.id, name: m.name, category: m.category, price: m.price, unit: m.unit || '' });
+        pushToGoogleSheets('Menu_Save', { item_id: m.id, old_name: m.name, edit: true, name: m.name, category: m.category, price: m.price, unit: m.unit || '', notes: m.desc || '', available: false });
+        menuRefreshAfterEdit(); showToast(`${m.name} hidden from the menu.`);
+      });
+    }
+    function menuRestore(id, name) {
+      const h = MENU_HIDDEN.find(x => (id && x.id === id) || x.name === name); if (!h) return;
+      if (MENU_ITEMS.some(x => x.name.trim().toLowerCase() === h.name.trim().toLowerCase())) { showToast(`${h.name} is already on the menu.`, 'warning'); return; }
+      MENU_HIDDEN = MENU_HIDDEN.filter(x => x !== h); MENU_ITEMS.push({ id: h.id || ('M-' + Date.now().toString(36)), name: h.name, category: h.category, price: h.price, unit: h.unit || '', desc: '' });
+      pushToGoogleSheets('Menu_Save', { item_id: h.id, old_name: h.name, edit: true, name: h.name, category: h.category, price: h.price, unit: h.unit || '', notes: '', available: true });
+      menuRefreshAfterEdit(); showToast(`${h.name} is back on the menu.`);
+    }
     function renderCategoryPills() {
       const container = document.getElementById('category-pills');
       if (!container) return;
@@ -4931,6 +5184,16 @@ const eynsPush = (() => {
       if (existing) { existing.qty = Math.round((existing.qty + g) * 100) / 100; logOrderQty(existing, g); }
       else { const it = { id: m.id, name: m.name, price: perG, qty: g, unit: 'g', disp: _wtU, rate: `${formatPHP(m.price)} per ${unitLabel(m.unit)}`, note: '' }; logOrderQty(it, g); currentOrder.items.push(it); }
       closeModal('weight-modal'); renderCart();
+    }
+    function openOtherCharge() { ['oc-name', 'oc-price'].forEach(i => { document.getElementById(i).value = ''; }); document.getElementById('oc-qty').value = 1; openModal('other-charge-modal'); setTimeout(() => document.getElementById('oc-name').focus(), 80); }
+    let _ocSeq = 0;
+    function addOtherCharge() {
+      const name = document.getElementById('oc-name').value.trim().slice(0, 80), price = Math.round((parseFloat(document.getElementById('oc-price').value) || 0) * 100) / 100, qty = Math.max(1, Math.round(parseFloat(document.getElementById('oc-qty').value) || 1));
+      if (!name) { showToast('Say what the charge is for.', 'warning'); return; }
+      if (!(price > 0)) { showToast('Enter the price.', 'warning'); return; }
+      const it = { id: 'OTH-' + Date.now().toString(36) + (++_ocSeq), name, price, qty, note: '', other: true };
+      logOrderQty(it, qty); currentOrder.items.push(it);
+      closeModal('other-charge-modal'); renderCart(); showToast(`${name} added: ${formatPHP(price * qty)}.`);
     }
     function setCartQty(itemId, val) {
       const it = currentOrder.items.find(i => i.id === itemId); if (!it) return;
@@ -5279,7 +5542,7 @@ const eynsPush = (() => {
       if (focusBillOut) {
         const cashInput = document.getElementById('cash-tendered');
         if (cashInput && currentOrder.paymentMethod === 'Cash') cashInput.focus();
-        showToast(`Loaded ${tab.targetLabel} (${tab.id}) — Choose Cash, GCash, Charge Room, or Client A/R & click "Bill Out"!`);
+        showToast(`Loaded ${tab.targetLabel} (${tab.id}) — Choose Cash, Bank Payment, Charge Room, or Client A/R & click "Bill Out"!`);
       } else {
         showToast(`Loaded ${tab.targetLabel} (${tab.id}) — Add dishes and click "Update Parked Tab".`);
       }
@@ -5313,6 +5576,8 @@ const eynsPush = (() => {
             <p class="font-extrabold text-sm tracking-tight">EYNS' HOTEL & RESTAURANT</p>
             <p class="text-[10px]">Brgy. Poblacion, Catanauan, Quezon</p>
             <p class="text-[11px] font-extrabold mt-1 bg-amber-100 py-0.5 rounded">RUNNING BILL / PRE-BILL STATEMENT</p>
+            <p class="text-[12px] font-extrabold mt-1 border-2 border-slate-800 rounded py-0.5">CUSTOMER'S COPY</p>
+            <p class="text-[10px] mt-0.5">Please check your bill. Tell us if anything is wrong.</p>
           </div>
           <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-400 pb-2">
             <div class="flex justify-between"><span>Open Tab #:</span><span class="font-bold">${tab.id}</span></div>
@@ -5328,7 +5593,7 @@ const eynsPush = (() => {
               <span>CONSOLIDATED RUNNING TOTAL:</span>
               <span>${formatPHP(gross)}</span>
             </div>
-            <p class="text-[10px] text-slate-500 pt-1 italic">* Pre-Bill for review only. Service Invoice / Official Receipt issued upon Bill Out.</p>
+            <p class="text-[10px] text-slate-500 pt-1 italic">* Customer's Copy for checking only. This is not a receipt. The Order Slip is made when you pay, and a Service Invoice is issued on request.</p>
           </div>
         </div>
       `;
@@ -5568,6 +5833,25 @@ const eynsPush = (() => {
       sel.value = currentOrder.roomNumber;
     }
 
+    /** Bank Payment details typed on the order screen: the bank or e-wallet and the reference number. Both are needed to confirm the money came in. */
+    function bankRefText() {
+      const ref = (document.getElementById('payment-ref-input').value || '').trim(), bank = (document.getElementById('payment-bank') || {}).value || 'Bank';
+      if (ref.length < 4) { showToast('Type the Bank Payment reference number first (from the GCash, Maya or bank receipt).', 'warning'); try { document.getElementById('payment-ref-input').focus(); } catch (e) {} return ''; }
+      return `${bank} ${ref}`;
+    }
+    /** Room, deposit and other quick payments: asks Cash / Bank Payment / Card, and the bank details for a Bank Payment. Returns { method, ref } or null. */
+    function askPayMethod(question, def, withCard) {
+      const m = (window.prompt(question + `\n\nType: Cash, Bank${withCard ? ' or Card' : ''}.\n(Bank = Bank Payment: GCash, Maya, BPI...)`, def === 'GCash' ? 'Bank' : (def || 'Cash')) || '').trim().toLowerCase();
+      if (!m) return null;
+      const method = /^(b|g|m|p)/.test(m) ? 'GCash' : (withCard && /^ca?r/.test(m)) ? 'Card' : /^c/.test(m) ? 'Cash' : '';
+      if (!method) { showToast(`Payment method must be Cash, Bank Payment${withCard ? ' or Card' : ''}. Nothing was recorded.`, 'warning'); return null; }
+      let ref = '';
+      if (method === 'GCash') {
+        ref = (window.prompt('Bank Payment details, to confirm the payment.\nType the bank or e-wallet and the reference number.\nExample: GCash 1234567890') || '').trim();
+        if (ref.length < 5) { showToast('A Bank Payment needs the bank or e-wallet and the reference number. Nothing was recorded.', 'warning'); return null; }
+      }
+      return { method, ref };
+    }
     function setPaymentMethod(method) {
       currentOrder.paymentMethod = method;
       autoClassify();
@@ -5726,7 +6010,7 @@ const eynsPush = (() => {
 
       const totals = getCartTotals();
       if (totals.depositCredit > 0 && ['Split', 'Employee Charge', 'Room Charge'].includes(currentOrder.paymentMethod)) {
-        showToast('A reservation deposit is applied. Pay the rest with Cash, GCash, Card or Client A/R.', 'warning'); return;
+        showToast('A reservation deposit is applied. Pay the rest with Cash, Bank Payment, Card or Client A/R.', 'warning'); return;
       }
       const osId = `OS-${appState.nextOsNumber}`;
       const today = getTodayDateStr();
@@ -5829,7 +6113,7 @@ const eynsPush = (() => {
         }
         cashChange = Math.max(0, cashTendered - totals.payDue);
       } else if (currentOrder.paymentMethod === 'GCash') {
-        refNumber = (document.getElementById('payment-ref-input').value || '').trim();
+        refNumber = bankRefText(); if (!refNumber) return;
       } else if (currentOrder.paymentMethod === 'Split') {
         const sp = splitParts();
         if (sp.a < 0.01 || sp.b < 0.01) { showToast('Type payment 1 as more than 0 and less than the total. Payment 2 is the rest.', 'warning'); document.getElementById('split-cash').focus(); return; }
@@ -5837,7 +6121,7 @@ const eynsPush = (() => {
         if (sp.cash > 0 && handed && handed < sp.cash - 0.01) { showToast('Cash handed over is less than the cash part.', 'error'); return; }
         splitPays = [{ method: sp.m1, amount: sp.a }, { method: sp.m2, amount: sp.b }];
         cashTendered = sp.cash > 0 ? (handed || sp.cash) : 0; cashChange = sp.cash > 0 ? Math.max(0, scR2(cashTendered - sp.cash)) : 0;
-        refNumber = (document.getElementById('payment-ref-input').value || '').trim();
+        refNumber = ''; if (sp.m1 === 'GCash' || sp.m2 === 'GCash') { refNumber = bankRefText(); if (!refNumber) return; }
         if (sp.mode === 'p1' || sp.mode === 'p2' || sp.mode === 'both') {   // the Service Invoice goes on one payment, or on each: every payment becomes its own sale record
           const siTags = [];
           for (let k = 0; k < (sp.mode === 'both' ? 2 : 1); k++) {
@@ -6057,6 +6341,10 @@ const eynsPush = (() => {
     const purNoItems = c => !!c && !c.voided && !c.billId && c.category !== 'Split receipt' && GOODS_CATS.includes(canonCat(c.category)) && !purItemsText(c);
     // Description for the sheet: the items. If none were listed, the notes, else the type. Where it was bought stays off the sheet.
     const purDescription = c => { const it = purItemsText(c); if (it) return escHtml(it); const n = String((c && c.notes) || '').replace(/\[[^\]]*\]/g, '').trim(); if (n) return escHtml(n) + (purNoItems(c) ? ' <i>(no items listed)</i>' : ''); return escHtml(c && c.category === 'Split receipt' ? 'Split receipt' : (canonCat(c && c.category) || 'Purchase')) + (purNoItems(c) ? ' <i>(no items listed)</i>' : ''); };
+    // What was bought, line by line with its price. This is what the logs show; the type (category) is only used in the monthly Financials.
+    const purLineTotal = l => Math.round((l.total != null && l.total !== '' ? Number(l.total) : (Number(l.qty) || 0) * (Number(l.price) || 0)) * 100) / 100;
+    const purBreakdownInline = c => { const L = ((c && c.lines) || []).filter(l => l && l.name); const n = String((c && c.notes) || '').replace(/\[[^\]]*\]/g, '').trim(); return L.length ? L.map(l => `${purLineText(l)} ${formatPHP(purLineTotal(l))}`).join(', ') + (n ? ' · ' + n : '') : (n || String((c && c.category) || '')); };
+    const purBreakdownHtml = c => { const L = ((c && c.lines) || []).filter(l => l && l.name); return L.length ? `<div class="mt-1 border border-stone-200 rounded-lg bg-stone-50/70 px-2 py-1 text-[11px] text-slate-700">${L.map(l => `<div class="flex justify-between gap-3"><span>${escHtml(purLineText(l))}</span><span class="font-mono text-slate-600">${formatPHP(purLineTotal(l))}</span></div>`).join('')}</div>` : ''; };
     const purParts = c => { const sp = Array.isArray(c.split) ? c.split.filter(x => x && Number(x.amount) > 0) : []; return sp.length > 1 ? sp.map(x => ({ cat: canonCat(x.category), amt: Number(x.amount) || 0 })) : [{ cat: canonCat(c.category), amt: Number(c.amount) || 0 }]; };
     const SUPPLIER_TYPES = ['Meat & Seafood', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Utilities'];
     const canonCat = c => { c = String(c || '').trim(); if (!c) return ''; return CAT_LEGACY[c.toLowerCase()] || c; };
@@ -6068,7 +6356,7 @@ const eynsPush = (() => {
       if (g && g.noBill) return false;
       return !NOT_SUPPLIER_NAME.test((x && x.name) || '');
     }
-    const catOptionsHtml = (billOnly) => CAT_TREE.filter(g => !(billOnly && g.noBill) && !/^Payroll remittances/.test(g.group)).map(g => `<optgroup label="${escHtml(g.group)}">${g.types.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</optgroup>`).join('');
+    const catOptionsHtml = (billOnly, withRemit) => CAT_TREE.filter(g => !(billOnly && g.noBill) && (withRemit || !/^Payroll remittances/.test(g.group))).map(g => `<optgroup label="${escHtml(g.group)}">${g.types.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</optgroup>`).join('');
     // Split a receipt or bill across types. pfx: 'co' (purchase form) or 'bill' (supplier bill form).
     const SPLIT_IDS = { co: { amt: 'co-amount', sel: 'co-category' }, bill: { amt: 'bill-amount', sel: 'bill-type' } };
     function coSplitAdd(cat, amt, pfx) {
@@ -6096,7 +6384,8 @@ const eynsPush = (() => {
       coSplitNote(pfx);
     }
     function fillCategorySelects() {
-      const a = document.getElementById('co-category'); if (a) a.innerHTML = '<option value="">— Choose what it was for —</option>' + catOptionsHtml(false);
+      const a = document.getElementById('co-category'); if (a) a.innerHTML = '<option value="">— Choose what it was for —</option>' + catOptionsHtml(false, true);
+      try { coApplyKind(); } catch (e) {}
     }
     let editingSupplierId = null;
     const isOwnerRole = () => currentRole === 'owner' || currentRole === 'manager';   // owner-level access (the manager has it too)
@@ -6219,7 +6508,7 @@ const eynsPush = (() => {
       ['co-lines', 'rc-lines', 'bill-lines'].forEach(cid => {
         const tot = readLines(cid).reduce((a, l) => a + l.total, 0);
         const t = document.getElementById(cid + '-total'); if (t) t.textContent = formatPHP(tot);
-        if (cid === 'co-lines') { const a = document.getElementById('co-amount'); if (a && tot > 0 && !a.dataset.touched) a.value = tot.toFixed(2); coLinesNote(); }
+        if (cid === 'co-lines') { const a = document.getElementById('co-amount'); if (a && tot > 0 && !a.dataset.touched && _coKind === 'bill') a.value = tot.toFixed(2); coLinesNote(); }
         if (cid === 'bill-lines') { const a = document.getElementById('bill-amount'); if (a && tot > 0 && !a.dataset.touched) { a.value = tot.toFixed(2); try { coSplitNote('bill'); } catch (e) {} } billLinesNote(); }
         priceFlags(cid);
       });
@@ -6233,6 +6522,7 @@ const eynsPush = (() => {
     function coLinesNote() {
       const n = document.getElementById('co-lines-note'); if (!n) return;
       const tot = readLines('co-lines').reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('co-amount').value) || 0;
+      if (_coKind !== 'bill') { n.className = 'text-[11px] font-bold mt-1 ' + (amt > 0 && Math.abs(amt - tot) > 0.004 ? 'text-rose-700' : 'text-emerald-800'); n.textContent = amt > 0 && tot > 0 ? (Math.abs(amt - tot) <= 0.004 ? 'The items add up to the receipt total.' : `Items total ${formatPHP(tot)}. The receipt says ${formatPHP(amt)}: ${formatPHP(Math.abs(amt - tot))} ${amt > tot ? 'is missing from the list (add a line, for example Delivery fee).' : 'too much in the list.'}`) : ''; return; }
       n.textContent = tot > 0 && Math.abs(amt - tot) > 0.004 ? (amt > tot ? `Items total ${formatPHP(tot)}. ${formatPHP(amt - tot)} is not listed yet: add a line for it (for example Delivery fee).` : `Items total ${formatPHP(tot)}, which is ${formatPHP(tot - amt)} more than the Amount Paid.`) : '';
     }
     function ensureBlankLine(cid) { const c = document.getElementById(cid); if (c && !c.querySelector('.ln-row')) addLineRow(cid); }
@@ -6250,7 +6540,7 @@ const eynsPush = (() => {
     function inventoryModel() {
       const products = {}; const events = []; const priceBook = {};
       const prod = (name) => { const k = pk(name); return products[k] || (products[k] = { k, name: String(name).trim(), unit: '', cat: '', lastPrice: 0, prevPrice: 0, lastWhere: '', lastDate: '', on: 0, bought: 0, sold: 0, used: 0, history: [], audits: [], link: null, spend30: 0 }); };
-      (appState.cashOuts || []).filter(c => !c.voided && c.lines && c.lines.length).forEach(c => c.lines.forEach(l => events.push({ kind: 'in', name: l.name, unit: l.unit, qty: Number(l.qty) || 0, price: Number(l.price) || 0, mode: l.mode || 'each', date: c.date, time: clock2min(c.time), where: c.payee || '', supplierId: c.supplierId || '', cat: c.category || '', ref: c.ref || '', how: 'Paid' })));
+      (appState.cashOuts || []).filter(c => !c.voided && c.lines && c.lines.length).forEach(c => c.lines.forEach(l => events.push({ kind: 'in', name: l.name, unit: l.unit, qty: Number(l.qty) || 0, price: Number(l.price) || 0, mode: l.mode || 'each', date: c.date, time: clock2min(c.time), where: c.payee || '', supplierId: c.supplierId || '', cat: l.cat || c.category || '', ref: c.ref || '', how: 'Paid' })));
       const links = {};
       (appState.stockMoves || []).forEach((m, i) => {
         const base = { name: m.product, unit: m.unit, qty: Number(m.qty) || 0, price: Number(m.price) || 0, mode: m.mode || 'each', date: m.date, time: clock2min(m.time), notes: m.notes || '', who: m.cashier || '', id: m.id };
@@ -6516,35 +6806,132 @@ const eynsPush = (() => {
       b.textContent = open ? '− Hide details' : '+ More details (receipt no., notes). Optional.';
     }
     // ---- Guided purchase form: big tap buttons that fill the same fields the form always used ----
-    const CO_TILES = [['Meat & fish', 'Meat & Seafood', 'fa-drumstick-bite'], ['Vegetables, fruits & ice', 'Fresh Produce & Ice', 'fa-carrot'], ['Groceries & dry goods', 'Groceries & Dry Goods', 'fa-bag-shopping'], ['Drinks & liquor', 'Liquors & Beverages', 'fa-wine-bottle'], ['Cleaning & kitchen supplies', 'Kitchen & Cleaning Supplies', 'fa-broom'], ['Linen & room supplies', 'Room & Linen Supplies', 'fa-bed'], ['Packaging & disposables', 'Packaging & Disposables', 'fa-box-open'], ['Electric, water & bills', 'Utilities', 'fa-bolt'], ['Repairs', 'Maintenance & Repair', 'fa-screwdriver-wrench'], ['Fare / transport', 'Transport & Fare', 'fa-bus']];
+    // Daily purchases: goods bought day to day. Bills: money paid to utilities, government, contractors and the like.
+    const CO_TILES = [['Meat & fish', 'Meat & Seafood', 'fa-drumstick-bite'], ['Vegetables, fruits & ice', 'Fresh Produce & Ice', 'fa-carrot'], ['Groceries & dry goods', 'Groceries & Dry Goods', 'fa-bag-shopping'], ['Drinks & liquor', 'Liquors & Beverages', 'fa-wine-bottle'], ['Cleaning & kitchen supplies', 'Kitchen & Cleaning Supplies', 'fa-broom'], ['Linen & room supplies', 'Room & Linen Supplies', 'fa-bed'], ['Packaging & disposables', 'Packaging & Disposables', 'fa-box-open'], ['Fare / transport', 'Transport & Fare', 'fa-bus']];
+    const CO_BILL_TILES = [['Electric, water & internet', 'Utilities', 'fa-bolt'], ['SSS', 'SSS contribution', 'fa-id-card'], ['PhilHealth', 'PhilHealth contribution', 'fa-heart-pulse'], ['Pag-IBIG', 'Pag-IBIG contribution', 'fa-house-user'], ['Taxes & permits', 'Taxes & Permits', 'fa-file-invoice'], ['Repairs (contractor)', 'Maintenance & Repair', 'fa-screwdriver-wrench']];
+    let _coKind = 'daily';
+    const coTiles = () => _coKind === 'bill' ? CO_BILL_TILES : CO_TILES;
+    let _coSlipOk = false, _coLineTypes = null;
+    // Daily purchase = a purchase slip: the items come first (typed, with suggestions from what was bought before), the type is chosen when confirming.
+    function coApplyKind() {
+      const daily = _coKind !== 'bill', g = id => document.getElementById(id), set = (id, f) => { const e = g(id); if (e) f(e); };
+      set('co-sec-type', e => e.classList.toggle('hidden', daily));
+      set('co-bills-due', e => e.classList.toggle('hidden', daily)); set('co-type-title', e => e.textContent = 'Pay something with no bill on file'); if (!daily) { try { renderBillsDue(); } catch (e) {} }
+      set('co-quick-wrap', e => e.classList.add('hidden'));
+      set('co-chips', e => e.classList.toggle('hidden', daily));
+      set('co-items-wrap', e => { if (daily) e.classList.remove('hidden'); e.style.order = daily ? 1 : ''; });
+      set('co-items-link', e => { if (daily) e.classList.add('hidden'); });
+      set('co-sec-who', e => e.style.order = daily ? 2 : ''); set('co-sec-pay', e => e.style.order = daily ? 3 : '');
+      set('co-more-btn', e => e.style.order = daily ? 4 : ''); set('co-more', e => e.style.order = daily ? 4 : '');
+      set('co-summary-box', e => e.style.order = daily ? 5 : ''); set('co-submit', e => e.style.order = daily ? 6 : '');
+      set('co-items-hint', e => e.classList.toggle('hidden', daily));
+      set('co-items-label', e => e.textContent = daily ? '1. What did you buy?' : 'What exactly did you buy?');
+      set('co-items-sub', e => e.textContent = daily ? '(type the item: names you bought before are suggested. Quantity, unit and price. This also fills Inventory)' : '(each item, how many, price. Adds them to Inventory)');
+      set('co-num-who', e => e.textContent = '2'); set('co-num-pay', e => e.textContent = '3');
+      set('co-pay-title', e => e.textContent = daily ? 'Receipt total (optional check)' : 'How much did you pay?'); set('co-pay-help', e => e.classList.toggle('hidden', !daily));
+      if (daily) { try { const m = inventoryModel(); g('inv-products-dl').innerHTML = Object.values(m.products).sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${escHtml(p.name)}"></option>`).join(''); ensureBlankLine('co-lines'); } catch (e) {} }
+    }
+    // Bills Payment starts from what is unpaid: supplier invoices and utility statements recorded in Payables.
+    function renderBillsDue() {
+      const box = document.getElementById('co-bills-due'); if (!box) return;
+      const today = getTodayDateStr();
+      const due = liveBills().map(b => ({ b, bal: billBalance(b) })).filter(x => x.bal > 0.004).sort((a, c) => String(a.b.dueDate || '9999').localeCompare(String(c.b.dueDate || '9999')));
+      box.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1.5"><p class="text-sm font-extrabold text-slate-900">Bills to pay</p><button type="button" onclick="openPayablesModal()" class="text-xs font-bold text-amber-900 underline">+ Record a new bill</button></div>`
+        + (due.length ? due.slice(0, 8).map(({ b, bal }) => { const od = b.dueDate && b.dueDate < today; return `<div class="flex items-center justify-between gap-2 py-1.5 border-t border-amber-200"><div class="min-w-0"><p class="text-xs font-bold text-slate-900 truncate">${escHtml(supplierNameOf(b.supplierId, b.supplierName))}${b.invoiceNo ? ' · ' + escHtml(b.invoiceNo) : ''}</p><p class="text-[11px] ${od ? 'text-rose-700 font-bold' : 'text-slate-500'}">${b.dueDate ? (od ? 'OVERDUE since ' : 'Due ') + escHtml(b.dueDate) : 'No due date'}</p></div><div class="flex items-center gap-2 shrink-0"><b class="font-mono text-xs">${formatPHP(bal)}</b><button type="button" onclick="openBillPayment('${escHtml(b.id)}')" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Pay</button></div></div>`; }).join('') + (due.length > 8 ? `<p class="text-[11px] text-slate-600 pt-1">${due.length - 8} more in Payables.</p>` : '')
+          : `<p class="text-[11px] text-slate-600">Nothing unpaid. Supplier invoices and utility statements recorded in Payables show up here, ready to pay.</p>`);
+    }
+    // What type does an item usually have? From the last time it was bought.
+    const coKnownCat = name => { try { const p = inventoryModel().products[pk(name)]; const c = p && canonCat(p.cat); return c && c !== 'Split receipt' ? c : ''; } catch (e) { return ''; } };
+    let _coRv = null;
+    function coSlipReview() {
+      const L = readLines('co-lines'); if (!L.length) { showToast('List what you bought first: the item, how many and the price.', 'warning'); return; }
+      const le = checkLines(L); if (le) { showToast(le, 'warning'); return; }
+      const tot = Math.round(L.reduce((a, l) => a + l.total, 0) * 100) / 100, amt = parseFloat(document.getElementById('co-amount').value) || 0;
+      if (amt > 0 && Math.abs(amt - tot) > 0.004) { showToast(`The items add up to ${formatPHP(tot)} but the receipt total is ${formatPHP(amt)}. Fix the list or clear the receipt total.`, 'warning'); coLinesNote(); return; }
+      if (!tot) { showToast('Enter the prices of the items.', 'warning'); return; }
+      const known = L.map(l => coKnownCat(l.name)), distinct = [...new Set(known.filter(Boolean))];
+      _coRv = { L, tot, types: known.slice(), many: distinct.length > 1, one: distinct.length === 1 && known.every(Boolean) ? distinct[0] : (distinct.length === 1 ? distinct[0] : '') };
+      let m = document.getElementById('co-type-modal'); if (!m) { m = document.createElement('div'); m.id = 'co-type-modal'; m.className = 'fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 no-print'; m.style.zIndex = '70'; document.body.appendChild(m); }
+      coSlipRender();
+    }
+    function coSlipRender() {
+      const m = document.getElementById('co-type-modal'), R = _coRv; if (!m || !R) return;
+      const opts = sel => `<option value="">Choose…</option>` + catOptionsHtml(false).replace(`value="${escHtml(sel)}"`, `value="${escHtml(sel)}" selected`);
+      const tiles = CO_TILES.map(t => `<button type="button" onclick="coSlipOne('${t[1].replace(/'/g, "\\'")}')" class="min-h-[48px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${R.one === t[1] ? coTileOn : coTileOff}"><i class="fa-solid ${t[2]} w-5 text-center text-sm"></i><span>${escHtml(t[0])}</span></button>`).join('');
+      const inTiles = CO_TILES.some(t => t[1] === R.one);
+      m.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-4 space-y-3 text-sm" style="max-height:calc(100dvh - 2rem);overflow-y:auto">
+        <div><h3 class="font-bold text-slate-900 text-base">Confirm purchase slip</h3><p class="text-xs text-slate-500">${R.L.length} item${R.L.length > 1 ? 's' : ''} · <b class="text-slate-900">${formatPHP(R.tot)}</b></p></div>
+        <div class="max-h-28 overflow-y:auto text-[11px] text-slate-600 border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50">${R.L.map(l => `${escHtml(l.name)} ${qtyFmt(l.qty)}${l.unit ? ' ' + escHtml(l.unit) : ''} · ${formatPHP(l.total)}`).join('<br>')}</div>
+        <p class="font-extrabold text-slate-900">What type of purchase is this?</p>
+        ${R.many ? `<div class="space-y-1.5">${R.L.map((l, i) => `<div class="flex items-center gap-2"><span class="flex-1 min-w-0 truncate text-xs font-bold">${escHtml(l.name)} <span class="font-mono text-slate-500">${formatPHP(l.total)}</span></span><select onchange="_coRv.types[${i}]=this.value" class="w-44 px-2 py-1.5 text-xs rounded-lg border border-stone-300 bg-white">${opts(R.types[i])}</select></div>`).join('')}</div>
+          <button type="button" onclick="coSlipMany(false)" class="text-xs font-bold text-emerald-800 underline">All the same type instead</button>`
+        : `<div class="grid grid-cols-2 gap-2">${tiles}</div>
+          <select onchange="coSlipOne(this.value)" class="w-full px-3 py-2.5 text-sm rounded-xl border ${R.one && !inTiles ? 'border-emerald-700' : 'border-stone-300'} bg-white">${opts(inTiles ? '' : R.one)}</select>
+          <button type="button" onclick="coSlipMany(true)" class="text-xs font-bold text-emerald-800 underline">The items are different types</button>`}
+        <div class="grid grid-cols-2 gap-2"><input id="co-ty-ref" placeholder="Receipt / OR no. (optional)" class="px-3 py-2 text-xs rounded-xl border border-stone-300 font-mono"><input id="co-ty-notes" placeholder="Note (optional)" class="px-3 py-2 text-xs rounded-xl border border-stone-300"></div>
+        <div class="flex gap-2"><button type="button" onclick="coSlipClose()" class="flex-1 px-3 py-2.5 rounded-xl border border-stone-300 font-bold text-slate-700">Back</button>
+          <button type="button" id="co-ty-go" onclick="coSlipConfirm()" class="flex-[2] px-3 py-2.5 rounded-xl bg-emerald-900 text-white font-bold">Record ${formatPHP(R.tot)}</button></div></div>`;
+      const r = document.getElementById('co-ty-ref'), n = document.getElementById('co-ty-notes');
+      if (r) r.value = document.getElementById('co-ref').value || ''; if (n) n.value = document.getElementById('co-notes').value || '';
+    }
+    function coSlipKeep() { const r = document.getElementById('co-ty-ref'), n = document.getElementById('co-ty-notes'); if (r) document.getElementById('co-ref').value = r.value; if (n) document.getElementById('co-notes').value = n.value; }
+    function coSlipOne(c) { coSlipKeep(); _coRv.one = c; coSlipRender(); }
+    function coSlipMany(on) { coSlipKeep(); _coRv.many = on; if (on) _coRv.types = _coRv.L.map((l, i) => _coRv.types[i] || _coRv.one || ''); coSlipRender(); }
+    function coSlipClose() { coSlipKeep(); const m = document.getElementById('co-type-modal'); if (m) m.remove(); }
+    function coSlipConfirm() {
+      const R = _coRv; if (!R) return; coSlipKeep();
+      const types = R.many ? R.types.map(canonCat) : R.L.map(() => canonCat(R.one));
+      if (types.some(t => !t)) { showToast(R.many ? 'Choose a type for every item.' : 'Choose the type of purchase.', 'warning'); return; }
+      const parts = {}; R.L.forEach((l, i) => { parts[types[i]] = Math.round(((parts[types[i]] || 0) + l.total) * 100) / 100; });
+      const keys = Object.keys(parts), supId = document.getElementById('co-supplier').value;
+      if (keys.some(k => catNeedsSupplier(k)) && !supId) { showToast('Tap the supplier in step 2 for this type of purchase (meat, groceries, drinks).', 'warning'); coSlipClose(); return; }
+      const go = document.getElementById('co-ty-go'); if (go) { go.disabled = true; go.textContent = 'Saving…'; }
+      document.getElementById('co-amount').value = R.tot.toFixed(2);
+      const sp = document.getElementById('co-split-on'), sel = document.getElementById('co-category');
+      if (keys.length === 1) { if (sp.checked) { sp.checked = false; coSplitToggle(); } if (![...sel.options].some(o => o.value === keys[0])) sel.add(new Option(keys[0], keys[0])); sel.value = keys[0]; }
+      else { if (!sp.checked) { sp.checked = true; coSplitToggle(); } document.getElementById('co-split-rows').innerHTML = ''; keys.forEach(k => coSplitAdd(k, parts[k])); }
+      _coLineTypes = types.slice(); const ev = { preventDefault() {} };
+      const m = document.getElementById('co-type-modal'); if (m) m.remove();
+      _coSlipOk = true; try { submitCashOut(ev); } finally { _coSlipOk = false; _coLineTypes = null; }
+      try { coApplyKind(); coStepsRefresh(); } catch (e) {}
+    }
     const CO_ITEM_CATS = new Set(['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables']);
     let _coOther = false, _coItemsShown = false;
     const coTileOn = 'border-emerald-900 bg-emerald-900 text-white', coTileOff = 'border-stone-300 bg-white text-slate-800 hover:border-emerald-700';
     function coPickCat(c) { _coOther = false; const sp = document.getElementById('co-split-on'); if (sp.checked) { sp.checked = false; coSplitToggle(); } document.getElementById('co-category').value = c; coCatChanged(); coStepsRefresh(); }
-    function coPickOther() { _coOther = true; const sp = document.getElementById('co-split-on'); if (sp.checked) { sp.checked = false; coSplitToggle(); } const sel = document.getElementById('co-category'); if (CO_TILES.some(t => t[1] === canonCat(sel.value))) sel.value = ''; coStepsRefresh(); sel.focus(); }
+    function coPickOther() { _coOther = true; const sp = document.getElementById('co-split-on'); if (sp.checked) { sp.checked = false; coSplitToggle(); } const sel = document.getElementById('co-category'); if (coTiles().some(t => t[1] === canonCat(sel.value))) sel.value = ''; coStepsRefresh(); sel.focus(); }
     function coPickSplit() { const sp = document.getElementById('co-split-on'); sp.checked = !sp.checked; coSplitToggle(); _coOther = false; coStepsRefresh(); }
     function coPickSupplier(id) { document.getElementById('co-supplier').value = id; onPurchaseSupplierChange(); coStepsRefresh(); }
     function coMoreSuppliers() { const sel = document.getElementById('co-supplier'); sel.classList.remove('hidden'); sel.focus(); }
     function coSetSource(v) { document.getElementById('co-source').value = v; coStepsRefresh(); }
     function coItemsOpen() { _coItemsShown = true; coStepsRefresh(); }
     function coSummary() {
+      if (_coKind !== 'bill') {
+        const L = readLines('co-lines'), tot = L.reduce((a, l) => a + l.total, 0), amt = parseFloat(document.getElementById('co-amount').value) || 0, supId = document.getElementById('co-supplier').value, src = document.getElementById('co-source').value;
+        const miss = []; if (!L.length) miss.push('the items you bought'); else { const e = checkLines(L); if (e) miss.push(e.replace(/\.$/, '')); }
+        if (L.length && amt > 0 && Math.abs(amt - tot) > 0.004) miss.push(`the items (${formatPHP(tot)}) do not match the receipt total (${formatPHP(amt)})`);
+        const who = supId === '__unlisted' ? 'a supplier not on the list' : supId ? supplierNameOf(supId, '') : '';
+        document.getElementById('co-summary').textContent = L.length ? [`${L.length} item${L.length > 1 ? 's' : ''}`, formatPHP(tot), who ? 'from ' + who : '', src === 'GCash / Bank' ? 'paid by GCash / bank' : 'paid from the cash box'].filter(Boolean).join(' · ') : 'Nothing entered yet.';
+        document.getElementById('co-missing').textContent = miss.length ? 'Still needed: ' + miss.join(', ') + '.' : '';
+        const b = document.getElementById('co-submit'); b.classList.toggle('opacity-60', miss.length > 0); b.textContent = tot > 0 && !miss.length ? 'Confirm Purchase Slip · ' + formatPHP(tot) : 'Confirm Purchase Slip'; return;
+      }
       const cat = canonCat(document.getElementById('co-category').value), split = document.getElementById('co-split-on').checked;
       const amt = parseFloat(document.getElementById('co-amount').value) || 0, supId = document.getElementById('co-supplier').value, src = document.getElementById('co-source').value;
       const miss = []; if (!cat && !split) miss.push('what it was for'); if (!(amt > 0)) miss.push('how much'); if (!split && catNeedsSupplier(cat) && !supId) miss.push('who you bought from');
       { const nl = readLines('co-lines'); const goods = split ? coSplitParts().some(x => GOODS_CATS.includes(canonCat(x.category))) : GOODS_CATS.includes(cat); if (goods && !nl.length) miss.push('the items you bought'); }
-      const tile = CO_TILES.find(t => t[1] === cat); const what = split ? 'A receipt with many kinds' : cat ? (tile ? tile[0] : cat) : '';
+      const tile = CO_TILES.concat(CO_BILL_TILES).find(t => t[1] === cat); const what = split ? 'A receipt with many kinds' : cat ? (tile ? tile[0] : cat) : '';
       const who = supId === '__unlisted' ? 'a supplier not on the list' : supId ? supplierNameOf(supId, '') : '';
       document.getElementById('co-summary').textContent = what || amt > 0 ? [amt > 0 ? formatPHP(amt) : '', what, who ? 'from ' + who : '', src === 'GCash / Bank' ? 'paid by GCash / bank' : 'paid from the cash box'].filter(Boolean).join(' · ') : 'Nothing entered yet.';
       document.getElementById('co-missing').textContent = miss.length ? 'Still needed: ' + miss.join(', ') + '.' : '';
-      const b = document.getElementById('co-submit'); b.classList.toggle('opacity-60', miss.length > 0); b.textContent = amt > 0 && !miss.length ? 'Record ' + formatPHP(amt) + ' Purchase' : 'Record Purchase';
+      const b = document.getElementById('co-submit'); b.classList.toggle('opacity-60', miss.length > 0); const nm = _coKind === 'bill' ? 'Bill Payment' : 'Purchase'; b.textContent = amt > 0 && !miss.length ? 'Record ' + formatPHP(amt) + ' ' + nm : 'Record ' + nm;
     }
     function coStepsRefresh() {
       const box = document.getElementById('co-tiles'); if (!box) return;
       const sel = document.getElementById('co-category'), cat = canonCat(sel.value), split = document.getElementById('co-split-on').checked;
-      const inTiles = CO_TILES.some(t => t[1] === cat), other = !split && (_coOther || (cat && !inTiles));
-      box.innerHTML = CO_TILES.map(t => `<button type="button" onclick="coPickCat('${t[1].replace(/'/g, "\\'")}')" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${!split && cat === t[1] ? coTileOn : coTileOff}"><i class="fa-solid ${t[2]} w-5 text-center text-sm"></i><span>${escHtml(t[0])}</span></button>`).join('')
-        + `<button type="button" onclick="coPickOther()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${other ? coTileOn : coTileOff}"><i class="fa-solid fa-ellipsis w-5 text-center text-sm"></i><span>Other (taxes, equipment, owner...)</span></button>`
-        + `<button type="button" onclick="coPickSplit()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${split ? coTileOn : coTileOff}"><i class="fa-solid fa-layer-group w-5 text-center text-sm"></i><span>One receipt, many kinds</span></button>`;
+      const inTiles = coTiles().some(t => t[1] === cat), other = !split && (_coOther || (cat && !inTiles));
+      box.innerHTML = coTiles().map(t => `<button type="button" onclick="coPickCat('${t[1].replace(/'/g, "\\'")}')" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${!split && cat === t[1] ? coTileOn : coTileOff}"><i class="fa-solid ${t[2]} w-5 text-center text-sm"></i><span>${escHtml(t[0])}</span></button>`).join('')
+        + `<button type="button" onclick="coPickOther()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${other ? coTileOn : coTileOff}"><i class="fa-solid fa-ellipsis w-5 text-center text-sm"></i><span>${_coKind === 'bill' ? 'Other payment (rent, loan, equipment, owner...)' : 'Other (equipment, owner...)'}</span></button>`
+        + (_coKind === 'bill' ? '' : `<button type="button" onclick="coPickSplit()" class="min-h-[52px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold leading-tight flex items-center gap-2 ${split ? coTileOn : coTileOff}"><i class="fa-solid fa-layer-group w-5 text-center text-sm"></i><span>One receipt, many kinds</span></button>`);
       sel.classList.toggle('hidden', !other);
       // Suppliers: the ones for this type first, then the rest. The list is the same one the dropdown has.
       const supSel = document.getElementById('co-supplier'), cur = supSel.value;
@@ -6552,15 +6939,16 @@ const eynsPush = (() => {
       let shown = all.slice(0, 8); const curS = all.find(x => x.id === cur); if (curS && !shown.includes(curS)) shown = shown.concat(curS);
       const chip = (id, label, on, extra) => `<button type="button" onclick="coPickSupplier('${id}')" class="px-3 py-2.5 rounded-full border-2 text-xs font-bold ${on ? coTileOn : (extra || coTileOff)}">${label}</button>`;
       const needSup = !split && catNeedsSupplier(cat);
-      document.getElementById('co-sup-chips').innerHTML = (needSup ? '' : chip('', 'Palengke / other store', cur === '', '')) + shown.map(x => chip(escHtml(x.id), escHtml(x.name), cur === x.id)).join('')
+      document.getElementById('co-sup-chips').innerHTML = (needSup ? '' : chip('', _coKind === 'bill' ? 'Other payee (SSS, BIR, others)' : 'Palengke / other store', cur === '', '')) + shown.map(x => chip(escHtml(x.id), escHtml(x.name), cur === x.id)).join('')
         + (all.length > shown.length ? `<button type="button" onclick="coMoreSuppliers()" class="px-3 py-2.5 rounded-full border-2 border-dashed border-stone-400 text-xs font-bold text-slate-600">More...</button>` : '')
         + chip('__unlisted', 'Not on the list', cur === '__unlisted', 'border-stone-300 bg-white text-slate-600');
       const need = !split && catNeedsSupplier(cat);
       document.getElementById('co-sup-req').classList.toggle('hidden', !need);
+      { const w = document.getElementById('co-who'); if (w) w.textContent = _coKind === 'bill' ? 'Who did you pay?' : 'Who did you buy from?'; }
       document.getElementById('co-sup-help').textContent = need ? 'Needed for this kind of purchase. Tap the supplier.' : 'Tap the supplier. For a palengke or a plain store, leave it on "Palengke / other store".';
       // Items: shown for goods, tucked away for plain expenses
       const hasLines = [...document.querySelectorAll('#co-lines .ln-name')].some(i => i.value.trim());
-      const showItems = CO_ITEM_CATS.has(cat) || hasLines || _coItemsShown;
+      const showItems = _coKind !== 'bill' || CO_ITEM_CATS.has(cat) || hasLines || _coItemsShown;
       document.getElementById('co-items-wrap').classList.toggle('hidden', !showItems);
       document.getElementById('co-items-link').classList.toggle('hidden', showItems);
       // Paid from
@@ -6569,8 +6957,13 @@ const eynsPush = (() => {
       document.getElementById('co-src-gcash').className = 'py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight ' + (!cash ? coTileOn : coTileOff);
       coSummary();
     }
+    const REMIT_CATS = ['SSS contribution', 'PhilHealth contribution', 'Pag-IBIG contribution'];
     function coCatChanged() {
-      if (document.getElementById('co-category').value === 'Online Orders (COD)') coMoreToggle(true);
+      const cat = document.getElementById('co-category').value;
+      if (cat === 'Online Orders (COD)') coMoreToggle(true);
+      // SSS, PhilHealth and Pag-IBIG are paid after the month ends, so the payment must say which month it covers.
+      const w = document.getElementById('co-formonth-wrap'), isR = REMIT_CATS.includes(canonCat(cat));
+      if (w) { w.classList.toggle('hidden', !isR); const mi = document.getElementById('co-formonth'); if (isR && mi && !mi.value) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); mi.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } }
     }
     function coQuickList() {
       const tally = {};
@@ -6579,8 +6972,9 @@ const eynsPush = (() => {
         const k = (c.supplierId || '') + '|' + (c.payee || '') + '|' + c.category;
         (tally[k] = tally[k] || { supplierId: c.supplierId || '', payee: c.payee || '', category: c.category, n: 0 }).n++;
       });
-      let list = Object.values(tally).filter(x => x.payee || x.supplierId).sort((a, b) => b.n - a.n).slice(0, 6);
-      if (list.length < 3) {
+      const isBillCat = c => CO_BILL_TILES.some(t => t[1] === canonCat(c)) || ['Taxes & Permits', 'Maintenance & Repair', 'Utilities'].includes(canonCat(c));
+      let list = Object.values(tally).filter(x => (x.payee || x.supplierId) && (_coKind === 'bill' ? isBillCat(x.category) : !isBillCat(x.category))).sort((a, b) => b.n - a.n).slice(0, 6);
+      if (list.length < 3 && _coKind !== 'bill') {
         [['Palengke', 'Fresh Produce & Ice'], ['Fare', 'Transport & Fare'], ['Cleaning supplies', 'Kitchen & Cleaning Supplies']].forEach(d => {
           if (list.length < 4 && !list.some(x => x.payee === d[0])) list.push({ supplierId: '', payee: d[0], category: canonCat(d[1]), n: 0 });
         });
@@ -6589,7 +6983,7 @@ const eynsPush = (() => {
     }
     function renderQuickBuys() {
       const box = document.getElementById('co-quick'), wrap = document.getElementById('co-quick-wrap'); if (!box) return;
-      const list = coQuickList(); window._coQuick = list;
+      const list = []; window._coQuick = list;   // the 'usual buys' shortcuts were removed: items are typed and suggested instead
       wrap.classList.toggle('hidden', !list.length);
       box.innerHTML = list.map((x, i) => `<button type="button" onclick="coQuickPick(${i})" class="px-3 py-2 rounded-full border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-900 hover:bg-emerald-100">${escHtml(supplierNameOf(x.supplierId, x.payee))}<span class="font-normal text-slate-500"> · ${escHtml(x.category)}</span></button>`).join('');
     }
@@ -6697,6 +7091,7 @@ const eynsPush = (() => {
     }
 
     function renderPayables() {
+      try { renderBillsDue(); } catch (e) {}
       const s = payablesSummary(), today = getTodayDateStr();
       const card = (label, val, cls) => `<div class="rounded-2xl border p-3 ${cls}"><p class="text-[10px] font-bold uppercase tracking-wider opacity-80">${label}</p><p class="text-lg font-extrabold font-mono">${val}</p></div>`;
       document.getElementById('pay-summary').innerHTML = card('Total owed to suppliers', formatPHP(s.owed), 'bg-stone-50 border-stone-200 text-slate-900') + card(`Overdue (${s.overdueN})`, formatPHP(s.overdue), s.overdueN ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-stone-50 border-stone-200 text-slate-700') + card(`Due within 7 days (${s.dueSoonN})`, formatPHP(s.dueSoon), s.dueSoonN ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-stone-50 border-stone-200 text-slate-700');
@@ -7573,10 +7968,9 @@ const eynsPush = (() => {
       const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
       const a = parseFloat(window.prompt(`Deposit received from ${rec.name} (Room ${rec.roomNumber}). Amount in pesos:`) || '');
       if (!(a > 0)) return;
-      const m = (window.prompt('Paid by: type Cash or GCash', rec.depositMethod === 'GCash' ? 'GCash' : 'Cash') || '').trim();
-      const method = /^g/i.test(m) ? 'GCash' : /^c/i.test(m) ? 'Cash' : '';
-      if (!method) { showToast('Payment method must be Cash or GCash.', 'warning'); return; }
-      holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}`);
+      const pm = askPayMethod('Paid by?', rec.depositMethod === 'GCash' ? 'GCash' : 'Cash', false); if (!pm) return;
+      const method = pm.method;
+      holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
       saveAppState(); renderRoomRack(); renderCollectionsTable();
       showToast(`${formatPHP(a)} deposit recorded. Reservation confirmed.`);
     }
@@ -8010,7 +8404,38 @@ const eynsPush = (() => {
     }
 
     // room: the room. rec: an existing reservation to check in or edit (optional). date: starting check-in date (default today).
+    // FRONT-DESK GUIDE: the steps reception must do, ticked one by one. The button stays blocked until every step is ticked, so nothing is forgotten.
+    const GUIDE_STEPS = {
+      'ci-guide': ['Check-in', [
+        'I asked for a valid ID and typed the guest name, contact and ID above.',
+        'I told the guest the rate, the number of nights and the check-out time (12 noon).',
+        'I collected the payment or deposit chosen above, and counted the money.',
+        'I asked for the key deposit, or told the guest a lost key is charged to them.',
+        'I gave the key and showed the room (aircon, TV, Wi-Fi, bathroom).'
+      ]],
+      'co-guide': ['Check-out', [
+        'I printed the bill and showed it to the guest, and the guest agrees (Preview Interim Bill = the Customer\'s Copy).',
+        'I asked for the room key. Key returned, or I chose "kept" below if it was lost.',
+        'I checked the room: nothing broken or missing. If something is, I charged it first.',
+        'I collected the payment (Cash, or Bank Payment with the reference number).',
+        'I asked if the guest wants a Service Invoice, and set "Issue SI" to match.'
+      ]]
+    };
+    function guideRender(id) {
+      const el = document.getElementById(id), g = GUIDE_STEPS[id]; if (!el || !g) return;
+      el.innerHTML = `<div class="rounded-xl border border-sky-300 bg-sky-50 p-3 space-y-1.5"><p class="text-xs font-extrabold text-sky-950"><i class="fa-solid fa-clipboard-check mr-1"></i>${g[0]} steps. Tick each one when it is done.</p>` + g[1].map((t, i) => `<label class="flex items-start gap-2 text-[11px] font-semibold text-slate-800 cursor-pointer rounded-lg p-1"><input type="checkbox" class="guide-tick mt-0.5 w-5 h-5 accent-emerald-800 shrink-0" onchange="this.closest('label').classList.remove('bg-rose-100')"><span>${t}</span></label>`).join('') + '</div>';
+    }
+    function guideOk(id) {
+      const el = document.getElementById(id); if (!el) return true;
+      const boxes = [...el.querySelectorAll('.guide-tick')], first = boxes.find(b => !b.checked);
+      if (!first) return true;
+      boxes.filter(b => !b.checked).forEach(b => b.closest('label').classList.add('bg-rose-100'));
+      showToast(`Not yet. Tick every ${GUIDE_STEPS[id] ? GUIDE_STEPS[id][0].toLowerCase() : ''} step first (${boxes.filter(b => !b.checked).length} left).`, 'warning');
+      try { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      return false;
+    }
     function openCheckInModal(room, rec, date) {
+      guideRender('ci-guide');
       const todayStr = getTodayDateStr();
       document.getElementById('ci-room-number').value = room.number;
       document.getElementById('ci-res-id').value = rec ? rec.id : '';
@@ -8122,6 +8547,7 @@ const eynsPush = (() => {
     }
     async function confirmHotelCheckInRun() {
       if (!requireTill()) return;
+      if (!guideOk('ci-guide')) return;
       const roomNum = document.getElementById('ci-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room) return;
@@ -8188,7 +8614,7 @@ const eynsPush = (() => {
       saveAppState();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       closeModal('checkin-modal');
-      if (keyAmt > 0) holdKeyDeposit(room, keyAmt, keyMethod);
+      if (keyAmt > 0) { holdKeyDeposit(room, keyAmt, keyMethod); saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
       const saleTx = await postRoomSale(room, { nights, paidAmount: deposit, method: depositMethod, subType: 'Room Booking', fromDate: today });
       if (rec) rsvMarkCheckedIn(rec, saleTx);
       renderRoomRack();
@@ -8512,6 +8938,7 @@ const eynsPush = (() => {
       openFolioModal(room); showToast(undo ? 'Overstay charge is back on the bill.' : 'Overstay charge waived.');
     }
     function openFolioModal(room) {
+      if (!document.getElementById('folio-modal') || document.getElementById('folio-modal').classList.contains('hidden')) guideRender('co-guide');
       if (!room || !room.guest) return;
       if (purgeVoidedFolio(room)) { saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
       const g = room.guest;
@@ -8612,6 +9039,8 @@ const eynsPush = (() => {
       document.getElementById('folio-payment-method').value = 'Cash';
       document.getElementById('folio-ar-box').classList.add('hidden');
       renderClientAccountDropdowns();
+      try { recoverKeyDeposits(); } catch (e) {}
+      { const vb = document.getElementById('folio-voided-banner'); if (vb) vb.classList.toggle('hidden', !(g.saleVoided && !(g.roomSales || []).length)); _folioVoidedRoom = room.number; }
       { const kb = document.getElementById('folio-key-box'), kd = Number(g.keyDeposit) || 0;
         kb.classList.toggle('hidden', !(kd > 0));
         document.getElementById('folio-key-none').classList.toggle('hidden', kd > 0);
@@ -8697,6 +9126,18 @@ const eynsPush = (() => {
 
     // KEY DEPOSIT: money held for the room key. Never a sale, never applied to the bill. Given back at check-out when the key is returned.
     const isKeyDep = c => /Hotel Key Deposit/i.test((c && c.type) || '');
+    /** A guest whose key deposit went missing from the room record (an older sheet did not keep it) gets it back from the Collections record, which always has it. */
+    function recoverKeyDeposits() {
+      let n = 0; const taken = new Set((appState.rooms || []).map(r => r.guest && r.guest.keyColId).filter(Boolean));
+      (appState.rooms || []).forEach(room => {
+        const g = room.guest; if (!g || Number(g.keyDeposit) > 0 || g.keyColId) return;
+        const c = (appState.collections || []).filter(x => isKeyDep(x) && /Held \(Key\)/i.test(x.status || '') && !taken.has(x.id) && String(x.clientName || '') === `${g.name} (Room ${room.number})` && (!g.checkInDate || String(x.date) >= String(g.checkInDate)))
+          .sort((a, b) => (String(a.date) + String(a.time)) < (String(b.date) + String(b.time)) ? 1 : -1)[0];
+        if (c) { g.keyDeposit = c.amount; g.keyMethod = c.method || 'Cash'; g.keyColId = c.id; taken.add(c.id); n++; }
+      });
+      if (n) saveAppState();
+      return n;
+    }
     function holdKeyDeposit(room, amount, method) {
       const g = room.guest; if (!g || !(amount > 0)) return null;
       const entry = {
@@ -8812,11 +9253,10 @@ const eynsPush = (() => {
       if (amtRaw === null) return;
       const amount = Math.round((parseFloat(String(amtRaw).replace(/,/g, '')) || 0) * 100) / 100;
       if (!(amount > 0)) { showToast('Enter the amount received.', 'warning'); return; }
-      const mRaw = (window.prompt('Paid by: Cash, GCash or Card?', 'Cash') || '').trim().toLowerCase();
-      const method = mRaw === 'gcash' ? 'GCash' : mRaw === 'card' ? 'Card' : mRaw === 'cash' ? 'Cash' : '';
-      if (!method) { showToast('Payment method must be Cash, GCash or Card.', 'warning'); return; }
+      const pm = askPayMethod('Paid by?', 'Cash', true); if (!pm) return;
+      const method = pm.method;
       if (!tapLock('roompay', 2500)) return;
-      holdRoomPayment(room, amount, method, `Payment received before check-out, Room ${room.number}`);
+      holdRoomPayment(room, amount, method, `Payment received before check-out, Room ${room.number}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
       saveAppState();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       openFolioModal(room); renderRoomRack(); renderCollectionsTable();
@@ -8842,12 +9282,11 @@ const eynsPush = (() => {
       const amount = unpaid.reduce((n, x) => n + x.amount, 0);
       const credit = Math.min(amount, Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
       const due = Math.round((amount - credit) * 100) / 100;
-      let method = '';
+      let method = '', bankRef = '';
       if (due > 0.004) {
-        const mRaw = (window.prompt(`Room ${room.number}: ${formatPHP(amount)}${credit > 0.004 ? ` (${formatPHP(credit)} comes from money already held, so the guest pays ${formatPHP(due)})` : ''}.\n\nPaid by: Cash, GCash or Card?`, 'Cash') || '').trim().toLowerCase();
-        if (!mRaw) return;
-        method = mRaw === 'gcash' ? 'GCash' : mRaw === 'card' ? 'Card' : mRaw === 'cash' ? 'Cash' : '';
-        if (!method) { showToast('Payment method must be Cash, GCash or Card. Nothing was recorded.', 'warning'); return; }
+        const pm = askPayMethod(`Room ${room.number}: ${formatPHP(amount)}${credit > 0.004 ? ` (${formatPHP(credit)} comes from money already held, so the guest pays ${formatPHP(due)})` : ''}.\n\nPaid by?`, 'Cash', true);
+        if (!pm) return;
+        method = pm.method; bankRef = pm.ref;
       } else method = ['Cash', 'GCash', 'Card'].includes(g.depositMethod) ? g.depositMethod : 'Cash';
       let wantSi = !!folioIssueSI, typedSi = '';
       if (wantSi) {
@@ -8865,7 +9304,7 @@ const eynsPush = (() => {
         detail: `Room ${room.number} — ${g.name} (room paid, still in-house)`,
         items: unpaid.map(x => ({ name: `Room sale (${x.txId}): ${x.nights} night/s, now paid`, qty: 1, price: x.amount })),
         roomRevenue: 0, roomFoodRevenue: 0, foodSettled: amount, depositPaid: credit, grossAmount: 0, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: 0,
-        paymentMethod: method, refNumber: '', arAccount: '', arStatus: 'Paid', roomNumber: room.number, cashier: appState.cashier
+        paymentMethod: method, refNumber: bankRef, arAccount: '', arStatus: 'Paid', roomNumber: room.number, cashier: appState.cashier
       };
       appState.transactions.push(txRecord);
       if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
@@ -9035,8 +9474,9 @@ const eynsPush = (() => {
     }
 
     async function settleFolioAndCheckOut() {
-      if (!tapLock('checkout', 2500)) return;
       if (!requireTill()) return;
+      if (!guideOk('co-guide')) return;
+      if (!tapLock('checkout', 2500)) return;
       const roomNum = document.getElementById('folio-room-number').value;
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
@@ -9507,12 +9947,22 @@ const eynsPush = (() => {
     // 8. MODULE 3: CASH BOX, PURCHASES, MGMT CASH-OUT & EMPLOYEE ADVANCES
     // =========================================================================
     function setDrawerFormMode(mode) {
+      const uiMode = mode;                       // which tab was tapped
+      if (mode === 'bills' || mode === 'purchase') {
+        const kind = mode === 'bills' ? 'bill' : 'daily';
+        if (kind !== _coKind) { _coKind = kind; const c = document.getElementById('co-category'); if (c) c.value = ''; _coOther = false; }
+        const t = document.getElementById('co-title'), sb = document.getElementById('co-sub');
+        if (t) t.textContent = kind === 'bill' ? 'Pay a Bill' : 'Record a Daily Purchase';
+        if (sb) sb.textContent = kind === 'bill' ? 'Pay a bill you recorded (supplier invoice, utility statement), or pay something with no bill on file: SSS, PhilHealth, Pag-IBIG, taxes, contractors.' : 'Food, drinks, supplies and fare bought for the hotel or restaurant. List the items, then confirm the slip and choose the type.';
+        try { coApplyKind(); coCatChanged(); coStepsRefresh(); renderQuickBuys(); } catch (e) {}
+        mode = 'purchase';                        // both tabs use the same form
+      }
       if (mode === 'purchase') setTimeout(() => { try { ensureBlankLine('co-lines'); renderChips('co-lines'); } catch (e) {} }, 0);
       document.querySelectorAll('.dmode-btn').forEach(btn => {
         btn.classList.remove('bg-white', 'text-emerald-950', 'shadow-xs');
         btn.classList.add('text-slate-600');
       });
-      const activeBtn = document.getElementById(`dmode-${mode}`);
+      const activeBtn = document.getElementById(`dmode-${uiMode}`);
       if (activeBtn) {
         activeBtn.classList.remove('text-slate-600');
         activeBtn.classList.add('bg-white', 'text-emerald-950', 'shadow-xs');
@@ -9522,6 +9972,7 @@ const eynsPush = (() => {
         f.classList.add('hidden');
         f.classList.remove('flex');
       });
+      if (mode === 'charge') { try { fillStaffPickers(); renderChargeReasons(); } catch (e) {} }
       const targetForm = document.getElementById(`form-drawer-${mode}`);
       if (targetForm) {
         targetForm.classList.remove('hidden');
@@ -9531,6 +9982,7 @@ const eynsPush = (() => {
 
     function submitCashOut(event) {
       event.preventDefault();
+      if (_coKind !== 'bill' && !_coSlipOk) { coSlipReview(); return; }   // the purchase slip is reviewed first; the type is chosen there
       if (!tapLock('cashout')) return;
       if (!requireTill()) return;
       const category = document.getElementById('co-category').value;
@@ -9542,13 +9994,19 @@ const eynsPush = (() => {
       const supSel = document.getElementById('co-supplier');
       let supplierId = supSel ? supSel.value : '';
       const needsSupplier = catNeedsSupplier(category);
-      const payee = typedPayee || supplierNameOf(supplierId, '') || (document.getElementById('co-split-on').checked ? 'Mixed purchase' : category);
+      const payee = typedPayee || supplierNameOf(supplierId, '') || (_coKind !== 'bill' ? 'Palengke / other store' : (document.getElementById('co-split-on').checked ? 'Mixed purchase' : category));
       const splitOn = document.getElementById('co-split-on').checked; let splitParts = null;
       if (splitOn) {
         splitParts = coSplitParts();
         if (splitParts.length < 2 || splitParts.some(x => !x.category || x.amount <= 0)) { showToast('Give each part a type and an amount, at least two parts.', 'warning'); return; }
         if (Math.abs(splitParts.reduce((x, y) => x + y.amount, 0) - amount) > 0.009) { showToast('The parts must add up to the Amount Paid.', 'warning'); return; }
       } else if (!category) { showToast('Choose what it was for first.', 'warning'); return; }
+      let forMonth = '';
+      if (!splitOn && REMIT_CATS.includes(canonCat(category))) {
+        forMonth = (document.getElementById('co-formonth').value || '').slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(forMonth)) { showToast('Choose which month these contributions are for.', 'warning'); return; }
+        notes = `[For ${forMonth}] ${notes}`.trim();
+      }
       if (category === 'Online Orders (COD)' && notes.replace(/\[.*?\]/g, '').trim().length < 5) { showToast('For an online order, write what was bought in the Particulars box.', 'warning'); coMoreToggle(true); return; }
 
       if (amount <= 0) {
@@ -9561,14 +10019,21 @@ const eynsPush = (() => {
       }
       if (supplierId === '__unlisted') { supplierId = ''; notes = `[SUPPLIER NOT ON LIST] ${notes}`.trim(); }
 
-      const lines = readLines('co-lines');
+      const allLines = readLines('co-lines'); let lines = allLines;
       if (lines.length) { const le = checkLines(lines); if (le) { showToast(le, 'warning'); return; } }
+      // Each line keeps its own type. Only goods go to Inventory; fare and the like stay in the notes.
+      if (_coKind !== 'bill' && allLines.length) {
+        const typed = allLines.map((l, i) => ({ ...l, cat: canonCat((_coLineTypes && _coLineTypes[i]) || (splitOn ? '' : category)) }));
+        lines = typed.filter(l => GOODS_CATS.includes(l.cat));
+        const other = typed.filter(l => !GOODS_CATS.includes(l.cat));
+        if (other.length) notes = `${notes} ${other.map(l => `${purLineText(l)} ${formatPHP(l.total)}`).join(', ')}`.trim();
+      }
       // Goods must be itemised: what was bought, how many, the price. A total alone tells the owner nothing and breaks Inventory and costs.
       const needsItems = splitOn ? splitParts.some(x => GOODS_CATS.includes(canonCat(x.category))) : GOODS_CATS.includes(canonCat(category));
       const ringItems = () => { _coItemsShown = true; coStepsRefresh(); const w = document.getElementById('co-items-wrap'); if (w) { w.scrollIntoView({ block: 'center', behavior: 'smooth' }); w.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => w.classList.remove('ring-4', 'ring-amber-400'), 2200); } };
       if (needsItems && !lines.length) { ringItems(); showToast('List what you bought first: the item, how many, and the price. A total alone is not enough.', 'warning'); return; }
-      if (lines.length) {
-        const itemsTotal = scR2(lines.reduce((a, l) => a + l.total, 0));
+      if (allLines.length) {
+        const itemsTotal = scR2(allLines.reduce((a, l) => a + l.total, 0));
         if (Math.abs(itemsTotal - amount) > 0.009) { ringItems(); showToast(`The items add up to ${formatPHP(itemsTotal)} but the Amount Paid is ${formatPHP(amount)}. Add a line for the difference (for example Delivery fee) or correct the amount.`, 'warning'); return; }
       }
       const commit = () => {
@@ -9585,6 +10050,7 @@ const eynsPush = (() => {
         amount,
         source,
         notes,
+        forMonth,
         cashier: appState.cashier
       };
 
@@ -9594,11 +10060,11 @@ const eynsPush = (() => {
 
       document.getElementById('form-drawer-purchase').reset();
       document.getElementById('co-source').value = 'Cash Drawer'; _coOther = false; _coItemsShown = false;
-      coSplitToggle(); coMoreToggle(false);
-      resetLineEditors();
+      coSplitToggle(); coMoreToggle(false); coCatChanged();
+      resetLineEditors(); try { coApplyKind(); } catch (e) {}
       renderSupplierPickers(); renderQuickBuys(); coStepsRefresh();
       renderCashOutTable();
-      showToast(`Purchase ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}` + (lines.length ? ` (${lines.length} item${lines.length > 1 ? 's' : ''})` : ''));
+      showToast(`${_coKind === 'bill' ? 'Bill payment' : 'Purchase'} ${formatPHP(amount)} recorded under ${splitOn ? 'a split receipt' : category}` + (lines.length ? ` (${lines.length} item${lines.length > 1 ? 's' : ''})` : ''));
       };
       commit();
     }
@@ -9672,7 +10138,7 @@ const eynsPush = (() => {
     // Employee names come from a list (kept by the Employee Management app), so spelling never has to match by luck.
     function fillStaffPickers() {
       const names = (appState.staffList || []).filter(Boolean);
-      [['ca-emp-sel', 'ca-emp-name', 'Choose the employee'], ['emp-charge-sel', 'emp-charge-name', 'Choose the employee *']].forEach(([sel, txt, ph]) => {
+      [['ca-emp-sel', 'ca-emp-name', 'Choose the employee'], ['cg-emp-sel', 'cg-emp-name', 'Choose the staff member'], ['emp-charge-sel', 'emp-charge-name', 'Choose the employee *']].forEach(([sel, txt, ph]) => {
         const s = document.getElementById(sel), t = document.getElementById(txt); if (!s || !t) return;
         const keep = s.value;
         if (names.length) {
@@ -9686,6 +10152,33 @@ const eynsPush = (() => {
       const s = document.getElementById(selId), t = document.getElementById(txtId);
       if (s && !s.classList.contains('hidden')) return s.value.trim();
       return (t && t.value || '').trim();
+    }
+    const CG_REASONS = ['Lost key', 'Broken glass or plates', 'Damaged equipment', 'Cash shortage', 'Other'];
+    let _cgReason = '';
+    function renderChargeReasons() {
+      const box = document.getElementById('cg-reasons'); if (!box) return;
+      box.innerHTML = CG_REASONS.map(r => `<button type="button" onclick="cgPick('${r}')" class="min-h-[44px] px-2.5 py-2 rounded-xl border-2 text-left text-xs font-extrabold ${_cgReason === r ? 'border-rose-700 bg-rose-50 text-rose-900' : 'border-stone-300 bg-white text-slate-700'}">${r}</button>`).join('');
+      const w = document.getElementById('cg-what-wrap'); if (w) w.classList.toggle('hidden', _cgReason !== 'Other' && _cgReason !== 'Damaged equipment');
+    }
+    function cgPick(r) { _cgReason = r; renderChargeReasons(); }
+    function submitStaffCharge(event) {
+      event.preventDefault();
+      if (!tapLock('staffcharge')) return;
+      if (!requireTill()) return;
+      const employeeName = staffPickerValue('cg-emp-sel', 'cg-emp-name');
+      if (!employeeName) { showToast('Choose the staff member first.', 'warning'); return; }
+      if (!_cgReason) { showToast('Tap what happened.', 'warning'); return; }
+      const amount = Math.round((parseFloat(document.getElementById('cg-amount').value) || 0) * 100) / 100;
+      if (!(amount > 0)) { showToast('Enter the amount to charge.', 'warning'); return; }
+      const what = document.getElementById('cg-what').value.trim(), note = document.getElementById('cg-notes').value.trim();
+      if ((_cgReason === 'Other' || _cgReason === 'Damaged equipment') && !what) { showToast('Say what it was.', 'warning'); return; }
+      const label = (_cgReason === 'Other' || _cgReason === 'Damaged equipment') ? `${_cgReason === 'Other' ? '' : _cgReason + ': '}${what}` : _cgReason;
+      const entry = { id: localId('SC'), date: getTodayDateStr(), time: getCurrentTimeStr(), employeeName, type: `Staff Charge: ${label}`, amount, notes: note, status: 'For Payroll Deduction', cashier: appState.cashier };
+      appState.staffDeductions.push(entry);
+      saveAppState(); pushToGoogleSheets('Staff_Deductions', entry);
+      document.getElementById('form-drawer-charge').reset(); _cgReason = ''; renderChargeReasons();
+      renderStaffDeductionsTable();
+      showToast(`${formatPHP(amount)} charged to ${employeeName} (${label}). It will come off their salary.`);
     }
     function submitStaffCashAdvance(event) {
       event.preventDefault();
@@ -9784,10 +10277,11 @@ const eynsPush = (() => {
           id: p.id,
           time: p.time,
           ref: p.ref,
-          badge: p.category,
+          badge: p.billId ? 'Supplier bill payment' : 'Purchase',
           badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/70',
           title: p.payee,
-          notes: [purItemsText(p), p.notes].filter(Boolean).map(escHtml).join(' · '),
+          itemsHtml: purBreakdownHtml(p),
+          notes: [(p.lines && p.lines.length) ? '' : (purItemsText(p) || ''), String(p.notes || '').replace(/\[For \d{4}-\d{2}\]\s*/, '')].filter(Boolean).map(escHtml).join(' · ') || ((p.lines && p.lines.length) ? '' : escHtml(p.category || '')),
           noItems: purNoItems(p),
           impact: p.source === 'Cash Drawer' ? '- Cash Box' : p.source,
           impactClass: p.source === 'Cash Drawer' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-800',
@@ -9814,6 +10308,7 @@ const eynsPush = (() => {
               ${r.badge}
             </span>
             <p class="font-bold text-slate-900">${r.title}</p>
+            ${r.itemsHtml || ''}
             ${r.notes ? `<p class="text-[11px] text-slate-500 mt-0.5">${r.notes}</p>` : ''}
             ${r.noItems ? `<p class="text-[11px] font-bold text-rose-700 mt-0.5"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No items listed</p>` : ''}
             ${r.voided ? `<p class="text-[11px] font-bold text-rose-700 mt-0.5">VOIDED: ${escHtml(r.voidReason || '')}</p>` : ''}
@@ -10341,7 +10836,7 @@ const eynsPush = (() => {
                 ${t.detail}${t.arAccount ? ` (${t.arAccount})` : ''}
                 ${t.voidReason ? `<span class="block no-underline text-[10px] text-rose-700 font-semibold">Note: ${t.voidReason}</span>` : ''}
               </td>
-              <td class="py-2.5 px-4 font-semibold text-slate-700">${t.paymentMethod}</td>
+              <td class="py-2.5 px-4 font-semibold text-slate-700">${payName(t.paymentMethod)}${t.refNumber && t.paymentMethod !== 'Cash' ? `<br><span class="font-mono text-[10px] font-normal text-slate-500">${escHtml(t.refNumber)}</span>` : ''}</td>
               <td class="py-2.5 px-4 text-right font-mono text-slate-500">${t.discountAmount > 0 ? formatPHP(t.discountAmount) : '-'}</td>
               <td class="py-2.5 px-4 text-right font-mono font-extrabold ${isVoid ? 'line-through text-rose-700' : 'text-slate-900'}">${formatPHP(t.netAmount)}</td>
               <td class="py-2.5 px-4 text-center whitespace-nowrap">
@@ -10472,7 +10967,7 @@ const eynsPush = (() => {
       el.innerHTML = list.slice().reverse().map(({ t, left }, i) => `<div class="border border-stone-200 rounded-lg p-2 flex flex-wrap items-center gap-2">
         <div class="flex-1 min-w-[140px]"><div class="font-bold text-slate-800">${escHtml(t.detail || '')}</div><div class="text-[10px] text-slate-500">${escHtml(t.id)} • ${escHtml(t.date)} • ${escHtml(t.paymentMethod)}${t.paymentMethod === 'Charge / A/R' ? ' (not yet collected)' : ''}</div></div>
         <input id="roy-pay-${i}" type="number" min="0" step="0.01" value="${left}" class="w-24 px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" />
-        <select id="roy-pm-${i}" class="px-1 py-1 rounded-lg border border-stone-300 bg-white"><option>Cash</option><option>GCash</option></select>
+        <select id="roy-pm-${i}" class="px-1 py-1 rounded-lg border border-stone-300 bg-white"><option>Cash</option><option value="GCash">Bank Payment</option></select>
         <button type="button" onclick="payOutPassThrough('${escHtml(t.id).replace(/'/g, "\\'")}', ${i})" class="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold">Paid out</button></div>`).join('');
     }
     function payOutPassThrough(txId, i) {
@@ -11348,7 +11843,7 @@ const eynsPush = (() => {
       document.getElementById('edit-tx-id').value = tx.id;
       document.getElementById('edit-tx-title').textContent = `Edit / Cancel — ${tx.id}`;
       document.getElementById('edit-tx-meta').textContent = `${tx.date} ${tx.time} • ${tx.detail}${tx.arAccount ? ` (${tx.arAccount})` : ''}`;
-      document.getElementById('edit-tx-payment').textContent = `${tx.paymentMethod} (${tx.salesClassification || tx.source})`;
+      document.getElementById('edit-tx-payment').textContent = `${payName(tx.paymentMethod)}${tx.refNumber ? ' · ' + tx.refNumber : ''} (${tx.salesClassification || tx.source})`;
       document.getElementById('edit-tx-reason').value = tx.voidReason || '';
 
       { const b = document.getElementById('edit-tx-si-btn'); if (b) b.classList.toggle('hidden', !canIssueSiLater(tx)); }
@@ -11528,7 +12023,8 @@ const eynsPush = (() => {
       });
     }
 
-    let _pendingKeyRelease = null;
+    let _pendingKeyRelease = null, _folioVoidedRoom = null;
+    function releaseVoidedStayFromFolio() { if (!tapLock('relvoid', 2000)) return; const rn = _folioVoidedRoom; closeModal('folio-modal'); if (rn != null) releaseVoidedStay(rn); }
     // The check-in was voided, so the stay never happened: hand the key deposit back (a refund entry, so the cash box and the books agree) and free the room.
     function releaseVoidedStay(roomNumber) {
       const room = (appState.rooms || []).find(r => String(r.number) === String(roomNumber)); if (!room || !room.guest) return;
@@ -11566,6 +12062,10 @@ const eynsPush = (() => {
           const before = (room.guest.roomCharges || []).length;
           room.guest.roomCharges = (room.guest.roomCharges || []).filter(c => (c.txId || c.osNumber) !== tx.id);
           if (before !== room.guest.roomCharges.length) note = `It was also taken off Room ${room.number}'s folio. `;
+          // The room sale is not in the guest's list (for example the stay was re-synced after the internet came back). It is still this stay's booking sale, so the stay counts as voided.
+          if (tx.source === 'Hotel' && /^Room (Booking|Extension)/i.test(tx.subType || '') && (!room.guest.checkInDate || String(tx.date) >= String(room.guest.checkInDate))) {
+            room.guest.saleVoided = true; room.guest.billedRoom = Math.max(0, (room.guest.billedRoom || 0) - (Number(tx.roomRevenue) || 0));
+          }
         }
       }
       if (!room) return '';
@@ -11576,7 +12076,7 @@ const eynsPush = (() => {
       const held = heldDep || heldKey;
       const others = (appState.transactions || []).filter(t => t !== tx && !t.voided && String(t.roomNumber) === String(room.number) && (!g.checkInDate || String(t.date) >= String(g.checkInDate)));
       if ((g.roomSales || []).length) return note.trim();
-      if (!g.saleVoided) return note.trim();   // an older stay with no room sale on record is never released by a void
+      if (!g.saleVoided) return note + `Room ${room.number} stays checked in because this transaction was not its room booking sale.`;   // an older stay with no room sale on record is never released by a void
       if (others.length) return note + `Room ${room.number} stays checked in because ${others.length} other transaction(s) (${others.slice(0, 3).map(t => t.id).join(', ')}) are still on this booking. Void those too to release the room.`;
       if (foodN) return note + `Room ${room.number} stays checked in because ${foodN} food charge(s) are still on its folio. Settle or move those charges, then check the room out.`;
       if (held && !heldDep && heldKey) { _pendingKeyRelease = room.number; return note + `Room ${room.number} is still checked in because the key deposit of ${formatPHP(g.keyDeposit)} is held.`; }
@@ -11835,6 +12335,7 @@ const eynsPush = (() => {
             <p class="font-extrabold text-sm tracking-tight">EYNS' HOTEL & RESTAURANT</p>
             <p class="text-[10px]">Brgy. Poblacion, Catanauan, Quezon</p>
             <p class="text-[10px] font-bold mt-0.5">${docTitle}</p>
+            <p class="text-[11px] font-extrabold mt-1 border border-slate-700 rounded py-0.5">OWNER'S COPY · keep for our records</p>
           </div>
           <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-400 pb-2">
             <div class="flex justify-between"><span>Doc #:</span><span class="font-bold">${tx.id}</span></div>
@@ -11863,7 +12364,7 @@ const eynsPush = (() => {
               <span>${formatPHP(tx.netAmount)}</span>
             </div>
             ${tx.source === 'Restaurant' && Number(tx.depositPaid) > 0 ? `<div class="flex justify-between"><span>Less reservation deposit:</span><span>-${formatPHP(tx.depositPaid)}</span></div><div class="flex justify-between font-bold"><span>AMOUNT PAID:</span><span>${formatPHP(Math.max(0, (Number(tx.netAmount) || 0) - (Number(tx.depositPaid) || 0)))}</span></div>` : ''}
-            <div class="flex justify-between pt-1"><span>Settlement:</span><span class="font-bold">${tx.paymentMethod}</span></div>
+            <div class="flex justify-between pt-1"><span>Settlement:</span><span class="font-bold">${payName(tx.paymentMethod)}</span></div>${tx.refNumber && tx.paymentMethod !== 'Cash' ? `<div class="flex justify-between text-[10px]"><span>Payment ref:</span><span class="font-mono">${escHtml(tx.refNumber)}</span></div>` : ''}
             ${isSplitTx(tx) ? tx.payments.map(x => `<div class="flex justify-between"><span>&nbsp;&nbsp;${escHtml(x.method)}:</span><span>${formatPHP(x.amount)}</span></div>`).join('') : ''}
             ${tx.cashTendered ? `<div class="flex justify-between"><span>Cash Tendered:</span><span>${formatPHP(tx.cashTendered)}</span></div>` : ''}
             ${tx.cashChange ? `<div class="flex justify-between"><span>Change:</span><span>${formatPHP(tx.cashChange)}</span></div>` : ''}
@@ -11935,7 +12436,7 @@ const eynsPush = (() => {
             ${coveredTotal > 0 ? `<div class="flex justify-between text-slate-600"><span>Less paid earlier (room):</span><span class="font-mono">-${formatPHP(coveredTotal)}</span></div>` : ''}
             <div class="flex justify-between text-slate-600"><span>Less Advance Collection / Deposit:</span><span class="font-mono">-${formatPHP(tx.depositPaid || 0)}</span></div>
             <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-800">
-              <span>${tx.paymentMethod === 'Room Charge' ? 'CHARGED TO ROOM (pay at check-out):' : 'BALANCE SETTLED (' + tx.paymentMethod + '):'}</span>
+              <span>${tx.paymentMethod === 'Room Charge' ? 'CHARGED TO ROOM (pay at check-out):' : 'BALANCE SETTLED (' + payName(tx.paymentMethod) + '):'}</span>
               <span class="font-mono">${formatPHP(balanceCollected)}</span>
             </div>
             ${tx.keyDeposit > 0 && !tx.siNumber ? `<div class="flex justify-between text-[11px] text-slate-600 pt-1"><span>Key deposit ${tx.keyRefunded > 0 ? 'returned to guest' : 'kept (key not returned)'} (not part of the bill):</span><span class="font-mono">${formatPHP(tx.keyDeposit)}</span></div>` : ''}
@@ -12178,19 +12679,13 @@ const eynsPush = (() => {
       const tr = (label, t, bold) => `<tr${bold ? ' style="font-weight:700"' : ''}><td class="${td}">${escHtml(label)}</td><td class="${tdr}">${t.n}</td><td class="${tdr}">${F(t.cash)}</td><td class="${tdr}">${F(t.bank)}</td><td class="${tdr}">${F(t.credit)}</td><td class="${tdr}">${F(t.cash + t.bank + t.credit)}</td></tr>`;
       const heads = c => `<thead style="display:table-header-group"><tr>${c.map(h => `<th class="${th}">${h}</th>`).join('')}</tr></thead>`;
       const colHeads = n => heads([n, 'Entries', 'Cash box', 'Gcash / Bank', 'On credit', 'Total']);
-      // by group, then by type
-      const byGroup = {}; items.forEach(i => (byGroup[purchaseGroup(i.cat)] = byGroup[purchaseGroup(i.cat)] || []).push(i));
-      const groupRows = Object.entries(byGroup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([g, a]) => tr(g, tot(a))).join('') + tr('Total purchases', tot(items), true);
-      const byType = {}; items.forEach(i => (byType[i.cat] = byType[i.cat] || []).push(i));
-      const typeRows = Object.entries(byType).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
-      // by supplier (supplier and utility payments)
-      const bySup = {}; items.filter(i => catNeedsSupplier(i.cat)).forEach(i => (bySup[i.who] = bySup[i.who] || []).push(i));
-      const supRows = Object.entries(bySup).sort((a, b) => tot(b[1]).cash + tot(b[1]).bank + tot(b[1]).credit - (tot(a[1]).cash + tot(a[1]).bank + tot(a[1]).credit)).map(([k, a]) => tr(k, tot(a))).join('');
-      const detail = items.slice().sort((a, b) => a.cat.localeCompare(b.cat)).map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.cat)}</td><td class="${td}">${escHtml(i.who)}${i.sid ? ' <span class="font-mono">' + escHtml(i.sid) + '</span>' : ''}</td><td class="${td}">${escHtml([i.itemsText, i.notes].filter(Boolean).join(' · '))}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.cash + i.bank + i.credit)}</td></tr>`).join('');
-      return `<p class="font-bold text-[10px] mb-1">By group (purchases incurred today; payments on earlier bills are in section 12)</p><table class="w-full text-[10px] border-collapse">${colHeads('Group')}<tbody>${groupRows}</tbody></table>
-        <p class="font-bold text-[10px] mt-2 mb-1">By type</p><table class="w-full text-[10px] border-collapse">${colHeads('Type of purchase')}<tbody>${typeRows}</tbody></table>
-        ${supRows ? `<p class="font-bold text-[10px] mt-2 mb-1">Supplier and utility payments, by supplier</p><table class="w-full text-[10px] border-collapse">${colHeads('Supplier')}<tbody>${supRows}</tbody></table>` : ''}
-        <p class="font-bold text-[10px] mt-2 mb-1">Each purchase and bill</p><table class="w-full text-[10px] border-collapse">${heads(['No.', 'Type', 'Paid to', 'Items bought / notes', 'Receipt / invoice', 'Paid from', 'Amount'])}<tbody>${detail}</tbody></table>`;
+      // The day's summary lists what was bought and paid, line by line. Type and store belong to the monthly Financials, so they are not shown here.
+      const totalRow = tr('Total purchases', tot(items), true);
+      const detail = direct.map(c => ({ id: c.id, t: purBreakdownInline(c) + (purNoItems(c) ? ' (no items listed)' : ''), ref: c.ref || '', from: isBank(c) ? 'Gcash / Bank' : 'Cash box', amt: Number(c.amount) || 0 }))
+        .concat(bills.map(b => ({ id: b.id, t: purItemsText(b) || String(b.notes || '').replace(/\[[^\]]*\]/g, '').trim() || 'Supplier bill', ref: b.invoiceNo || '', from: 'On credit (bill)', amt: Number(b.amount) || 0 })))
+        .map(i => `<tr><td class="${td} font-mono">${escHtml(i.id)}</td><td class="${td}">${escHtml(i.t)}</td><td class="${td}">${escHtml(i.ref)}</td><td class="${td}">${i.from}</td><td class="${tdr}">${F(i.amt)}</td></tr>`).join('');
+      return `<table class="w-full text-[10px] border-collapse">${colHeads('Purchases incurred today (payments on earlier bills are in section 12)')}<tbody>${totalRow}</tbody></table>
+        <p class="font-bold text-[10px] mt-2 mb-1">Each purchase and bill</p><table class="w-full text-[10px] border-collapse">${heads(['No.', 'Items bought and price', 'Receipt / invoice', 'Paid from', 'Amount'])}<tbody>${detail}</tbody></table>`;
     }
 
     // Section 12: supplier bills received, payments made on bills, and what is still owed at the end of the day.
@@ -12294,7 +12789,7 @@ const eynsPush = (() => {
       const arHtml = sect('10. Charged to A/R and A/R Payments Received', table(['No.', 'Account', 'Amount'], arRows, 'None.'));
 
       // 8. Cash going out
-      const outRows = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided).map(c => `<tr><td class="${td}">Purchase</td><td class="${td}">${escHtml(c.category)} - ${escHtml(c.payee || '')} ${c.ref ? '(' + escHtml(c.ref) + ')' : ''}</td><td class="${td}">${escHtml(c.source || '')}</td><td class="${tdr}">${P(c.amount)}</td></tr>`)
+      const outRows = (appState.cashOuts || []).filter(c => c.date === targetDate && !c.voided).map(c => `<tr><td class="${td}">Purchase</td><td class="${td}">${escHtml(purBreakdownInline(c))} ${c.ref ? '(' + escHtml(c.ref) + ')' : ''}</td><td class="${td}">${escHtml(c.source || '')}</td><td class="${tdr}">${P(c.amount)}</td></tr>`)
         .concat((appState.staffDeductions || []).filter(d => d.date === targetDate).map(d => `<tr><td class="${td}">Staff</td><td class="${td}">${escHtml(d.employeeName)} - ${escHtml(d.type)}</td><td class="${td}"></td><td class="${tdr}">${P(d.amount)}</td></tr>`))
         .concat((appState.mgmtCashOuts || []).filter(m => m.date === targetDate).map(m => `<tr><td class="${td}">To management</td><td class="${td}">${escHtml(m.recipient)}</td><td class="${td}"></td><td class="${tdr}">${P(m.amount)}</td></tr>`))
         .concat((appState.cashBoxInflows || []).filter(c => c.date === targetDate).map(c => `<tr><td class="${td}">Cash added</td><td class="${td}">${escHtml(c.type)} from ${escHtml(c.from || '')}</td><td class="${td}"></td><td class="${tdr}">+${P(c.amount)}</td></tr>`));
@@ -12328,7 +12823,7 @@ const eynsPush = (() => {
       const kindOf = r => /^Edited/i.test(r) ? 'Edited' : /^Adjusted/i.test(r) ? 'Adjusted' : /^Cancelled/i.test(r) ? 'Cancelled' : 'Voided';
       const rows = [];
       (appState.transactions || []).concat(backList()).filter(t => t.voided && inR(t.date)).forEach(t => rows.push({ date: t.date, time: t.time || '', doc: t.id, kind: kindOf(String(t.voidReason || '')), what: (t.source === 'Collection Settlement' ? 'Catering: ' : t.source === 'Hotel' ? 'Hotel: ' : '') + (t.detail || t.subType || ''), amount: Number(t.netAmount) || 0, reason: why(t.voidReason) }));
-      (appState.cashOuts || []).filter(c => c.voided && inR(c.date)).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: 'Voided purchase', what: (c.category || '') + ' - ' + (c.payee || ''), amount: Number(c.amount) || 0, reason: why(c.voidReason) }));
+      (appState.cashOuts || []).filter(c => c.voided && inR(c.date)).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: 'Voided purchase', what: purBreakdownInline(c), amount: Number(c.amount) || 0, reason: why(c.voidReason) }));
       (appState.supplierBills || []).filter(b => b.voided && inR(b.date)).forEach(b => rows.push({ date: b.date, time: b.time || '', doc: b.id, kind: 'Voided supplier bill', what: b.supplierName || b.payee || '', amount: Number(b.amount) || 0, reason: why(b.voidReason) }));
       (appState.collections || []).filter(c => inR(c.date) && (/^voided/i.test(c.status || '') || /^Collection Refund$/i.test(c.type || ''))).forEach(c => rows.push({ date: c.date, time: c.time || '', doc: c.id, kind: /^Collection Refund$/i.test(c.type || '') ? 'Refund given' : 'Voided collection', what: c.clientName || '', amount: Number(c.amount) || 0, reason: why(c.voidReason || c.notes, /^Collection Refund$/i.test(c.type || '') ? 'Refund of ' + String(c.id).replace(/^CV-/, '') : '') }));
       return rows.sort((a, b) => (a.date + ' ' + a.time).localeCompare(b.date + ' ' + b.time));
@@ -12406,7 +12901,7 @@ const eynsPush = (() => {
           </div>
 
           ${full ? `<div class="border border-slate-300 p-3 rounded">
-            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases by Group and Type</h3>
+            <h3 class="font-bold uppercase text-[11px] bg-slate-100 px-2 py-1 mb-2">3. Purchases</h3>
             ${purchaseBreakdown(targetDate)}
           </div>
 
@@ -12470,7 +12965,7 @@ const eynsPush = (() => {
       document.getElementById('receipt-modal-title').textContent = title;
       const paper = document.getElementById('receipt-preview-paper');
       _lastPrintKind = /max-w-\[(3\d\d|4[0-4]\d)px\]/.test(widthClass) ? 'receipt' : 'report';
-      { const sel = document.getElementById('paper-select'); if (sel) { sel.value = paperMode; sel.parentElement.classList.toggle('hidden', _lastPrintKind !== 'receipt'); } const pb = document.getElementById('print-pic-btn'); if (pb) pb.classList.toggle('hidden', _lastPrintKind !== 'receipt'); }
+      { const sel = document.getElementById('paper-select'); if (sel) { sel.value = paperMode; sel.parentElement.classList.toggle('hidden', _lastPrintKind !== 'receipt'); } const pb = document.getElementById('print-pic-btn'); if (pb) pb.classList.toggle('hidden', _lastPrintKind !== 'receipt'); const pdfb = document.getElementById('print-pdf-btn'); if (pdfb) { pdfb.classList.toggle('hidden', _lastPrintKind === 'receipt'); pdfb.classList.toggle('flex', _lastPrintKind !== 'receipt'); } }
       paper.className = `bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full shrink-0 ${widthClass}${_lastPrintKind === 'receipt' && paperMode === '80' ? ' thermal-preview' : ''}`;
       syncPaperLenUi();
       paper.innerHTML = innerHtml;
@@ -12822,8 +13317,41 @@ const eynsPush = (() => {
       // On the 80 mm roll, always print the slip as a picture: tablet print services re-lay-out text pages on A4 and shrink them. A picture cannot be shrunk that way.
       if (paperMode === '80' && _lastPrintKind === 'receipt') { printReceiptPicture(); return; }
       // Reports (daily summary, statements, portfolios) are A4. The tablet's print screen remembers the last printer used, which is usually the POS roll printer, so staff are told to check it.
-      if (_lastPrintKind !== 'receipt') { showConfirmDialog('Print on A4 paper', 'On the next screen, choose the A4 printer, or "Save as PDF".\n\nDo NOT choose the POS (receipt) printer. It will print this long sheet on the roll.', () => printAsText()); return; }
+      if (_lastPrintKind !== 'receipt') { showConfirmDialog('Print on A4 paper', 'On the next screen, choose the A4 printer, or "Save as PDF".\n\nDo NOT choose the POS (receipt) printer. It will print this long sheet on the roll.\n\nIf this computer sends it to the POS printer by itself, close this and tap "Save as A4 PDF" instead. Open the PDF and print it on the A4 printer.', () => printAsText()); return; }
       printAsText();
+    }
+    /** A4 PDF of the report on screen, so it can be printed from any PDF viewer on any printer. It never touches the print window, so a till that prints silently to the POS printer cannot take it. */
+    async function saveReportPdf() {
+      try {
+        const blob = await receiptPictureBlob('image/png', 1, { outW: 1240 });
+        const img = new Image(); const url = URL.createObjectURL(blob); img.src = url; await img.decode(); URL.revokeObjectURL(url);
+        const W = 595, H = 842, M = 28, cw = W - 2 * M, ch = H - 2 * M;              // A4 in points, 28 pt margin
+        const scale = cw / img.naturalWidth, sliceH = Math.floor(ch / scale);         // picture pixels that fit on one page
+        const pages = []; for (let y = 0; y < img.naturalHeight; y += sliceH) {
+          const h = Math.min(sliceH, img.naturalHeight - y), cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = h;
+          const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, h); cx.drawImage(img, 0, y, img.naturalWidth, h, 0, 0, img.naturalWidth, h);
+          const b64 = cv.toDataURL('image/jpeg', 0.9).split(',')[1], bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          pages.push({ bytes, w: cv.width, h, ph: h * scale });
+        }
+        const enc = new TextEncoder(), chunks = []; let len = 0; const offs = [];
+        const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); len += b.length; };
+        const obj = (n, body) => { offs[n] = len; put(n + ' 0 obj\n'); put(body); put('\nendobj\n'); };
+        put('%PDF-1.4\n'); const kids = pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+        obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+        pages.forEach((pg, i) => {
+          const n = 3 + i * 3, cont = `q ${cw.toFixed(2)} 0 0 ${pg.ph.toFixed(2)} ${M} ${(H - M - pg.ph).toFixed(2)} cm /Im0 Do Q`;
+          obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+          obj(n + 1, `<< /Length ${cont.length} >>\nstream\n${cont}\nendstream`);
+          offs[n + 2] = len; put(`${n + 2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`); put(pg.bytes); put('\nendstream\nendobj\n');
+        });
+        const total = 3 + pages.length * 3, xref = len; put(`xref\n0 ${total}\n0000000000 65535 f \n`);
+        for (let n = 1; n < total; n++) put(String(offs[n]).padStart(10, '0') + ' 00000 n \n');
+        put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+        const pdf = new Blob(chunks, { type: 'application/pdf' });
+        const name = (document.getElementById('receipt-modal-title').textContent || 'report').replace(/[^\w.-]+/g, '_').slice(0, 60) + '.pdf';
+        const a = document.createElement('a'); a.href = URL.createObjectURL(pdf); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        showToast('A4 PDF saved (' + pages.length + ' page' + (pages.length === 1 ? '' : 's') + '). Open it and print on the A4 printer.');
+      } catch (e) { showToast('Could not make the PDF here. Use Print, then choose "Save as PDF".', 'warning'); }
     }
     function printAsText() { applyPaperStyle(_lastPrintKind === 'receipt'); window.print(); }
     /** Prints the slip exactly as the preview shows it, as one picture the width of the roll. The tablet's print service cannot cut it off or re-flow it. */
