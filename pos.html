@@ -1862,7 +1862,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-121</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-122</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -11554,7 +11554,7 @@ const eynsPush = (() => {
     }
 
     // ---- Pull up an event from the Events board: show the itemised bill, apply held deposits, post it as a sale or a charge to A/R ----
-    const evbb = { id: '', mode: 'fully_paid', method: 'Cash', date: '', or: '', dep: new Set() };
+    const evbb = { id: '', mode: 'fully_paid', method: 'Cash', date: '', or: '', dep: new Set(), adj: null };
     const evbFind = id => (appState.eventBookings || []).find(x => x.id === id);
     function evbAccount(e) {
       const list = appState.clientAccounts || [];
@@ -11572,25 +11572,45 @@ const eynsPush = (() => {
     }
     function evbPull(id) {
       const e = evbFind(id); if (!e) return;
-      evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      evbb.adj = null; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       renderEvbBill(); openModal('evb-bill-modal');
+    }
+    // The bill as it will be posted: the quotation's lines, or the lines changed here for a special price.
+    function evbLinesOf(e) { return evbb.adj ? evbb.adj.lines : (e.bill && e.bill.lines.length ? e.bill.lines : [{ name: `${e.occasion || 'Event'} ${e.id}`, qty: 1, price: e.total }]); }
+    function evbTotalOf(e) { return evbb.adj ? scR2(evbb.adj.lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)) : scR2(e.total); }
+    function evbAdjStart() { const e = evbFind(evbb.id); if (!e) return; evbb.adj = { lines: evbLinesOf(e).map(l => ({ name: String(l.name), qty: Number(l.qty) || 0, price: Number(l.price) || 0 })), reason: '' }; renderEvbBill(); }
+    function evbAdjCancel() { evbb.adj = null; renderEvbBill(); }
+    function evbAdjSet(i, k, v) { const l = evbb.adj && evbb.adj.lines[i]; if (!l) return; l[k] = k === 'name' ? String(v).slice(0, 160) : k === 'qty' ? Math.max(0, Number(v) || 0) : (Number(v) || 0); renderEvbBill(); }
+    function evbAdjDel(i) { if (!evbb.adj) return; evbb.adj.lines.splice(i, 1); renderEvbBill(); }
+    function evbAdjAdd(neg) { if (!evbb.adj) return; evbb.adj.lines.push({ name: neg ? 'Special price discount' : 'Additional charge', qty: 1, price: 0 }); renderEvbBill(); }
+    function evbRenderBillRows(e, lines, itemised) {
+      const row = l => `<div class="flex justify-between gap-3 py-1 border-b border-stone-100"><span class="min-w-0 break-words">${escHtml(l.name)}${Number(l.qty) !== 1 ? ` <span class="text-slate-400">× ${Number(l.qty)}</span>` : ''}</span><span class="font-mono shrink-0">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span></div>`;
+      if (!evbb.adj) return lines.map(row).join('');
+      return lines.map((l, i) => `<div class="py-1.5 border-b border-stone-100 grid grid-cols-12 gap-1.5 items-center">
+          <input type="text" value="${escHtml(l.name)}" onchange="evbAdjSet(${i},'name',this.value)" class="col-span-12 sm:col-span-5 px-2 py-1.5 rounded-lg border border-stone-300" />
+          <input type="number" step="any" value="${Number(l.qty)}" onchange="evbAdjSet(${i},'qty',this.value)" class="col-span-3 sm:col-span-2 px-2 py-1.5 rounded-lg border border-stone-300 font-mono text-right" aria-label="Quantity" />
+          <input type="number" step="any" value="${Number(l.price)}" onchange="evbAdjSet(${i},'price',this.value)" class="col-span-5 sm:col-span-3 px-2 py-1.5 rounded-lg border border-stone-300 font-mono text-right" aria-label="Price" />
+          <span class="col-span-3 sm:col-span-1 font-mono text-right text-[11px]">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span>
+          <button type="button" onclick="evbAdjDel(${i})" class="col-span-1 text-rose-700 font-bold" aria-label="Remove line">✕</button></div>`).join('');
     }
     function renderEvbBill() {
       const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
       const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
-      const lines = e.bill && e.bill.lines.length ? e.bill.lines : [{ name: `${e.occasion || 'Event'} ${e.id}`, qty: 1, price: e.total }];
+      const lines = evbLinesOf(e);
       const itemised = Boolean(e.bill && e.bill.lines.length);
-      const total = scR2(e.total), deps = evbDeposits(e), depAmt = scR2(deps.filter(d => evbb.dep.has(d.id)).reduce((t, d) => t + d.amount, 0)), bal = scR2(total - depAmt);
+      const total = evbTotalOf(e), deps = evbDeposits(e), depAmt = scR2(deps.filter(d => evbb.dep.has(d.id)).reduce((t, d) => t + d.amount, 0)), bal = scR2(total - depAmt);
       const sum = scR2(lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
       document.getElementById('evbb-sub').textContent = `${e.occasion || 'Event'} · ${who} · ${e.id}`;
       const row = l => `<div class="flex justify-between gap-3 py-1 border-b border-stone-100"><span class="min-w-0 break-words">${escHtml(l.name)}${Number(l.qty) !== 1 ? ` <span class="text-slate-400">× ${Number(l.qty)}</span>` : ''}</span><span class="font-mono shrink-0">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span></div>`;
       const modeBtn = (m, t) => `<button type="button" onclick="evbb.mode='${m}';renderEvbBill()" class="flex-1 px-3 py-2.5 rounded-xl font-extrabold border ${evbb.mode === m ? 'bg-emerald-900 text-white border-emerald-900' : 'bg-white text-slate-700 border-stone-300'}">${t}</button>`;
       box.innerHTML = `
         ${itemised ? '' : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">This quotation has not sent its itemised bill yet, so the sale will be one line. To post it itemised, open the quotation in the Events Builder and press Save &amp; sync, then pull it up again.</div>'}
-        <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Bill</div>${lines.map(row).join('')}
-          <div class="flex justify-between pt-1.5 font-extrabold text-sm"><span>Total</span><span class="font-mono">${formatPHP(total)}</span></div>
-          ${itemised && Math.abs(sum - total) > 0.05 ? `<p class="mt-1 text-rose-700 font-semibold">The lines add up to ${formatPHP(sum)}, not ${formatPHP(total)}. Save the quotation again in the Events Builder before billing.</p>` : ''}</div>
+        <div class="rounded-xl border ${evbb.adj ? 'border-amber-400 bg-amber-50/40' : 'border-stone-200'} p-3"><div class="flex items-center justify-between mb-1"><span class="font-extrabold text-slate-700">${evbb.adj ? 'Bill: special price (editing)' : 'Bill'}</span>${evbb.adj ? `<button type="button" onclick="evbAdjCancel()" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold text-slate-700">Back to the quotation prices</button>` : `<button type="button" onclick="evbAdjStart()" class="px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 font-bold">Change prices (special price)</button>`}</span></div>${evbRenderBillRows(e, lines, itemised)}
+          ${evbb.adj ? `<div class="flex gap-2 py-2"><button type="button" onclick="evbAdjAdd(true)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a discount line</button><button type="button" onclick="evbAdjAdd(false)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a charge line</button></div><p class="text-[10px] text-slate-500">For a discount line, type the price as a minus number, for example -5000.</p><label class="block mt-1"><span class="block font-bold text-slate-700 mb-1">Why the price changed (required)</span><input type="text" value="${escHtml(evbb.adj.reason)}" onchange="evbb.adj.reason=this.value" placeholder="Example: special rate agreed by the owner" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>` : ''}
+          ${evbb.adj ? `<div class="flex justify-between pt-1.5 text-slate-600"><span>Quotation total</span><span class="font-mono">${formatPHP(scR2(e.total))}</span></div><div class="flex justify-between text-amber-900 font-bold"><span>Change</span><span class="font-mono">${formatPHP(scR2(total - e.total))}</span></div>` : ''}
+          <div class="flex justify-between pt-1.5 font-extrabold text-sm"><span>${evbb.adj ? 'Total to bill' : 'Total'}</span><span class="font-mono">${formatPHP(total)}</span></div>
+          ${itemised && !evbb.adj && Math.abs(sum - total) > 0.05 ? `<p class="mt-1 text-rose-700 font-semibold">The lines add up to ${formatPHP(sum)}, not ${formatPHP(total)}. Save the quotation again in the Events Builder before billing.</p>` : ''}</div>
         <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Money already received for this event</div>
           ${deps.length ? deps.map(d => `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${evbb.dep.has(d.id) ? 'checked' : ''} onchange="evbToggleDep('${d.id}')" class="w-4 h-4 accent-emerald-700" /><span class="min-w-0">${escHtml(d.basis)} · ${escHtml(prettyDay(d.date))}${d.method ? ' · ' + escHtml(d.method) : ''} <span class="text-slate-400">${d.id}${d.linked ? '' : ' · not tagged to this quotation'}</span></span></span><span class="font-mono font-bold shrink-0">${formatPHP(d.amount)}</span></label>`).join('') : '<p class="text-slate-500">Nothing held yet. Use Take reservation fee / downpayment on the board to record it.</p>'}
           <div class="flex justify-between pt-1.5 border-t border-stone-100 mt-1 font-bold"><span>Applied to this bill</span><span class="font-mono">${formatPHP(depAmt)}</span></div>
@@ -11608,7 +11628,9 @@ const eynsPush = (() => {
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
     function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
-      const mode = evbb.mode, total = scR2(e.total), acct = evbAccount(e);
+      const mode = evbb.mode, total = evbTotalOf(e), acct = evbAccount(e);
+      if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
+      if (evbb.adj && evbb.adj.lines.some(l => !String(l.name || '').trim())) { showToast('Every line needs a name.', 'warning'); return; }
       if (!(total > 0)) { showToast('The bill total is zero. Nothing to post.', 'warning'); return; }
       const deps = evbDeposits(e).filter(d => evbb.dep.has(d.id)), depAmt = scR2(deps.reduce((t, d) => t + d.amount, 0));
       if (depAmt > total + 0.004) { showToast('The deposits ticked are more than the bill. Untick one.', 'warning'); return; }
@@ -11621,7 +11643,7 @@ const eynsPush = (() => {
         let si = '';
         if (mode === 'fully_paid') { const r = await askSiNumber({ title: `Service Invoice for ${who}`, amount: total }); if (!r || !r.si) return; si = r.si; }
         showConfirmDialog(mode === 'fully_paid' ? 'Post as fully paid sale?' : 'Post as charge to A/R?',
-          `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}\nDeposits applied: ${formatPHP(depAmt)}\n${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt))} by ${evbb.method}\nService Invoice: ${si}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
+          `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}${evbb.adj ? ` (quotation ${formatPHP(scR2(e.total))}, special price: ${evbb.adj.reason.trim()})` : ''}\nDeposits applied: ${formatPHP(depAmt)}\n${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt))} by ${evbb.method}\nService Invoice: ${si}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
           () => evbSend(e, mode, who, si, deps, acct));
       };
       go();
@@ -11629,8 +11651,10 @@ const eynsPush = (() => {
     async function evbSend(e, mode, who, si, deps, acct) {
       const b = e.bill || {};
       const payload = {
-        doc_number: e.id, date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: scR2(e.total),
-        description: b.description || `${e.occasion || 'Event'}${e.client ? ' — ' + e.client : ''}`, lines: Array.isArray(b.lines) ? b.lines : [], room_amount: Number(b.roomAmount) || 0,
+        doc_number: e.id, date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: evbTotalOf(e),
+        description: b.description || `${e.occasion || 'Event'}${e.client ? ' — ' + e.client : ''}`, lines: evbb.adj ? evbb.adj.lines.map(l => ({ name: String(l.name).trim(), qty: Number(l.qty) || 0, price: scR2(l.price) })).filter(l => l.name && l.qty > 0) : (Array.isArray(b.lines) ? b.lines : []),
+        room_amount: evbb.adj ? scR2((Number(b.roomAmount) || 0) * Math.min(1, evbTotalOf(e) / Math.max(1, Number(e.total) || 1))) : (Number(b.roomAmount) || 0),
+        quote_total: scR2(e.total), adjust_reason: evbb.adj ? evbb.adj.reason.trim() : '',
         mode, payment_method: mode === 'fully_paid' ? evbb.method : '', cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS'
       };
       for (let attempt = 0; attempt < 3; attempt++) {
