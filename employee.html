@@ -191,6 +191,7 @@
       <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
       <button class="tab" id="tab-ros" onclick="showTab('ros')">Schedule</button>
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
+      <button class="tab" id="tab-clk" onclick="showTab('clk')">ID clock</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
@@ -263,6 +264,16 @@
     </div>
   </div>
 
+  <div class="wrap hidden" id="v-clk">
+    <div class="card">
+      <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">ID clock</b><span class="sp"></span><a class="btn" href="timeclock.html" target="_blank" rel="noopener" title="Open this page on the tablet at the entrance">Open the clock page</a><button class="btn pri" onclick="clkPair()">+ Add a clock</button></div>
+      <p class="note" style="margin:0 0 8px">Staff tap their ID on the tablet at the entrance. The first tap of a shift is IN and the next is OUT. The time is taken by the server, so changing the tablet's time changes nothing. Each week's time sheet fills Time in and Time out from these taps.</p>
+      <div id="clk-devices"></div>
+      <div class="bar" style="margin:16px 0 6px"><b style="font-size:15px">Taps</b><input type="date" id="clk-date" onchange="clkDate(this.value)"><button class="btn" onclick="clkDate(addDays($('clk-date').value, -1))">Previous day</button><button class="btn" onclick="clkDate(addDays($('clk-date').value, 1))">Next day</button><button class="btn" onclick="clkDate(localToday())">Today</button><span class="sp"></span><button class="btn" onclick="clkAddOpen()">+ Add a missed tap</button></div>
+      <div id="clk-taps"></div>
+    </div>
+  </div>
+
   <div class="wrap hidden" id="v-rec">
     <div class="card">
       <b>Salary records</b> <span class="note">Finalized weeks only. Each week belongs to the month it ends in.</span>
@@ -303,6 +314,7 @@
 <div id="bk-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(640px,100%)"><div id="bk-body"></div></div></div>
 <div id="rq-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(480px,100%)"><div id="rq-body"></div></div></div>
 <div id="pin-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(440px,100%)"><div id="pin-body"></div></div></div>
+<div id="clk-modal" class="tm-back hidden" style="z-index:86"><div class="tm-box" style="width:min(520px,100%)"><div id="clk-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -489,12 +501,92 @@ async function enterApp() {
   setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
 function showTab(t) {
-  ['pay', 'ros', 'emp', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
-  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', emp: 'Employees', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
+  ['pay', 'ros', 'emp', 'clk', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
   if (t === 'pay' && cur) schedCatchUpAll(false, false);   // a schedule edited on another tab shows up here
   if (t === 'mon') loadMonths();
+  if (t === 'clk') loadClock();
   if (t === 'rec') loadRecords();
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
+}
+// ============================================================ ID clock: taps on the entrance tablet, the pairing of tablets, and filling the time sheet from the taps
+let CLK = { date: '', devices: null, punches: null, err: '' };
+const clkT12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + (h < 12 ? ' AM' : ' PM'); };
+const CLK_OLD = 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.';
+async function loadClock() {
+  if (!CLK.date) CLK.date = localToday(); const dEl = $('clk-date'); if (dEl) dEl.value = CLK.date;
+  $('clk-taps').innerHTML = '<p class="note">Loading…</p>';
+  const [d, p] = await Promise.all([apiGet('clock_devices'), apiGet('punches', { from: CLK.date, to: CLK.date })]);
+  CLK.err = ''; CLK.devices = d && d.ok ? d.devices : null; CLK.punches = p && p.ok ? p.punches : null;
+  if (!(d && d.ok)) CLK.err = d && d.error === 'Unknown request.' ? CLK_OLD : ((d && d.error) || 'Could not load.');
+  clkRender();
+}
+function clkDate(v) { if (!v) return; CLK.date = v; loadClock(); }
+function clkRender() {
+  const dv = $('clk-devices'), tp = $('clk-taps'); if (!dv || !tp) return;
+  if (CLK.err) { dv.innerHTML = `<p class="note" style="color:#be123c">${esc(CLK.err)}</p>`; tp.innerHTML = ''; return; }
+  dv.innerHTML = (CLK.devices && CLK.devices.length)
+    ? `<table class="t"><tr><th>Clock</th><th>Status</th><th>Last used</th><th></th></tr>${CLK.devices.map(d => `<tr><td><b>${esc(d.name)}</b> <span class="note">${esc(d.id)}</span></td><td>${d.active ? '<b style="color:#047857">On</b>' : '<b style="color:#be123c">Off</b>'}</td><td class="note">${d.lastSeen ? esc(new Date(d.lastSeen).toLocaleString('en-PH')) : 'Never'}</td><td><button class="btn" onclick="clkDevOff('${esc(d.id)}', ${d.active ? 'false' : 'true'})">${d.active ? 'Turn off' : 'Turn on'}</button></td></tr>`).join('')}</table>`
+    : '<p class="note">No clock yet. Press <b>+ Add a clock</b>, then type the code it shows on the entrance tablet (open the clock page there).</p>';
+  const rows = (CLK.punches || []).slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  tp.innerHTML = rows.length
+    ? `<table class="t"><tr><th>Name</th><th>Tap</th><th>Time</th><th>How</th><th></th></tr>${rows.map(r => `<tr style="${r.void ? 'opacity:.5;text-decoration:line-through' : ''}"><td><b>${esc(r.name)}</b></td><td><b style="color:${r.kind === 'IN' ? '#047857' : '#b45309'}">${r.kind === 'IN' ? 'IN' : 'OUT'}</b></td><td>${esc(clkT12(r.time))}${r.date !== CLK.date ? ` <span class="note">${esc(fmtD(r.date))}</span>` : ''}${r.day && r.day !== r.date ? ` <span class="note">(shift of ${esc(fmtD(r.day))})</span>` : ''}</td><td class="note">${r.source === 'manual' ? 'Added by hand: ' + esc(r.note || '') : r.source === 'offline' ? 'Tapped with no internet' : 'ID card'}${r.void ? ' · voided: ' + esc(r.voidReason || '') : ''}</td><td>${r.void ? '' : `<button class="btn" onclick="clkVoid('${esc(r.id)}')">Void</button>`}</td></tr>`).join('')}</table>`
+    : '<p class="note">No taps on this day.</p>';
+}
+async function clkPair() {
+  const name = (prompt('Name this clock (for example: Front door tablet):') || '').trim(); if (!name) return;
+  const o = await api('clock_pair', { name });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? CLK_OLD : (o.error || 'Could not add the clock.'), true); return; }
+  const g = o.code.replace(/^(.{8})(.{4})(.{4})(.{4})$/, '$1-$2-$3-$4');
+  $('clk-body').innerHTML = `<h3 style="margin:0 0 6px">Pairing code for “${esc(o.name)}”</h3><p class="note">On the entrance tablet, open the clock page and type this code. <b>It is shown only once.</b> If you lose it, turn this clock off and add a new one.</p><div style="font:800 26px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;padding:14px;border:2px dashed #f59e0b;border-radius:10px;text-align:center;margin:10px 0;user-select:all">${esc(g)}</div><p class="note">Clock page: <b>${esc(new URL('timeclock.html', location.href).href)}</b></p><div class="bar" style="justify-content:flex-end"><button class="btn pri" onclick="$('clk-modal').classList.add('hidden'); loadClock()">Done</button></div>`;
+  $('clk-modal').classList.remove('hidden');
+}
+async function clkDevOff(id, active) {
+  if (!active && !confirm('Turn this clock off? Its tablet will stop taking taps.')) return;
+  const o = await api('clock_device_off', { id, active }); if (!o.ok) { toast(o.error || 'Could not change the clock.', true); return; } loadClock();
+}
+async function clkVoid(id) {
+  const r = (prompt('Cancel this tap. Reason (kept in the history):\n(for example: tapped by mistake, someone else tapped for her)') || '').trim(); if (!r) return;
+  const o = await api('punch_void', { id, reason: r }); if (!o.ok) { toast(o.error || 'Could not void the tap.', true); return; } toast('Tap voided.'); loadClock();
+}
+function clkAddOpen() {
+  const act = employees.filter(e => e.active && e.id);
+  $('clk-body').innerHTML = `<h3 style="margin:0 0 6px">Add a missed tap</h3><p class="note">Use this when someone forgot to tap. The reason is kept in the history.</p>
+    <div class="bar"><label>Employee <select id="ca-emp">${act.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></label></div>
+    <div class="bar"><label>Shift day <input type="date" id="ca-day" value="${esc(CLK.date)}"></label><label>Tap <select id="ca-kind"><option value="IN">IN</option><option value="OUT">OUT</option></select></label><label>Time <input type="time" id="ca-time"></label></div>
+    <div class="bar"><label>Date of the tap <input type="date" id="ca-date" value="${esc(CLK.date)}"></label><span class="note">Same as the shift day, except a tap after midnight (then it is the next date).</span></div>
+    <div class="bar"><label style="flex:1">Reason <input id="ca-why" style="width:100%" placeholder="for example: forgot to tap out, told by the manager"></label></div>
+    <div class="bar" style="justify-content:flex-end"><button class="btn" onclick="$('clk-modal').classList.add('hidden')">Cancel</button><button class="btn pri" onclick="clkAddSave()">Add the tap</button></div>`;
+  $('clk-modal').classList.remove('hidden');
+}
+async function clkAddSave() {
+  const day = $('ca-day').value, date = $('ca-date').value || day;
+  const o = await api('punch_add', { empId: $('ca-emp').value, day, date, kind: $('ca-kind').value, time: $('ca-time').value, reason: $('ca-why').value });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? CLK_OLD : (o.error || 'Could not add the tap.'), true); return; }
+  $('clk-modal').classList.add('hidden'); toast('Tap added.'); if (!$('v-clk').classList.contains('hidden')) loadClock();
+}
+/** Fills Time in and Time out of the open week from the taps. A time someone typed is never replaced; a time the clock filled earlier is refreshed (a later tap, a voided tap). */
+async function clkFill(manual) {
+  if (!cur || cur.status === 'Finalized') { if (manual) toast('This week is finalized.', true); return 0; }
+  const o = await apiGet('punches', { from: cur.start, to: addDays(cur.end, 1) }, manual === true);
+  if (!(o && o.ok)) { if (manual) toast(o && o.error === 'Unknown request.' ? CLK_OLD : ((o && o.error) || 'Could not read the ID clock.'), true); return 0; }
+  const by = {}; (o.punches || []).forEach(p => { if (p.void || !p.day) return; const k = p.empId + '|' + p.day; (by[k] = by[k] || []).push(p); });
+  let n = 0, noDuty = 0;
+  Object.keys(by).forEach(k => {
+    const [eid, day] = k.split('|'), j = (new Date(day + 'T00:00:00Z') - new Date(cur.start + 'T00:00:00Z')) / 86400000;
+    const l = cur.lines.find(z => z.empId === eid); if (!l || j < 0 || j > 6) return; const x = (l.inputs.days || [])[j];
+    const ps = by[k].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    if (!x || !x.c) { noDuty++; return; }
+    const first = ps.find(p => p.kind === 'IN'), last = ps.slice().reverse().find(p => p.kind === 'OUT');
+    let ch = false;
+    [['i', 'ci', first && first.time], ['o', 'co', last && last.time]].forEach(([f, m, v]) => {
+      if (!v) return; if (!x[f] || (x[m] && x[f] === x[m])) { if (x[f] !== v || x[m] !== v) { x[f] = v; x[m] = v; ch = true; } }
+    });
+    if (ch) { syncDays(l); n++; }
+  });
+  if (n) { dirty = true; stashDraft(); renderRun(); if (TM >= 0 && $('tm-modal') && !$('tm-modal').classList.contains('hidden')) renderTimes(); }
+  if (manual) toast(n ? `${n} day(s) filled from the ID clock.` + (noDuty ? ` ${noDuty} day(s) with taps have no duty in the Schedule.` : '') : 'Nothing new to fill from the ID clock.' + (noDuty ? ` ${noDuty} day(s) with taps have no duty in the Schedule.` : ''));
+  return n;
 }
 window.addEventListener('beforeunload', e => { if (dirty || empUnsaved() || CT_DIRTY || outCount()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -653,7 +745,7 @@ let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
-  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th>ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
   updateEmpBar();
@@ -682,7 +774,7 @@ function empRow(e, i) {
   const c = k => `<td class="more"><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
@@ -794,6 +886,7 @@ async function openRun(id) {
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
   const fixed = cur.status === 'Finalized' ? 0 : schedCatchUpAll(false, false); if (fixed) $('pay-msg').innerHTML = `<div class="ok">${fixed} missing shift(s) or rate(s) were filled in from the Schedule and the Employees tab.</div>`;
+  if (cur.status !== 'Finalized') { const f2 = await clkFill(false); if (f2) $('pay-msg').innerHTML += `<div class="ok">${f2} day(s) of Time in and Time out were filled from the ID clock.</div>`; }
 }
 const OT_MIN = 3, OT_DIV = 9, OT_MULT = 1.25, OT_MULT_OLD = 1.3, OT_HRS = 9, OT_PREM = 1.25;   // overtime: from 3 hours after the shift; hourly pay = day rate / 9, x1.25 only after 12 midnight (weeks finalized before this rule keep x1.3 on every hour)
 /** Overtime needs the admin: each day with 3 or more overtime hours is approved or declined in the approval window, with the admin's PIN.
@@ -1310,12 +1403,12 @@ function renderTimes(soft) {
     const src = t0.ch ? `<div class="note" style="color:#b45309;max-width:170px">${esc(changeNote(t0.ch))}</div>` : '';
     const dutyCell = d.c ? `<b>${DUTY[d.c]}</b> <span style="color:#334155">${shiftLabel(d)}</span>${src}${diffNote}${two ? '<div style="margin-top:6px;padding:6px 8px;border:1px dashed #94a3b8;border-radius:8px;display:flex;flex-direction:column;gap:5px;align-items:flex-start;white-space:normal;min-width:190px"><span class="note"><b>2nd shift</b> (right after the first)</span>' + sel('c2', [['', 'No 2nd shift']].concat(duties), d.c2) + shiftBox('tmSet', j, d, '2', dis) + '</div>' : ''}` : `<span class="note">Off${t0.absent ? ': approved absence' : ''}</span>${t0.ch ? `<div class="note" style="color:#b45309;max-width:200px;white-space:normal">${esc(changeNote(t0.ch))}</div>` : ''}`;
     return `<tr><td style="white-space:nowrap"><b>${dow(days[j])}</b> ${fmtD(days[j])}${d.n && !t0.ch ? '<div class="note" style="color:#b45309;max-width:150px;white-space:normal">' + esc(d.n) + '</div>' : ''}</td><td style="${two ? 'white-space:normal;min-width:210px' : 'white-space:nowrap'}">${dutyCell}</td>
-      <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.i) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'i',this.value)"></td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.o) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'o',this.value)"></td>
+      <td><input type="time" ${dis} value="${esc(d.i)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.i) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'i',this.value)">${d.ci && d.ci === d.i ? '<div class="note" style="color:#0f766e">from ID clock</div>' : ''}</td><td><input type="time" ${dis} value="${esc(d.o)}" ${d.c ? '' : 'disabled'} ${d.c && !fin && toMin(d.o) == null ? 'style="background:#fde8ea"' : ''} onchange="tmSet(${j},'o',this.value)">${d.co && d.co === d.o ? '<div class="note" style="color:#0f766e">from ID clock</div>' : ''}</td>
       <td id="tm-res-${j}" style="min-width:200px">${res}</td><td style="white-space:nowrap">${d.c && !d.c2 && !fin ? '<button class="btn" style="padding:2px 8px;margin-right:4px" title="Use only when this person really worked a second shift that day, for example event prep and then the event" onclick="tmSecond(' + j + ')">+ 2nd shift</button>' : ''}${!fin ? `<button class="btn" style="padding:2px 8px;white-space:nowrap" title="Absent, a different shift, or an extra day: approved by a manager in the Schedule" onclick="openChange('${esc(l.empId)}','${days[j]}')">Change in Schedule</button>` : ''}</td></tr>`;
   }).join('');
   const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced), underMin = wk.reduce((a, d) => a + d.earlyMin, 0), underHrs = wk.reduce((a, d) => a + d.underHrs, 0);
   const full = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span></p>
+    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span> ${!fin ? '<button class="btn" style="padding:2px 8px" title="Fill empty Time in and Time out from the taps on the ID clock" onclick="clkFill(true)">Fill from ID clock</button>' : ''}</p>
     <div id="tm-flags">${!fin && missingTimes(x).length ? `<div class="warn"><b>${missingTimes(x).length} day(s) still need Time in and Time out:</b> ${missingTimes(x).map(j => dow(days[j])).join(', ')}. The week cannot be finalized until they are filled in. If the person did not work, press <b>Change in Schedule</b> on that day.</div>` : ''}${!fin && otPending(x).length ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>Overtime is waiting for the admin's approval</b> (${otPending(x).map(j => dow(days[j])).join(', ')}).</span><button class="btn" onclick="openOtApproval(TM)">Approve OT</button></div>` : ''}</div>
     <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours. After the shift it counts only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). On an <b>event</b> day, coming in before the shift counts per whole hour with no minimum (an event shift of 6am, in at 12am = 6 hrs; in at 4:30am = 1 hr), and it also needs the admin's approval. On any other duty, coming in early is not overtime. It is always paid at the person's regular day rate ÷ 9 × 1.25 per hour, also on event and styling days. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
