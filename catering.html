@@ -1720,6 +1720,7 @@
       const [posAccountName, setPosAccountName] = useState(() => draft.posAccountName || '');
       const [eventPosting, setEventPosting] = useState(() => draft.eventPosting || null);
       const [specialPrice, setSpecialPrice] = useState(() => draft.specialPrice || null);   // {total, reason, by, at, listAtSet}: the price agreed with the client ("Anna's Price"), set before billing
+      const [hideBreakdown, setHideBreakdown] = useState(() => draft.hideBreakdown === true);   // print only the agreed total: no unit rates, amounts or subtotals
       const [specialSlots, setSpecialSlots] = useState(() => draft.specialSlots || {});   // Multi-Events: Anna's Special Price per event, keyed '<day>__<meal slot>' or '<day>__Services'
       const specialSaveRef = useRef(null);
       const [eventClose, setEventClose] = useState(() => draft.eventClose || null);
@@ -1944,7 +1945,7 @@
             seminarDayMealsMap, seminarSlotTimes, seminarDayDates, dayPaxOverrides,
             selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
             selectedServiceLines, roomBookingsMap,
-            discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots,
+            discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots, hideBreakdown,
             poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, eventClose, quoteHistory
           };
           localStorage.setItem(STORAGE_KEYS.ACTIVE_DRAFT, JSON.stringify(snapshot));
@@ -1959,7 +1960,7 @@
         seminarDayMealsMap, seminarSlotTimes, seminarDayDates, dayPaxOverrides,
         selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
         selectedServiceLines, roomBookingsMap,
-        discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots,
+        discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots, hideBreakdown,
         poNumber, poApprovedBudget, poNotes, beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId, posAccountName, posContactId, resMode, resFee, eventPosting, eventClose, quoteHistory
       ]);
 
@@ -2428,6 +2429,7 @@
         setDiscountAmount(0);
         setSpecialPrice(null);
         setSpecialSlots({});
+        setHideBreakdown(false);
         setTaxRatePercent(0);
         setPayments([]);
         setPosAccountId('');
@@ -3257,8 +3259,8 @@
         const depositRefundExcess = depositMode === 'deduct' ? Math.max(0, deposit - netBeforeDeposit) : 0;
         const listTotal = cur.total;
         const listBeforeAnna = pipe(baseSubtotal).total;
-        // A single agreed total (non Multi-Event quotes) replaces the total the items add up to. The difference shows as its own line.
-        const hasSpecial = bookingCategory !== 'seminar' && Boolean(specialPrice) && Number.isFinite(Number(specialPrice.total)) && Number(specialPrice.total) >= 0;
+        // A single agreed total replaces the total the items add up to. The difference shows as its own line.
+        const hasSpecial = Boolean(specialPrice) && Number.isFinite(Number(specialPrice.total)) && Number(specialPrice.total) >= 0;
         const grandTotal = hasSpecial ? r2(Number(specialPrice.total)) : listTotal;
         const specialAdj = hasSpecial ? r2(grandTotal - listTotal) : 0;
         const totalPaid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -3946,7 +3948,7 @@
             if (!cur) { showToast('That is the same as the items total. Nothing changed.'); return; }
             delete next[g.key]; remove = true; text = `Anna's Special Price removed for ${g.label} (back to ${formatCurrency(g.list)}). ${reason}`;
           } else {
-            next[g.key] = { total: amt, reason, by: (authUser && authUser.name) || '', at: new Date().toISOString(), listAtSet: g.list };
+            next[g.key] = { total: amt, reason, by: (authUser && authUser.name) || '', at: new Date().toISOString(), listAtSet: g.list, hide: !!(cur && cur.hide) };
             text = `Anna's Special Price for ${g.label}: ${formatCurrency(amt)} instead of ${formatCurrency(g.list)}. Reason: ${reason}`;
           }
         }
@@ -3954,13 +3956,19 @@
         setSpecialSlots(next);
       };
 
+      // Multi-Events: an event can print its items without prices and show only its agreed price.
+      const handleToggleSlotHide = (g, on) => {
+        const cur = slotSpecialOf(g.key); if (!cur) return;
+        specialSaveRef.current = { hist: addHistory('print-option', `${g.label}: the SOA and quotation ${on ? 'show only the agreed price (no item prices).' : 'show the item prices again.'}`), msg: on ? `${g.label} now shows only its agreed price.` : `${g.label} shows its item prices again.` };
+        setSpecialSlots({ ...(specialSlots || {}), [g.key]: { ...cur, hide: !!on } });
+      };
       // The same panel in Pricing & Terms and in the Billing tab. Multi-Events: one row per event. Everything else: one agreed total.
       const renderAnnaPanel = testId => (
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5" data-testid={testId}>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-amber-950">★ Anna's Special Price</span>
             {bookingCategory === 'seminar'
-              ? <span className="text-[11px] font-bold text-amber-900">{totals.slotCount > 0 ? `${totals.slotCount} event${totals.slotCount === 1 ? '' : 's'} · ${totals.slotAdj < 0 ? '−' : '+'}${formatCurrency(Math.abs(totals.slotAdj))}` : 'none yet'}</span>
+              ? <span className="text-[11px] font-extrabold text-amber-950">{specialPrice && totals.specialAdj !== 0 ? `Agreed total ${formatCurrency(totals.grandTotal)}${totals.slotCount > 0 ? ` · ${totals.slotCount} event price${totals.slotCount === 1 ? '' : 's'}` : ''} · ${totals.specialAdj < 0 ? 'discount given' : 'added'} ${formatCurrency(Math.abs((totals.listBeforeAnna || 0) - totals.grandTotal))}` : totals.slotCount > 0 ? `${totals.slotCount} event${totals.slotCount === 1 ? '' : 's'} · ${totals.slotAdj < 0 ? 'discount given' : 'added'} ${formatCurrency(Math.abs(totals.slotAdj))}${totals.listBeforeAnna > 0 && totals.slotAdj < 0 ? ` (${(Math.abs(totals.slotAdj) / totals.listBeforeAnna * 100).toFixed(1)}% of the quote)` : ''}` : 'none yet'}</span>
               : <span className="font-mono text-xs font-extrabold text-amber-950">{specialPrice && totals.specialAdj !== 0 ? formatCurrency(totals.grandTotal) : `Items ${formatCurrency(totals.listTotal)}`}</span>}
           </div>
           {bookingCategory === 'seminar' ? (
@@ -3977,23 +3985,26 @@
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1 pl-3 border-t border-amber-200 text-[11px]" data-slot={g.key}>
                     <span className="font-bold text-amber-950 min-w-[9rem]">{g.label}</span>
                     {o ? (
-                      <span className="text-amber-950"><span className="line-through opacity-70">{formatCurrency(g.list)}</span> → <span className="font-mono font-extrabold">{formatCurrency(o.total)}</span> <span className="opacity-80">({o.reason})</span></span>
+                      <span className="text-amber-950"><span className="line-through opacity-70">{formatCurrency(g.list)}</span> → <span className="font-mono font-extrabold">{formatCurrency(o.total)}</span> <span className="font-extrabold">{Number(o.total) < g.list ? `discount ${formatCurrency(g.list - Number(o.total))}${g.list > 0 ? ` (${((g.list - Number(o.total)) / g.list * 100).toFixed(1)}%)` : ''}` : `added ${formatCurrency(Number(o.total) - g.list)}`}</span> <span className="opacity-80">({o.reason})</span></span>
                     ) : (
                       <span className="font-mono text-amber-900/80">{formatCurrency(g.list)}</span>
                     )}
                     <button type="button" onClick={() => handleSetSlotPrice(g, false)} className="font-extrabold underline text-amber-950">{o ? 'Change' : "Set Anna's price"}</button>
                     {o && <button type="button" onClick={() => handleSetSlotPrice(g, true)} className="font-bold underline text-red-700">Remove</button>}
+                    {o && <label className="flex items-center gap-1 font-bold text-amber-950 cursor-pointer" data-testid="slot-hide"><input type="checkbox" checked={!!o.hide} onChange={e => handleToggleSlotHide(g, e.target.checked)} />Show only this price on the SOA</label>}
                     {stale && <span className="font-bold text-red-700">Items changed (were {formatCurrency(o.listAtSet)}). Check the price.</span>}
                   </div>
                   </React.Fragment>
                 );
               })}
             </div>
-          ) : (
+          ) : null}
+          {bookingCategory === 'seminar' && <div className="pt-1.5 mt-1 border-t-2 border-amber-300 text-[11px] font-extrabold text-amber-950">Agreed total for the whole quote <span className="font-normal">(instead of adding the events up)</span></div>}
+          {(
             <>
               <div className="text-[11px] text-amber-900/85">
                 {specialPrice && totals.specialAdj !== 0
-                  ? `Items add up to ${formatCurrency(totals.listTotal)}; the client pays ${formatCurrency(totals.grandTotal)} (${totals.specialAdj < 0 ? 'less' : 'more'} ${formatCurrency(Math.abs(totals.specialAdj))}). Reason: ${specialPrice.reason}${specialPrice.by ? ` (${specialPrice.by})` : ''}.`
+                  ? `Items add up to ${formatCurrency(totals.listTotal)}; the client pays ${formatCurrency(totals.grandTotal)} (${totals.specialAdj < 0 ? 'discount given' : 'added'} ${formatCurrency(Math.abs(totals.specialAdj))}${totals.specialAdj < 0 && totals.listTotal > 0 ? `, ${(Math.abs(totals.specialAdj) / totals.listTotal * 100).toFixed(1)}%` : ''}). Reason: ${specialPrice.reason}${specialPrice.by ? ` (${specialPrice.by})` : ''}.`
                   : 'Use this when the price agreed with the client is not the total of the items. It shows on the quotation and the SOA as one line, and the POS bills this price.'}
               </div>
               {specialPrice && totals.specialAdj !== 0 && Math.abs((Number(specialPrice.listAtSet) || 0) - totals.listTotal) > 0.005 && <div className="text-[11px] font-bold text-red-700">The items changed since this price was set (they were {formatCurrency(specialPrice.listAtSet)}). Check that the price is still right.</div>}
@@ -4003,8 +4014,111 @@
               </div>
             </>
           )}
+          {bookingCategory !== 'rental' && (
+            <label className="flex items-start gap-2 pt-2 mt-1 border-t border-amber-200 text-[11px] text-amber-950 cursor-pointer" data-testid="hide-breakdown">
+              <input type="checkbox" className="mt-0.5" checked={hideBreakdown} onChange={e => { const on = e.target.checked; specialSaveRef.current = { hist: addHistory('print-option', on ? 'SOA and quotation set to show only the agreed total (no price breakdown).' : 'SOA and quotation set to show the full price breakdown.'), msg: on ? 'The SOA and quotation now show only the agreed total.' : 'The SOA and quotation show the full price breakdown again.' }; setHideBreakdown(on); }} />
+              <span><span className="font-extrabold">Show only the agreed total on the SOA and quotation</span><br /><span className="text-amber-900/80">The client sees what is included and one total. No unit rates, amounts, subtotals or discount lines.</span></span>
+            </label>
+          )}
         </div>
       );
+
+      // The printout without any prices: what is included, then one agreed total (the totals box below it is simplified too).
+      const lumpOn = hideBreakdown && bookingCategory !== 'rental';
+      const renderLumpTable = () => {
+        const R = [];
+        const bar = (k, d) => R.push(
+          <tr key={k} style={{ breakInside: 'avoid' }}>
+            <td colSpan={2} className="py-2.5 px-3 bg-espresso-950 text-gold-300 border-l-[6px] border-gold-500">
+              <div className="text-sm font-extrabold uppercase tracking-widest">{d.title}</div>
+              {d.sub && <div className="text-[11px] font-bold tracking-wide opacity-90">{d.sub}</div>}
+            </td>
+          </tr>
+        );
+        const band = (k, t) => R.push(<tr key={k} style={{ breakInside: 'avoid' }}><td colSpan={2} className="py-1 px-3 bg-cream-100 text-espresso-900 text-[10px] font-extrabold uppercase tracking-wider border-b border-cream-200 border-l-4 border-l-gold-500">{t}</td></tr>);
+        const item = (k, name, note, qty, indent) => R.push(
+          <tr key={k} style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
+            <td className={indent ? 'py-1.5 pl-6 pr-3' : 'py-2 px-3'}>
+              <div className="font-semibold text-espresso-950">{name}</div>
+              {note ? <div className="text-[10px] text-espresso-800/70">{note}</div> : null}
+            </td>
+            <td className="py-1.5 px-3 text-right font-mono align-top">{qty}</td>
+          </tr>
+        );
+        const menuQty = l => `${l.effectivePax} pax${l.activeDays > 1 ? ` × ${l.activeDays}d` : ''}`;
+        const svcQty = l => (l.billingType === 'per_pax' ? `${l.dayPax} pax` : l.qty);
+        if (showPackageStep && (packageBreakdown.total > 0 || isTieredAllInclusivePackage(selectedPackage.id))) {
+          R.push(
+            <tr key="pkg" style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
+              <td className="py-2.5 px-3">
+                <div className="font-bold text-espresso-950">{selectedPackage.name}</div>
+                {showInclusionsOnPrint && selectedPackage.id !== 'from_scratch' && (
+                  <ul className="mt-1.5 text-[10px] text-espresso-900 list-disc pl-4 space-y-0.5">{effectivePackageInclusions.map((inc, i) => <li key={i}>{inc}</li>)}</ul>
+                )}
+                {isTieredAllInclusivePackage(selectedPackage.id) && selectedPackage.foodIncluded && !packageBreakdown.isCustomReplaced && (
+                  <div className="mt-2 p-2 rounded-lg bg-cream-50 border border-cream-200 text-[10px]">
+                    <div className="font-extrabold text-espresso-950">{packageBreakdown.buffetPlan.name} — Detailed Dishes:</div>
+                    <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-espresso-900">{packageBreakdown.buffetPlan.dishes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                  </div>
+                )}
+              </td>
+              <td className="py-2.5 px-3 text-right font-mono align-top">{isTieredAllInclusivePackage(selectedPackage.id) ? `${paxCount} pax` : '1 lot'}</td>
+            </tr>
+          );
+        }
+        if (bookingCategory === 'packed_meals') {
+          [...computedPackedMealsSummary.batches].sort((x, y) => String(x.date).localeCompare(String(y.date)) || (Number(x.day) || 1) - (Number(y.day) || 1)).forEach((b, bi, arr) => {
+            if (bi === 0 || arr[bi - 1].date !== b.date) bar(`pd${b.id}`, { title: fullDateLabel(b.date) + (packedTotalDays > 1 && b.day ? ` · Day ${b.day}` : '') });
+            R.push(
+              <tr key={b.id} style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
+                <td className="py-2.5 px-3">
+                  <div className="font-bold text-espresso-950">{String(b.displayTitle || '').replace(/^Day \d+\s*[—-]\s*/, '')}</div>
+                  <div className="text-[10px] text-espresso-800">Delivery time: <strong>{b.time || 'TBD'}</strong></div>
+                  {b.dishes && b.dishes.length > 0 && <ul className="mt-1 text-[10px] text-espresso-900 list-disc pl-4 space-y-0.5">{b.dishes.map((d, i) => <li key={i}><strong>[{d.category}]</strong> {d.name}</li>)}</ul>}
+                  {b.boxInclusions && <div className="text-[10px] text-espresso-800/80 mt-0.5"><strong>Packaging:</strong> {b.boxInclusions}</div>}
+                  {b.notes && <div className="text-[10px] text-amber-900 font-semibold mt-0.5"><strong>Note:</strong> {b.notes}</div>}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono align-top">{b.packs} packs</td>
+              </tr>
+            );
+          });
+        } else if (bookingCategory === 'seminar') {
+          const dayNums = Array.from(new Set([...computedMenuSummary.lines.map(l => l.day), ...computedServiceLines.map(l => l.day)])).sort((x, y) => x - y);
+          dayNums.forEach(d => {
+            if (d !== dayNums[0]) R.push(<tr key={`gap${d}`} aria-hidden="true"><td colSpan={2} className="h-4"></td></tr>);
+            bar(`d${d}`, { title: `Day ${d}`, sub: `${fullDateLabel(getSeminarDateForDay(d))} · ${getPaxForDay(d)} pax` });
+            let lastSlot = null;
+            computedMenuSummary.lines.filter(l => l.day === d).sort((x, y) => mealOrder(x.mealSlot || 'Lunch') - mealOrder(y.mealSlot || 'Lunch')).forEach(l => {
+              const slot = l.mealSlot || 'Lunch';
+              if (slot !== lastSlot) { const t = seminarSlotTimes[`${d}__${slot}`] || MEAL_PERIOD_OPTIONS.find(m => m.id === slot)?.defaultTime || ''; band(`m${d}${slot}`, `${slot}${t ? ` · ${t}` : ''}`); lastSlot = slot; }
+              item(l.key, l.name, `${l.category}${l.isCustomVipPax ? ` • Custom VIP Allocation (${l.effectivePax} pax)` : ''}${l.activeDays > 1 ? ` • Repeats All ${l.activeDays} Days` : ''}`, menuQty(l), true);
+            });
+            const sv = computedServiceLines.filter(l => l.day === d);
+            if (sv.length) { band(`sv${d}`, 'Services & Rentals'); sv.forEach(l => item(l.key, l.name, l.subcategory, svcQty(l), true)); }
+          });
+        } else {
+          computedMenuSummary.lines.forEach(l => item(l.key, l.name, `${l.category}${l.isCustomVipPax ? ` • Custom VIP Allocation (${l.effectivePax} pax)` : ''}${l.activeDays > 1 ? ` • Repeats All ${l.activeDays} Days` : ''}`, menuQty(l), false));
+          (isMultiDay ? [...computedServiceLines].sort((a, b) => a.day - b.day) : computedServiceLines).forEach((l, li, arr) => {
+            if (isMultiDay && (li === 0 || arr[li - 1].day !== l.day)) bar(`sd${l.day}`, { title: `${fullDateLabel(serviceDateForDay(l.day))}${serviceTotalDays > 1 ? ` · Day ${l.day}` : ''} — Add-Ons & Services` });
+            item(l.key, l.name, l.subcategory, svcQty(l), isMultiDay);
+          });
+        }
+        selectedRoomsList.forEach((r, ri, arr) => {
+          if (ri === 0 || arr[ri - 1].checkIn !== r.checkIn) bar(`rc${r.checkIn}`, { title: `Hotel Check-In · ${fullDateLabel(r.checkIn)}` });
+          item(r.id, `${r.roomNo} — ${r.type}`, `Check-out: ${weekdayShort(r.checkOut)}, ${formatPrettyDate(r.checkOut)}${r.notes ? ` · ${r.notes}` : ''}${r.inclusions ? ` · Inclusions: ${r.inclusions}` : ''}`, `${r.nights} nt(s)`, true);
+        });
+        return (
+          <table className="w-full mt-4 text-xs border-collapse" data-testid="lump-table">
+            <thead>
+              <tr className="bg-espresso-950 text-gold-300 text-left">
+                <th className="py-2 px-3 rounded-tl-lg">What is included</th>
+                <th className="py-2 px-3 text-right rounded-tr-lg">Qty / Pax</th>
+              </tr>
+            </thead>
+            <tbody>{R}</tbody>
+          </table>
+        );
+      };
 
       // Save the quote right after the price changes, so the POS and the other devices see the new price.
       useEffect(() => {
@@ -4013,7 +4127,7 @@
         specialSaveRef.current = null;
         showToast(p.msg + (quoteStatus === 'Draft' ? ' Save the quote to keep it.' : ''));
         if (quoteStatus !== 'Draft') handleSaveCurrentQuoteToLog({ quoteHistory: p.hist });
-      }, [specialPrice, specialSlots]);
+      }, [specialPrice, specialSlots, hideBreakdown]);
 
       const handleVoidEventPosting = async () => {
         if (eventClose) { showToast('This event is closed. The owner must reopen it before the billing can be voided.'); return; }
@@ -4584,7 +4698,7 @@
           seminarDayMealsMap, seminarSlotTimes, seminarDayDates, dayPaxOverrides,
           selectedMenuLines, packedDefaultPax, packedTotalDays, packedMealBatches,
           selectedServiceLines, roomBookingsMap,
-          discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots,
+          discountLabel, discountAmount, taxRatePercent, payments, specialPrice, specialSlots, hideBreakdown,
           poNumber, poApprovedBudget, poNotes,
           postBill: (() => {   // the itemised bill the POS pulls up on its Events board
             const t = Math.round((Number(totals.grandTotal) || 0) * 100) / 100, bd = buildPostBreakdown(t);
@@ -4738,6 +4852,7 @@
         setResFee(Number(q.resFee) || 0);
         setEventPosting(asDuplicate ? null : q.eventPosting || null);
         setSpecialPrice(asDuplicate ? null : q.specialPrice || null);
+        setHideBreakdown(asDuplicate ? false : q.hideBreakdown === true);
         setSpecialSlots(asDuplicate ? {} : (q.specialSlots && typeof q.specialSlots === 'object' ? q.specialSlots : {}));
         setEventClose(asDuplicate ? null : q.eventClose || null);
         setQuoteHistory(asDuplicate ? [] : (Array.isArray(q.quoteHistory) ? q.quoteHistory : []));
@@ -4812,7 +4927,7 @@
           );
         }
         if (totals.discount > 0) lines.push(`• Less ${discountLabel}: -${formatCurrency(totals.discount)}`);
-        if (totals.slotCount > 0) lines.push(`• ★ Anna's Special Price on ${totals.slotCount} event(s): ${totals.slotAdj < 0 ? '-' : '+'}${formatCurrency(Math.abs(totals.slotAdj))}`);
+        if (totals.slotCount > 0) lines.push(`• ★ ${totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price (${totals.slotCount} event${totals.slotCount === 1 ? '' : 's'}): ${formatCurrency(Math.abs(totals.slotAdj))}`);
         if (totals.specialAdj !== 0) lines.push(`• ★ Anna's Special Price: ${totals.specialAdj < 0 ? '-' : '+'}${formatCurrency(Math.abs(totals.specialAdj))}`);
         if (totals.deposit > 0) {
           if (totals.depositMode === 'deduct') {
@@ -7873,6 +7988,7 @@
                         </div>
                       </div>
 
+                      {lumpOn ? renderLumpTable() : (
                       <table className="w-full mt-4 text-xs border-collapse">
                         <thead>
                           <tr className="bg-espresso-950 text-gold-300 text-left">
@@ -7984,9 +8100,16 @@
                                   </tr>
                                 );
                                 let lastSlot = null, slotSum = 0, dayGroups = 0, dayAdj = 0;
-                                const annaRow = (key, label, o) => (
+                                const hidKey = k => { const q = slotSpecialOf(k); return !!(q && q.hide); };   // this event shows only its agreed price
+                                const agreedRow = (key, label, o) => (
+                                  <tr key={key} style={{ breakInside: 'avoid' }} className="bg-cream-50">
+                                    <td colSpan={3} className="py-1 px-3 text-right text-[10px] font-extrabold uppercase tracking-wide text-espresso-900">Agreed price · {label}</td>
+                                    <td className="py-1 px-3 text-right font-mono font-extrabold text-espresso-950 border-t border-espresso-950/30">{formatCurrency(o.total)}</td>
+                                  </tr>
+                                );
+                                const annaRow = (key, label, o, listAmt) => (
                                   <tr key={key} style={{ breakInside: 'avoid' }} className="bg-amber-100">
-                                    <td colSpan={3} className="py-1 px-3 text-right text-[10px] font-extrabold uppercase tracking-wide text-amber-950 border-y border-amber-400">★ Anna's Special Price · {label}</td>
+                                    <td colSpan={3} className="py-1 px-3 text-right text-[10px] font-extrabold uppercase tracking-wide text-amber-950 border-y border-amber-400">★ Anna's Special Price · {label}{Number(listAmt) - Number(o.total) > 0.004 ? ` — you save ${formatCurrency(Number(listAmt) - Number(o.total))}` : ''}</td>
                                     <td className="py-1 px-3 text-right font-mono font-extrabold text-amber-950 border-y border-amber-400">{formatCurrency(o.total)}</td>
                                   </tr>
                                 );
@@ -7998,9 +8121,10 @@
                                 );
                                 const flushSlot = () => {
                                   if (lastSlot !== null) {
-                                    rows.push(subRow(`st${d}${lastSlot}`, `Subtotal · ${lastSlot}`, slotSum));
                                     const o = slotSpecialOf(`${d}__${lastSlot}`);
-                                    if (o) { rows.push(annaRow(`an${d}${lastSlot}`, lastSlot, o)); dayAdj += Number(o.total) - slotSum; }
+                                    if (o && o.hide) rows.push(agreedRow(`an${d}${lastSlot}`, lastSlot, o));
+                                    else rows.push(subRow(`st${d}${lastSlot}`, `Subtotal · ${lastSlot}`, slotSum));
+                                    if (o) { if (!o.hide) rows.push(annaRow(`an${d}${lastSlot}`, lastSlot, o, slotSum)); dayAdj += Number(o.total) - slotSum; }
                                     dayGroups++;
                                   }
                                   slotSum = 0;
@@ -8031,8 +8155,8 @@
                                         </div>
                                       </td>
                                       <td className="py-1.5 px-3 text-right font-mono">{line.effectivePax} pax{line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}</td>
-                                      <td className="py-1.5 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                                      <td className="py-1.5 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
+                                      <td className="py-1.5 px-3 text-right font-mono">{hidKey(`${d}__${line.mealSlot || 'Lunch'}`) ? '' : formatCurrency(line.price)}</td>
+                                      <td className="py-1.5 px-3 text-right font-mono font-bold">{hidKey(`${d}__${line.mealSlot || 'Lunch'}`) ? '' : formatCurrency(line.lineTotal)}</td>
                                     </tr>
                                   );
                                 });
@@ -8060,15 +8184,16 @@
                                             ? `${line.qty} × ${line.activeDays}d`
                                             : line.qty}
                                         </td>
-                                        <td className="py-1.5 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                                        <td className="py-1.5 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
+                                        <td className="py-1.5 px-3 text-right font-mono">{hidKey(`${d}__Services`) ? '' : formatCurrency(line.price)}</td>
+                                        <td className="py-1.5 px-3 text-right font-mono font-bold">{hidKey(`${d}__Services`) ? '' : formatCurrency(line.lineTotal)}</td>
                                       </tr>
                                     );
                                   });
                                   const svSum = dayServices.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0);
-                                  rows.push(subRow(`ssv${d}`, 'Subtotal · Services & Rentals', svSum));
                                   const so = slotSpecialOf(`${d}__Services`);
-                                  if (so) { rows.push(annaRow(`ansv${d}`, 'Services & Rentals', so)); dayAdj += Number(so.total) - svSum; }
+                                  if (so && so.hide) rows.push(agreedRow(`ansv${d}`, 'Services & Rentals', so));
+                                  else rows.push(subRow(`ssv${d}`, 'Subtotal · Services & Rentals', svSum));
+                                  if (so) { if (!so.hide) rows.push(annaRow(`ansv${d}`, 'Services & Rentals', so, svSum)); dayAdj += Number(so.total) - svSum; }
                                   dayGroups++;
                                 }
                                 rows.push(
@@ -8163,6 +8288,7 @@
                           ))}
                         </tbody>
                       </table>
+                      )}
 
                       {specialNotes.trim() && (
                         <div className="mt-3 p-2.5 rounded-xl bg-amber-50/70 border border-gold-400/40 text-[11px]">
@@ -8208,11 +8334,13 @@
                         </div>
 
                         <div className="col-span-5 space-y-1.5 text-xs bg-cream-50 p-3.5 rounded-xl border border-cream-200">
+                          {!lumpOn && (<>
                           <div className="flex justify-between"><span>Subtotal:</span><span className="font-mono font-bold">{formatCurrency(totals.subtotal)}</span></div>
                           {totals.discount > 0 && <div className="flex justify-between text-emerald-700"><span>{discountLabel}:</span><span className="font-mono font-bold">−{formatCurrency(totals.discount)}</span></div>}
                           {totals.taxAmount > 0 && <div className="flex justify-between"><span>VAT ({taxRatePercent}%):</span><span className="font-mono font-bold">{formatCurrency(totals.taxAmount)}</span></div>}
-                          {totals.slotCount > 0 && <div className="text-[10px] font-bold text-amber-900">★ Subtotal includes Anna's Special Price on {totals.slotCount} event{totals.slotCount === 1 ? '' : 's'} ({totals.slotAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.slotAdj))} from the listed amounts)</div>}
-                          {totals.specialAdj !== 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ Anna's Special Price:</span><span className="font-mono">{totals.specialAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.specialAdj))}</span></div>}
+                          {totals.slotCount > 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ {totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price ({totals.slotCount} event{totals.slotCount === 1 ? '' : 's'}):</span><span className="font-mono">{formatCurrency(Math.abs(totals.slotAdj))}</span></div>}
+                          {totals.specialAdj !== 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>{totals.specialAdj < 0 ? "★ You save with Anna's Special Price:" : "★ Anna's Special Price:"}</span><span className="font-mono">{totals.specialAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.specialAdj))}</span></div>}
+                          </>)}
                           {bookingCategory === 'rental' && totals.deposit > 0 && totals.depositMode === 'deduct' && (
                             <div className="flex justify-between text-emerald-700">
                               <span>Less: Security Deposit Applied:</span>
@@ -8225,7 +8353,7 @@
                                 ? totals.deposit > 0 && totals.depositMode === 'deduct'
                                   ? 'NET RENTAL BALANCE:'
                                   : 'TOTAL RENTAL FEE:'
-                                : 'GRAND TOTAL:'}
+                                : lumpOn ? 'AGREED TOTAL:' : 'GRAND TOTAL:'}
                             </span>
                             <span className="font-mono">{formatCurrency(totals.grandTotal)}</span>
                           </div>
