@@ -1859,7 +1859,7 @@
         const map = { client: num++ };
         if (showPackageStep) map.package = num++;
         if (showMenuStep) map.menu = num++;
-        if (bookingCategory !== 'seminar') map.services = num++;
+        map.services = num++;
         if (showRoomsStep) map.rooms = num++;
         map.payments = num++;
         map.terms = num++;
@@ -3741,11 +3741,14 @@
             <div className="space-y-1">
               <div className="text-[11px] text-amber-900/85">Pick the event (meal slot) that has a special price. Its price replaces that event's subtotal. The other events are not touched.</div>
               {slotGroups.length === 0 && <div className="text-[11px] text-amber-900/70">Add meals or services first.</div>}
-              {slotGroups.map(g => {
+              {slotGroups.map((g, gi) => {
                 const o = slotSpecialOf(g.key);
                 const stale = o && Math.abs((Number(o.listAtSet) || 0) - g.list) > 0.005;
+                const firstOfDay = gi === 0 || slotGroups[gi - 1].day !== g.day;
                 return (
-                  <div key={g.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1 border-t border-amber-200 text-[11px]" data-slot={g.key}>
+                  <React.Fragment key={g.key}>
+                  {firstOfDay && <div className="pt-2 text-[11px] font-extrabold uppercase tracking-widest text-amber-950 border-b-2 border-amber-400">Day {g.day} · {formatPrettyDate(getSeminarDateForDay(g.day))}</div>}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1 pl-3 border-t border-amber-200 text-[11px]" data-slot={g.key}>
                     <span className="font-bold text-amber-950 min-w-[9rem]">{g.label}</span>
                     {o ? (
                       <span className="text-amber-950"><span className="line-through opacity-70">{formatCurrency(g.list)}</span> → <span className="font-mono font-extrabold">{formatCurrency(o.total)}</span> <span className="opacity-80">({o.reason})</span></span>
@@ -3756,6 +3759,7 @@
                     {o && <button type="button" onClick={() => handleSetSlotPrice(g, true)} className="font-bold underline text-red-700">Remove</button>}
                     {stale && <span className="font-bold text-red-700">Items changed (were {formatCurrency(o.listAtSet)}). Check the price.</span>}
                   </div>
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -4732,7 +4736,7 @@
             </form>
           )}
 
-          {bookingCategory === 'packed_meals' && (
+          {(bookingCategory === 'packed_meals' || bookingCategory === 'seminar') && (
             <div className="sticky top-20 z-30 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur border border-gold-400/70 shadow-md space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-extrabold text-espresso-950">
@@ -7175,7 +7179,7 @@
 
                 <div className={wizKey === 'services' ? 'space-y-5 step-in' : 'hidden'}>
                 {/* STEP 4: EVENT SERVICES / RENTALS */}
-                {bookingCategory !== 'seminar' && (
+                {true && (
                   <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
                       <div>
@@ -7818,10 +7822,14 @@
                               dayNums.forEach(d => {
                                 const dayLines = computedMenuSummary.lines.filter(l => l.day === d).sort((x, y) => order(x.mealSlot || 'Lunch') - order(y.mealSlot || 'Lunch'));
                                 const dayServices = computedServiceLines.filter(l => l.day === d);
+                                const dayBase = dayLines.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0) + dayServices.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0);
+                                const dayAdjAll = slotGroups.filter(g => g.day === d).reduce((a, g) => { const o = slotSpecialOf(g.key); return o ? a + (Number(o.total) - g.list) : a; }, 0);
+                                if (d !== dayNums[0]) rows.push(<tr key={`gap${d}`} aria-hidden="true"><td colSpan={4} className="h-4"></td></tr>);
                                 rows.push(
                                   <tr key={`d${d}`} style={{ breakInside: 'avoid' }}>
-                                    <td colSpan={4} className="py-1.5 px-3 bg-espresso-950 text-gold-300 text-[11px] font-extrabold uppercase tracking-widest">
-                                      {fullDateLabel(getSeminarDateForDay(d))} &middot; Day {d} &middot; {getPaxForDay(d)} pax
+                                    <td colSpan={4} className="py-2.5 px-3 bg-espresso-950 text-gold-300 border-l-[6px] border-gold-500">
+                                      <div className="text-sm font-extrabold uppercase tracking-widest">Day {d}</div>
+                                      <div className="text-[11px] font-bold tracking-wide opacity-90">{fullDateLabel(getSeminarDateForDay(d))} &middot; {getPaxForDay(d)} pax</div>
                                     </td>
                                   </tr>
                                 );
@@ -7854,7 +7862,7 @@
                                     const t = seminarSlotTimes[`${d}__${slot}`] || MEAL_PERIOD_OPTIONS.find(m => m.id === slot)?.defaultTime || '';
                                     rows.push(
                                       <tr key={`m${d}${slot}`} style={{ breakInside: 'avoid' }}>
-                                        <td colSpan={4} className="py-1 px-3 bg-cream-100 text-espresso-900 text-[10px] font-extrabold uppercase tracking-wider border-b border-cream-200">
+                                        <td colSpan={4} className="py-1 px-3 bg-cream-100 text-espresso-900 text-[10px] font-extrabold uppercase tracking-wider border-b border-cream-200 border-l-4 border-l-gold-500">
                                           {slot}{t ? ` · ${t}` : ''}
                                         </td>
                                       </tr>
@@ -7882,7 +7890,7 @@
                                 if (dayServices.length > 0) {
                                   rows.push(
                                     <tr key={`sv${d}`} style={{ breakInside: 'avoid' }}>
-                                      <td colSpan={4} className="py-1 px-3 bg-cream-100 text-espresso-900 text-[10px] font-extrabold uppercase tracking-wider border-b border-cream-200">Services &amp; Rentals</td>
+                                      <td colSpan={4} className="py-1 px-3 bg-cream-100 text-espresso-900 text-[10px] font-extrabold uppercase tracking-wider border-b border-cream-200 border-l-4 border-l-gold-500">Services &amp; Rentals</td>
                                     </tr>
                                   );
                                   dayServices.forEach(line => {
@@ -7913,7 +7921,12 @@
                                   if (so) { rows.push(annaRow(`ansv${d}`, 'Services & Rentals', so)); dayAdj += Number(so.total) - svSum; }
                                   dayGroups++;
                                 }
-                                if (dayGroups > 1) rows.push(subRow(`dt${d}`, `Day ${d} total`, dayLines.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0) + dayServices.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0) + dayAdj));
+                                rows.push(
+                                  <tr key={`dt${d}`} style={{ breakInside: 'avoid' }}>
+                                    <td colSpan={3} className="py-1.5 px-3 text-right text-[11px] font-extrabold uppercase tracking-widest text-espresso-950 border-t-2 border-espresso-950">Day {d} total{dayGroups > 1 ? ` (${dayGroups} events)` : ''}</td>
+                                    <td className="py-1.5 px-3 text-right font-mono font-extrabold text-espresso-950 border-t-2 border-espresso-950">{formatCurrency(dayBase + dayAdj)}</td>
+                                  </tr>
+                                );
                               });
                               return rows;
                             })()}
