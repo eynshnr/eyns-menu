@@ -4985,6 +4985,30 @@
         }
       };
 
+      // Copies the printout as a picture, so it can be pasted straight into Messenger, Viber or an email. Falls back to downloading a PNG where the browser cannot copy pictures.
+      const handleCopyImage = async () => {
+        if (!printRef.current || typeof html2canvas === 'undefined') { showToast('Export engine loading, try again in a second.'); return; }
+        const canWrite = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+        const makeBlob = () => html2canvas(printRef.current, { scale: 2, useCORS: true, logging: false, backgroundColor: '#FFFFFF' })
+          .then(canvas => new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('no image'))), 'image/png')));
+        try {
+          showToast('Making the picture…');
+          if (canWrite) {
+            // the picture is handed over as a promise so Safari still counts it as part of the tap
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': makeBlob() })]);
+            showToast('Picture copied. Paste it into Messenger, Viber or an email.');
+            return;
+          }
+          const blob = await makeBlob(); const link = document.createElement('a');
+          const safeClient = (clientName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
+          link.download = `${docNumber}_${safeClient}${previewMode === 'beo' ? `_BEO_${beoTeam.toUpperCase()}` : ''}.png`; link.href = URL.createObjectURL(blob); link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+          showToast('This browser cannot copy pictures, so the image was downloaded instead.');
+        } catch (err) {
+          showToast('Could not copy the picture. Use Download JPEG instead.');
+        }
+      };
+
       // =======================================================================
       // 10. FILTERED CATALOGS & METRICS
       // =======================================================================
@@ -5371,6 +5395,7 @@
                 <HeaderMenu icon="📤" label="Share" items={[
                   { label: 'Copy for chat', hint: 'Messenger', onClick: handleCopyMessengerSummary },
                   { label: 'Copy guest info link', hint: 'packages & menu', onClick: handleCopyGuestLink },
+                  { label: 'Copy as image', hint: 'paste in chat', onClick: () => (showRight ? handleCopyImage() : showToast('Open the quotation first, then copy it as an image.')) },
                   { label: 'Download JPEG', onClick: () => (showRight ? handleDownloadJpeg() : showToast('Open the quotation first, then download it as a JPEG.')) }
                 ]} />
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
@@ -5764,6 +5789,7 @@
                       <div className="flex flex-wrap gap-2">
                         <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Print A4</button>
                         <button type="button" onClick={handleCopyMessengerSummary} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 text-xs font-extrabold text-espresso-950">Copy for chat</button>
+                        <button type="button" onClick={handleCopyImage} data-testid="copy-image" className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 text-xs font-extrabold text-espresso-950">Copy as image</button>
                         <button type="button" onClick={handleDownloadJpeg} className="px-3.5 py-2 rounded-xl bg-white border border-espresso-950/25 text-xs font-extrabold text-espresso-950">Download JPEG</button>
                       </div>
                     </section>
@@ -7816,6 +7842,7 @@
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button type="button" onClick={() => window.print()} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Print A4</button>
                       <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Copy for chat</button>
+                      <button type="button" onClick={handleCopyImage} data-testid="copy-image-2" className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Copy as image</button>
                       <button type="button" onClick={handleDownloadJpeg} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Download JPEG</button>
                     </div>
                   </section>
@@ -7838,6 +7865,13 @@
                       {previewMode === 'beo' ? 'Zero-price team handouts' : `Valid until ${formatPrettyDate(quoteValidUntilDate)}`}
                     </span>
                   </div>
+                  {previewMode !== 'beo' && (
+                    <div className="flex flex-wrap gap-1.5" data-testid="preview-actions">
+                      <button type="button" onClick={handleCopyImage} data-testid="copy-image-preview" className="px-3 py-1.5 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Copy as image</button>
+                      <button type="button" onClick={handleDownloadJpeg} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Download JPEG</button>
+                      <button type="button" onClick={handleCopyMessengerSummary} className="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-gold-400/30 text-xs font-extrabold text-espresso-950">Copy for chat</button>
+                    </div>
+                  )}
 
                   {previewMode === 'beo' && (
                     <div className="pt-2 border-t border-cream-200 space-y-2">
