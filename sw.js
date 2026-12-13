@@ -1,7 +1,7 @@
 /* EYNS offline cache (POS, Employee app and the Apps home page) and phone notifications.
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v39';
+const CACHE = 'eyns-pos-cache-v40';
 const CORE = [
   './pos.html',
   './catering.html',
@@ -10,6 +10,7 @@ const CORE = [
   './assets/logo.png',
   './icon-512.png',
   './employee.html',
+  './timeclock.html',
   './apps.html',
   './apps.webmanifest',
   './icon-home-192.png',
@@ -70,7 +71,7 @@ self.addEventListener('fetch', e => {
         return res;
       } catch (err) {
         const c = await caches.open(CACHE);
-        return (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(/employee\.html$/.test(url.pathname) ? './employee.html' : /apps\.html$/.test(url.pathname) ? './apps.html' : /catering\.html$/.test(url.pathname) ? './catering.html' : './pos.html') : undefined) || Response.error();
+        return (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(/employee\.html$/.test(url.pathname) ? './employee.html' : /apps\.html$/.test(url.pathname) ? './apps.html' : /catering\.html$/.test(url.pathname) ? './catering.html' : /timeclock\.html$/.test(url.pathname) ? './timeclock.html' : './pos.html') : undefined) || Response.error();
       }
     })());
     return;
