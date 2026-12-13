@@ -1862,7 +1862,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-122</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-124</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -11605,8 +11605,9 @@ const eynsPush = (() => {
       const row = l => `<div class="flex justify-between gap-3 py-1 border-b border-stone-100"><span class="min-w-0 break-words">${escHtml(l.name)}${Number(l.qty) !== 1 ? ` <span class="text-slate-400">× ${Number(l.qty)}</span>` : ''}</span><span class="font-mono shrink-0">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span></div>`;
       const modeBtn = (m, t) => `<button type="button" onclick="evbb.mode='${m}';renderEvbBill()" class="flex-1 px-3 py-2.5 rounded-xl font-extrabold border ${evbb.mode === m ? 'bg-emerald-900 text-white border-emerald-900' : 'bg-white text-slate-700 border-stone-300'}">${t}</button>`;
       box.innerHTML = `
+        ${e.bill && e.bill.specialReason ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">Special price set in the Events Builder: items ${formatPHP(Number(e.bill.listTotal) || 0)}, agreed price ${formatPHP(scR2(e.total))}. Reason: ${escHtml(e.bill.specialReason)}</div>` : ''}
         ${itemised ? '' : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">This quotation has not sent its itemised bill yet, so the sale will be one line. To post it itemised, open the quotation in the Events Builder and press Save &amp; sync, then pull it up again.</div>'}
-        <div class="rounded-xl border ${evbb.adj ? 'border-amber-400 bg-amber-50/40' : 'border-stone-200'} p-3"><div class="flex items-center justify-between mb-1"><span class="font-extrabold text-slate-700">${evbb.adj ? 'Bill: special price (editing)' : 'Bill'}</span>${evbb.adj ? `<button type="button" onclick="evbAdjCancel()" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold text-slate-700">Back to the quotation prices</button>` : `<button type="button" onclick="evbAdjStart()" class="px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 font-bold">Change prices (special price)</button>`}</span></div>${evbRenderBillRows(e, lines, itemised)}
+        <div class="rounded-xl border ${evbb.adj ? 'border-amber-400 bg-amber-50/40' : 'border-stone-200'} p-3"><div class="flex items-center justify-between mb-1"><span class="font-extrabold text-slate-700">${evbb.adj ? 'Bill: special price (editing)' : 'Bill'}</span>${evbb.adj ? `<button type="button" onclick="evbAdjCancel()" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold text-slate-700">Back to the quotation prices</button>` : ''}</span></div>${evbRenderBillRows(e, lines, itemised)}
           ${evbb.adj ? `<div class="flex gap-2 py-2"><button type="button" onclick="evbAdjAdd(true)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a discount line</button><button type="button" onclick="evbAdjAdd(false)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a charge line</button></div><p class="text-[10px] text-slate-500">For a discount line, type the price as a minus number, for example -5000.</p><label class="block mt-1"><span class="block font-bold text-slate-700 mb-1">Why the price changed (required)</span><input type="text" value="${escHtml(evbb.adj.reason)}" onchange="evbb.adj.reason=this.value" placeholder="Example: special rate agreed by the owner" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>` : ''}
           ${evbb.adj ? `<div class="flex justify-between pt-1.5 text-slate-600"><span>Quotation total</span><span class="font-mono">${formatPHP(scR2(e.total))}</span></div><div class="flex justify-between text-amber-900 font-bold"><span>Change</span><span class="font-mono">${formatPHP(scR2(total - e.total))}</span></div>` : ''}
           <div class="flex justify-between pt-1.5 font-extrabold text-sm"><span>${evbb.adj ? 'Total to bill' : 'Total'}</span><span class="font-mono">${formatPHP(total)}</span></div>
@@ -11654,7 +11655,8 @@ const eynsPush = (() => {
         doc_number: e.id, date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: evbTotalOf(e),
         description: b.description || `${e.occasion || 'Event'}${e.client ? ' — ' + e.client : ''}`, lines: evbb.adj ? evbb.adj.lines.map(l => ({ name: String(l.name).trim(), qty: Number(l.qty) || 0, price: scR2(l.price) })).filter(l => l.name && l.qty > 0) : (Array.isArray(b.lines) ? b.lines : []),
         room_amount: evbb.adj ? scR2((Number(b.roomAmount) || 0) * Math.min(1, evbTotalOf(e) / Math.max(1, Number(e.total) || 1))) : (Number(b.roomAmount) || 0),
-        quote_total: scR2(e.total), adjust_reason: evbb.adj ? evbb.adj.reason.trim() : '',
+        quote_total: scR2(!evbb.adj && b.specialReason && Number(b.listTotal) > 0 ? Number(b.listTotal) : e.total),
+        adjust_reason: evbb.adj ? evbb.adj.reason.trim() : (b.specialReason ? 'Special price from the Events Builder: ' + String(b.specialReason).trim() : ''),
         mode, payment_method: mode === 'fully_paid' ? evbb.method : '', cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS'
       };
       for (let attempt = 0; attempt < 3; attempt++) {
