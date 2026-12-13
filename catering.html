@@ -611,8 +611,8 @@
       },
       {
         id: 'seminar_custom',
-        section: '2. CUSTOM SEMINAR & A LA CARTE BUILDS',
-        name: 'Seminar / Conference (Custom Per-Day Meal Build)',
+        section: '2. CUSTOM MULTI-EVENT & A LA CARTE BUILDS',
+        name: 'Multi-Event Program (Custom Per-Session Meal Build)',
         tagline: '₱0 base fee — select meals & dishes per day below',
         venue: 'Eyns Air-Conditioned Function Hall',
         foodIncluded: false,
@@ -625,7 +625,7 @@
       },
       {
         id: 'from_scratch',
-        section: '2. CUSTOM SEMINAR & A LA CARTE BUILDS',
+        section: '2. CUSTOM MULTI-EVENT & A LA CARTE BUILDS',
         name: 'Custom / From Scratch (₱0 Base Fee)',
         tagline: 'Itemized custom food, rentals & services only — no fixed package fee',
         venue: 'Eyns Function Hall / Client Venue',
@@ -2347,7 +2347,7 @@
           setDocType('Quotation');
           setSelectedPackageId('seminar_custom');
           setCustomBaseFee(0);
-          setOccasion('Seminar / Workshop / LGU Training');
+          setOccasion('Multi-Event Program');
           setServiceSubcategoryFilter('All');
           setCustomServiceCategory('Catering');
           setEventVenue('Eyns Air-Conditioned Function Hall');
@@ -4367,7 +4367,7 @@
         } else if (bookingCategory === 'packed_meals') {
           lines.push(`🍱 Order: ${occasion} (${packedTotalDays} ${packedTotalDays === 1 ? 'Day' : 'Days'} • ${computedPackedMealsSummary.totalPacks} Total Packs)`);
         } else if (bookingCategory === 'seminar') {
-          lines.push(`🎓 Seminar: ${occasion} (${eventDays} ${eventDays === 1 ? 'Day' : 'Days'} • ${seminarScheduleSummary.avgOrRangePax})`);
+          lines.push(`🎓 Multi-Event: ${occasion} (${eventDays} ${eventDays === 1 ? 'Day' : 'Days'} • ${seminarScheduleSummary.avgOrRangePax})`);
           lines.push(`📅 Session Dates: ${seminarScheduleSummary.datesList.map((dt, idx) => `Day ${idx + 1}: ${formatPrettyDate(dt)} (${getPaxForDay(idx + 1)}p)`).join(' | ')}`);
         } else {
           lines.push(`🎉 Event: ${occasion} — ${paxCount} Pax`);
@@ -5742,7 +5742,7 @@
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       { id: 'celebration', num: '1', title: 'Celebrations', sub: 'Weddings, Debut, Party', icon: 'fa-champagne-glasses' },
-                      { id: 'seminar', num: '2', title: 'Seminars', sub: 'Multi-Day, LGU / PO', icon: 'fa-chalkboard-user' },
+                      { id: 'seminar', num: '2', title: 'Multi-Events', sub: 'Several sessions or days, LGU / PO', icon: 'fa-chalkboard-user' },
                       { id: 'packed_meals', num: '3', title: 'Packed Meals', sub: 'Multi-Day Meal Packs', icon: 'fa-box-open' },
                       { id: 'rental', num: '4', title: 'Rentals', sub: 'Rental Items Only', icon: 'fa-truck-ramp-box' }
                     ].map(cat => (
@@ -5961,7 +5961,7 @@
                   {bookingCategory === 'seminar' && (
                     <div className="bg-cream-50 p-3.5 rounded-xl border border-cream-200 flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <div className="text-xs font-extrabold text-espresso-950">Custom Per-Day Seminar Build (₱0 Base Fee)</div>
+                        <div className="text-xs font-extrabold text-espresso-950">Custom Multi-Event Build (₱0 Base Fee)</div>
                         <div className="text-[11px] text-espresso-800/75">
                           Set each session&apos;s exact date (weekly or custom) and daily pax count in Step 2 below.
                         </div>
@@ -6672,7 +6672,7 @@
                             </span>
                             <span>
                               {bookingCategory === 'seminar'
-                                ? 'Seminar Program — Meals & Services per Day'
+                                ? 'Multi-Event Program — Meals & Services per Day'
                                 : isCustomReplacedMenu ? 'Your Customized Menu: Choose the Dishes' : foodAlreadyInPackage ? 'Extra Dishes (on top of the package)' : 'A La Carte Menu & VIP Add-On Dishes'}
                             </span>
                           </h2>
@@ -7642,10 +7642,18 @@
                                     </td>
                                   </tr>
                                 );
-                                let lastSlot = null;
+                                let lastSlot = null, slotSum = 0, dayGroups = 0;
+                                const subRow = (key, label, amount) => (
+                                  <tr key={key} style={{ breakInside: 'avoid' }} className="bg-cream-50">
+                                    <td colSpan={3} className="py-1 px-3 text-right text-[10px] font-extrabold uppercase tracking-wide text-espresso-900">{label}</td>
+                                    <td className="py-1 px-3 text-right font-mono font-extrabold text-espresso-950 border-t border-espresso-950/30">{formatCurrency(amount)}</td>
+                                  </tr>
+                                );
+                                const flushSlot = () => { if (lastSlot !== null) { rows.push(subRow(`st${d}${lastSlot}`, `Subtotal · ${lastSlot}`, slotSum)); dayGroups++; } slotSum = 0; };
                                 dayLines.forEach(line => {
                                   const slot = line.mealSlot || 'Lunch';
                                   if (slot !== lastSlot) {
+                                    flushSlot();
                                     const t = seminarSlotTimes[`${d}__${slot}`] || MEAL_PERIOD_OPTIONS.find(m => m.id === slot)?.defaultTime || '';
                                     rows.push(
                                       <tr key={`m${d}${slot}`} style={{ breakInside: 'avoid' }}>
@@ -7656,6 +7664,7 @@
                                     );
                                     lastSlot = slot;
                                   }
+                                  slotSum += Number(line.lineTotal) || 0;
                                   rows.push(
                                     <tr key={line.key} style={{ breakInside: 'avoid' }} className="border-b border-cream-100">
                                       <td className="py-1.5 pl-6 pr-3">
@@ -7672,6 +7681,7 @@
                                     </tr>
                                   );
                                 });
+                                flushSlot();
                                 if (dayServices.length > 0) {
                                   rows.push(
                                     <tr key={`sv${d}`} style={{ breakInside: 'avoid' }}>
@@ -7700,7 +7710,10 @@
                                       </tr>
                                     );
                                   });
+                                  rows.push(subRow(`ssv${d}`, 'Subtotal · Services & Rentals', dayServices.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0)));
+                                  dayGroups++;
                                 }
+                                if (dayGroups > 1) rows.push(subRow(`dt${d}`, `Day ${d} total`, dayLines.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0) + dayServices.reduce((a, l) => a + (Number(l.lineTotal) || 0), 0)));
                               });
                               return rows;
                             })()}
