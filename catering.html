@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EYNS Hotel &amp; Restaurant — Event Quotation, SOA, BEO &amp; Rental Builder</title>
 
-  <!-- Google Fonts: Playfair Display, Plus Jakarta Sans & JetBrains Mono -->
+  <!-- Google Fonts: Inter & JetBrains Mono (same as the POS) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -20,28 +20,19 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-            serif: ['"Playfair Display"', 'serif'],
-            mono: ['"JetBrains Mono"', 'monospace']
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Inter', 'sans-serif'],   // headings use the same face as the POS
+            mono: ['JetBrains Mono', 'monospace']
           },
+          // Same EYNS palette as the POS (forest green, muted gold, pale green-grey page) so both apps look like one.
           colors: {
-            espresso: {
-              700: '#4F3428',
-              800: '#3D271E',
-              900: '#2C1B14',
-              950: '#1D110C'
-            },
-            gold: {
-              300: '#F3D683',
-              400: '#E5BD57',
-              500: '#C99E38',
-              600: '#A67E22'
-            },
-            cream: {
-              50: '#FDFBF7',
-              100: '#F7F2E8',
-              200: '#EDE3D2'
-            }
+            espresso: { 700: '#2D3D36', 800: '#22302A', 900: '#1A2621', 950: '#121B17' },
+            gold: { 300: '#F0D9A6', 400: '#E6BF6E', 500: '#D4A545', 600: '#B58630' },
+            cream: { 50: '#FBFBF8', 100: '#F4F5F0', 200: '#E6E8DF' },
+            emerald: { 800: '#2E7D57', 900: '#1F6444', 950: '#12302A' },
+            amber: { 50: '#FBF7EA', 100: '#F6EDCF', 200: '#EEDDA5', 300: '#F0D9A6', 400: '#E6BF6E', 500: '#D4A545', 600: '#B58630', 700: '#8F6A1A', 800: '#74541A', 900: '#5A4216', 950: '#3A2B10' },
+            rose: { 50: '#FBF1F0', 100: '#F6DEDB', 200: '#EDBFBA', 300: '#E19A93', 400: '#D0746B', 500: '#BC5A50', 600: '#A8483F', 700: '#8F3A33', 800: '#762F2A', 900: '#5C2723' },
+            stone: { 50: '#FCFCFA', 100: '#F5F6F1', 200: '#E7E9E0' }
           }
         }
       }
@@ -60,9 +51,9 @@
 
   <style>
     body {
-      background-color: #F7F2E8;
-      color: #1D110C;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #F4F5F0;
+      color: #1A2621;
+      font-family: 'Inter', sans-serif;
     }
 
     .custom-scroll::-webkit-scrollbar {
@@ -70,15 +61,15 @@
       height: 6px;
     }
     .custom-scroll::-webkit-scrollbar-track {
-      background: #F7F2E8;
+      background: #F4F5F0;
       border-radius: 9999px;
     }
     .custom-scroll::-webkit-scrollbar-thumb {
-      background: #D6C7B2;
+      background: #D4D8CB;
       border-radius: 9999px;
     }
     .custom-scroll::-webkit-scrollbar-thumb:hover {
-      background: #C99E38;
+      background: #D4A545;
     }
 
     .a4-sheet {
@@ -383,7 +374,7 @@
       const [open, setOpen] = useState(false);
       return (
         <div className="relative">
-          <button type="button" onClick={() => setOpen(o => !o)} className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${strong ? 'bg-gold-500 hover:bg-gold-400 text-espresso-950 border-gold-600 font-extrabold' : 'bg-espresso-800 hover:bg-espresso-700 text-cream-100 border-espresso-700'}`}>
+          <button type="button" onClick={() => setOpen(o => !o)} className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${strong ? 'bg-gold-500 hover:bg-gold-400 text-espresso-950 border-gold-600 font-extrabold' : 'bg-cream-100 hover:bg-cream-200 text-espresso-900 border-cream-200'}`}>
             <span aria-hidden="true">{icon}</span>
             <span className="hidden sm:inline">{label}</span>
             {dot ? <span className={`w-2 h-2 rounded-full ${dot === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'}`}></span> : null}
@@ -403,6 +394,20 @@
             </>
           )}
         </div>
+      );
+    }
+
+    // The same app switch sits in the top bar of the POS and the Events builder: one tap to jump between them.
+    function AppPills() {
+      let hidden = []; try { hidden = JSON.parse(localStorage.getItem('eyns_home_hidden') || '[]') || []; } catch (e) {}
+      const items = [{ id: 'pos', label: 'POS', icon: 'fa-utensils', href: 'pos.html' }, { id: 'quote', label: 'Events', icon: 'fa-champagne-glasses', href: 'catering.html', current: true }, { id: 'hr', label: 'Staff', icon: 'fa-users-gear', href: 'employee.html' }]
+        .filter(a => a.current || !hidden.includes(a.id));
+      return (
+        <nav aria-label="EYNS apps" className="flex items-center gap-0.5 bg-cream-100 p-0.5 rounded-xl border border-cream-200">
+          {items.map(a => a.current
+            ? <span key={a.id} className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-900 text-white flex items-center gap-1.5"><i className={`fa-solid ${a.icon}`}></i><span>{a.label}</span></span>
+            : <a key={a.id} href={a.href} className="px-2.5 py-1 rounded-lg text-xs font-bold text-espresso-800 hover:bg-cream-200 flex items-center gap-1.5"><i className={`fa-solid ${a.icon}`}></i><span>{a.label}</span></a>)}
+        </nav>
       );
     }
 
@@ -875,6 +880,141 @@
       clientSuppliedItems: ''
     };
 
+
+    // ---------- TABLE PLAN: any number of tables, each with its own shape, seats and who sits there ----------
+    const TABLE_KINDS = [['vip', 'VIP / Presidential'], ['entourage', 'Entourage / Family'], ['sweetheart', 'Celebrant / Sweetheart'], ['guest', 'Guest'], ['other', 'Other']];
+    const TABLE_SHAPES = [['long', 'Long rectangular'], ['round', 'Round'], ['square', 'Square'], ['oval', 'Oval'], ['sweetheart', 'Sweetheart / loveseat'], ['other', 'Other']];
+    const TABLE_PRESETS = {
+      vipLong: { kind: 'vip', shape: 'long', seats: 12, base: 'VIP Table' },
+      entourage: { kind: 'entourage', shape: 'round', seats: 10, base: 'Entourage Table' },
+      guest: { kind: 'guest', shape: 'round', seats: 10, base: 'Table' },
+      sweetheart: { kind: 'sweetheart', shape: 'sweetheart', seats: 2, base: 'Sweetheart Table' },
+      square: { kind: 'guest', shape: 'square', seats: 4, base: 'Table' },
+      custom: { kind: 'other', shape: 'other', seats: 8, base: 'Table' }
+    };
+    const tpUid = () => 'tb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const tpKindLabel = k => (TABLE_KINDS.find(x => x[0] === k) || [0, 'Other'])[1];
+    const tpShapeLabel = k => (TABLE_SHAPES.find(x => x[0] === k) || [0, 'Other'])[1];
+    // Quotes made before the table plan existed carry counts only. Turn those counts into the same list so nothing is lost.
+    function legacyTablePlan(sp) {
+      const out = [];
+      const couple = Math.max(0, Number(sp.coupleSeaters) || 0);
+      if (couple > 0 || String(sp.coupleTableSpec || '').trim()) out.push({ id: 'leg_sweet', name: 'Sweetheart Table', kind: 'sweetheart', shape: 'sweetheart', seats: couple || 2, reservedFor: '', note: sp.coupleTableSpec || '', guests: [] });
+      const vt = Math.max(0, Number(sp.presidentialTables) || 0), vs = Math.max(0, Number(sp.presidentialSeaters) || 0);
+      for (let i = 0; i < vt; i++) out.push({ id: 'leg_vip_' + i, name: vt > 1 ? 'VIP Table ' + (i + 1) : 'VIP Table', kind: 'vip', shape: 'long', seats: Math.ceil(vs / vt) || 0, reservedFor: '', note: sp.presidentialTableStyle || '', guests: [] });
+      const gt = Math.max(0, Number(sp.guestTableCount) || 0), gp = Math.max(1, Number(sp.paxPerGuestTable) || 10);
+      for (let i = 0; i < gt; i++) out.push({ id: 'leg_g_' + i, name: 'Table ' + (i + 1), kind: 'guest', shape: /rect|long|banquet/i.test(sp.tableShape || '') ? 'long' : 'round', seats: gp, reservedFor: '', note: i === 0 ? (sp.tableShape || '') : '', guests: [] });
+      return out;
+    }
+    const getTablePlan = sp => (Array.isArray(sp && sp.tablePlan) ? sp.tablePlan : legacyTablePlan(sp || {})).map(t => ({
+      id: t.id || tpUid(), name: String(t.name || ''), kind: t.kind || 'guest', shape: t.shape || 'round', seats: Math.max(0, Math.floor(Number(t.seats) || 0)),
+      reservedFor: String(t.reservedFor || ''), note: String(t.note || ''), guests: Array.isArray(t.guests) ? t.guests.map(g => String(g || '')) : []
+    }));
+    function tablePlanStats(plan, peakPax) {
+      const by = k => plan.filter(t => t.kind === k), sum = a => a.reduce((x, t) => x + t.seats, 0);
+      const named = t => t.guests.slice(0, t.seats).filter(g => g.trim()).length;
+      const seen = {}, dup = [];
+      plan.forEach(t => t.guests.forEach(g => { const k = g.trim().toLowerCase(); if (!k) return; seen[k] = (seen[k] || 0) + 1; if (seen[k] === 2) dup.push(g.trim()); }));
+      const total = sum(plan);
+      const open = plan.reduce((x, t) => x + (t.reservedFor.trim() ? 0 : Math.max(0, t.seats - named(t))), 0);
+      return {
+        tables: plan.length, total, delta: peakPax > 0 ? total - peakPax : 0,
+        vipTables: by('vip').length, vipSeats: sum(by('vip')), sweetSeats: sum(by('sweetheart')),
+        guestTables: plan.filter(t => t.kind !== 'vip' && t.kind !== 'sweetheart').length, guestSeats: sum(plan.filter(t => t.kind !== 'vip' && t.kind !== 'sweetheart')),
+        reservedTables: plan.filter(t => t.reservedFor.trim()).length, namedGuests: plan.reduce((x, t) => x + named(t), 0), openSeats: open,
+        overflow: plan.filter(t => t.guests.slice(t.seats).some(g => g.trim())).map(t => t.name), dup
+      };
+    }
+    function TablePlanEditor({ plan, onChange, peakPax }) {
+      const [open, setOpen] = useState({});
+      const [many, setMany] = useState(1);
+      const st = tablePlanStats(plan, peakPax);
+      const upd = (id, patch) => onChange(plan.map(t => t.id === id ? { ...t, ...patch } : t));
+      const nextName = (base, kind) => {
+        if (base === 'Table') { const n = plan.filter(t => /^Table \d+$/.test(t.name)).map(t => parseInt(t.name.slice(6), 10)); return 'Table ' + ((n.length ? Math.max(...n) : 0) + 1); }
+        const same = plan.filter(t => t.name.startsWith(base)).length; return same ? base + ' ' + (same + 1) : base;
+      };
+      const addPreset = key => {
+        const pr = TABLE_PRESETS[key], n = Math.max(1, Math.min(60, Number(many) || 1)); let cur = plan.slice();
+        for (let i = 0; i < n; i++) {
+          const used = cur.slice(); const nm = (() => { if (pr.base === 'Table') { const nn = used.filter(t => /^Table \d+$/.test(t.name)).map(t => parseInt(t.name.slice(6), 10)); return 'Table ' + ((nn.length ? Math.max(...nn) : 0) + 1); } const same = used.filter(t => t.name.startsWith(pr.base)).length; return same ? pr.base + ' ' + (same + 1) : pr.base; })();
+          cur.push({ id: tpUid(), name: nm, kind: pr.kind, shape: pr.shape, seats: pr.seats, reservedFor: '', note: '', guests: [] });
+        }
+        onChange(cur);
+      };
+      const move = (i, d) => { const j = i + d; if (j < 0 || j >= plan.length) return; const c = plan.slice(); [c[i], c[j]] = [c[j], c[i]]; onChange(c); };
+      const dupTable = i => { const t = plan[i], c = plan.slice(); c.splice(i + 1, 0, { ...t, id: tpUid(), name: t.name + ' (copy)', reservedFor: '', guests: [] }); onChange(c); };
+      const fit = () => {
+        const need = Math.max(0, (Number(peakPax) || 0) - st.total); if (!need) return;
+        const per = 10, n = Math.ceil(need / per); let cur = plan.slice();
+        for (let i = 0; i < n; i++) { const nn = cur.filter(t => /^Table \d+$/.test(t.name)).map(t => parseInt(t.name.slice(6), 10)); cur.push({ id: tpUid(), name: 'Table ' + ((nn.length ? Math.max(...nn) : 0) + 1), kind: 'guest', shape: 'round', seats: per, reservedFor: '', note: '', guests: [] }); }
+        onChange(cur);
+      };
+      const inp = 'px-2 py-1.5 rounded-lg border border-cream-200 text-xs bg-white';
+      return (
+        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5" data-testid="table-plan">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-1.5">
+            <span className="text-[11px] font-extrabold uppercase text-espresso-950">Tables &amp; Seating Plan</span>
+            <span className="font-mono text-[10px] font-bold text-espresso-900">{st.tables} tables • {st.total} seats{peakPax > 0 ? ` / ${peakPax} pax` : ''}{st.delta < 0 ? ` (short ${-st.delta})` : st.delta > 0 ? ` (+${st.delta} spare)` : ''}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold text-espresso-900">Add</span>
+            <input type="number" min="1" max="60" value={many} onChange={e => setMany(e.target.value)} className={inp + ' w-14 font-mono'} title="How many tables to add" />
+            {[['vipLong', '+ VIP long table'], ['entourage', '+ Round (entourage)'], ['guest', '+ Round guest table'], ['square', '+ Square table'], ['sweetheart', '+ Sweetheart'], ['custom', '+ Other table']].map(([k, l]) => (
+              <button key={k} type="button" onClick={() => addPreset(k)} className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[10px] font-extrabold">{l}</button>
+            ))}
+            {peakPax > 0 && st.delta < 0 && <button type="button" onClick={fit} className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold">Add round tables for the {-st.delta} missing seats</button>}
+          </div>
+          {plan.length === 0 && <p className="text-[11px] text-espresso-800/70 bg-cream-50 border border-dashed border-cream-200 rounded-xl p-3">No tables yet. Add a VIP long table, round tables for the entourage and guests, or a sweetheart table. Each table can have its own seats and its own guest names.</p>}
+          <div className="space-y-2">
+            {plan.map((t, i) => {
+              const named = t.guests.slice(0, t.seats).filter(g => g.trim()).length, isOpen = !!open[t.id];
+              return (
+                <div key={t.id} className={`rounded-xl border p-2 space-y-1.5 ${t.reservedFor.trim() ? 'border-gold-400 bg-amber-50/50' : 'border-cream-200 bg-cream-50/60'}`}>
+                  <div className="grid grid-cols-12 gap-1.5 items-center">
+                    <input type="text" value={t.name} onChange={e => upd(t.id, { name: e.target.value })} placeholder="Table name" className={inp + ' col-span-6 sm:col-span-3 font-bold'} />
+                    <select value={t.kind} onChange={e => upd(t.id, { kind: e.target.value })} className={inp + ' col-span-6 sm:col-span-3'}>{TABLE_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                    <select value={t.shape} onChange={e => upd(t.id, { shape: e.target.value })} className={inp + ' col-span-6 sm:col-span-3'}>{TABLE_SHAPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                    <div className="col-span-3 sm:col-span-1"><SmoothNumberInput value={t.seats} min={0} max={60} onValueChange={v => upd(t.id, { seats: v })} className={inp + ' w-full font-mono font-extrabold'} /></div>
+                    <div className="col-span-3 sm:col-span-2 flex items-center justify-end gap-0.5 text-[11px]">
+                      <button type="button" onClick={() => move(i, -1)} className="px-1.5 py-1 rounded bg-white border border-cream-200" title="Move up">↑</button>
+                      <button type="button" onClick={() => move(i, 1)} className="px-1.5 py-1 rounded bg-white border border-cream-200" title="Move down">↓</button>
+                      <button type="button" onClick={() => dupTable(i)} className="px-1.5 py-1 rounded bg-white border border-cream-200" title="Duplicate this table">⧉</button>
+                      <button type="button" onClick={() => onChange(plan.filter(x => x.id !== t.id))} className="px-1.5 py-1 rounded bg-red-50 text-red-700 border border-red-200" title="Remove this table">✕</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input type="text" value={t.reservedFor} onChange={e => upd(t.id, { reservedFor: e.target.value })} placeholder="Reserved for (whole table, e.g. Mr & Mrs Santos)" className={inp} />
+                    <input type="text" value={t.note} onChange={e => upd(t.id, { note: e.target.value })} placeholder="Setup note (e.g. floral garland, charger plates)" className={inp} />
+                  </div>
+                  <button type="button" onClick={() => setOpen(o => ({ ...o, [t.id]: !o[t.id] }))} className="text-[10px] font-bold text-espresso-900 underline">
+                    {isOpen ? 'Hide seat names' : `Seat names (${named} of ${t.seats} named)`}
+                  </button>
+                  {isOpen && (
+                    <div className="space-y-1">
+                      <textarea rows={Math.min(14, Math.max(3, t.seats))} value={t.guests.join('\n')} onChange={e => upd(t.id, { guests: e.target.value.split('\n') })} placeholder={'One guest per line. Line 1 is seat 1, line 2 is seat 2.\nLeave a line empty to keep that seat open.'} className={inp + ' w-full font-mono'} />
+                      <p className={`text-[10px] ${t.guests.slice(t.seats).some(g => g.trim()) ? 'text-red-700 font-bold' : 'text-espresso-800/70'}`}>
+                        {t.guests.slice(t.seats).some(g => g.trim()) ? `More names than seats: only ${t.seats} seats on this table.` : t.reservedFor.trim() ? 'The whole table is reserved. Names here are optional.' : `${Math.max(0, t.seats - named)} seat(s) still open.`}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {plan.length > 0 && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10.5px] bg-cream-50 border border-cream-200 rounded-xl px-3 py-1.5">
+              <span><strong>{st.reservedTables}</strong> table(s) reserved</span>
+              <span><strong>{st.namedGuests}</strong> seat(s) named</span>
+              <span><strong>{st.openSeats}</strong> seat(s) still open</span>
+              {st.dup.length > 0 && <span className="text-red-700 font-bold">Same name on two seats: {st.dup.join(', ')}</span>}
+              {st.overflow.length > 0 && <span className="text-red-700 font-bold">Too many names: {st.overflow.join(', ')}</span>}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     function textMatchesAny(text, keywords) {
       const lower = String(text || '').toLowerCase();
       return keywords.some(kw => lower.includes(kw));
@@ -1218,7 +1358,9 @@
         id: String(q.docNumber), status: statusOverride || q.quoteStatus || '', client: q.clientName || '', org: q.clientOrg || '', contact: q.clientContact || '', occasion: q.occasion || '',
         venue: q.eventVenue || '', venueKey: evVenueKey(q.eventVenue), dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
         pax: Number(q.paxCount) || 0, total: Math.round((Number(q.grandTotal) || 0) * 100) / 100, balance: Math.round((Number(q.balanceDue) || 0) * 100) / 100,
-        accountId: q.posAccountId || '', closed: Boolean(q.eventClose), billed: Boolean(q.eventPosting), bill: q.postBill || undefined
+        accountId: q.posAccountId || '', closed: Boolean(q.eventClose), billed: Boolean(q.eventPosting), bill: q.postBill || undefined,
+        // The tables planned in the BEO, so the POS can take reserved seating against them (names stay in the POS)
+        tables: Array.isArray(q.stylingSpecs && q.stylingSpecs.tablePlan) ? q.stylingSpecs.tablePlan.map(t => ({ id: t.id, name: t.name, kind: t.kind, shape: t.shape, seats: Number(t.seats) || 0 })) : undefined
       };
     }
     const evSig = p => JSON.stringify(p);
@@ -2462,13 +2604,11 @@
           bookingCategory === 'seminar'
             ? Math.max(1, ...Array.from({ length: Math.max(1, eventDays) }, (_, i) => getPaxForDay(i + 1)))
             : Math.max(1, Number(paxCount) || 1);
-        const vipSeaters = Math.max(0, Number(stylingSpecs.presidentialSeaters) || 0);
-        const coupleSeaters = Math.max(0, Number(stylingSpecs.coupleSeaters) || 0);
-        const perTable = Math.max(1, Number(stylingSpecs.paxPerGuestTable) || 10);
-        const remainingGuests = Math.max(0, totalTargetPax - vipSeaters - coupleSeaters);
-        const neededTables = remainingGuests > 0 ? Math.ceil(remainingGuests / perTable) : 0;
-        setStylingSpecs(prev => ({ ...prev, guestTableCount: neededTables }));
-        showToast(`Calculated ${neededTables} guest table(s) for ${remainingGuests} regular guest seaters.`);
+        const cur = getTablePlan(stylingSpecs); const have = cur.reduce((x, t) => x + t.seats, 0);
+        const need = Math.max(0, totalTargetPax - have), n = Math.ceil(need / 10);
+        const add = Array.from({ length: n }, (_, i) => ({ id: tpUid(), name: 'Table ' + (cur.filter(t => /^Table \d+$/.test(t.name)).length + i + 1), kind: 'guest', shape: 'round', seats: 10, reservedFor: '', note: '', guests: [] }));
+        setStylingSpecs(prev => ({ ...prev, tablePlan: cur.concat(add) }));
+        showToast(`Added ${n} round table(s) for the ${need} missing seat(s).`);
       };
 
       const handleAddAlaCarteDish = dish => {
@@ -3402,14 +3542,15 @@
             ? seminarScheduleSummary.datesList.map((_, idx) => `D${idx + 1}: ${getPaxForDay(idx + 1)}p`).join(', ')
             : `${paxCount} Pax`;
 
-        const coupleSeaters = Math.max(0, Number(stylingSpecs.coupleSeaters) || 0);
-        const presidentialTables = Math.max(0, Number(stylingSpecs.presidentialTables) || 0);
-        const presidentialSeaters = Math.max(0, Number(stylingSpecs.presidentialSeaters) || 0);
-        const guestTableCount = Math.max(0, Number(stylingSpecs.guestTableCount) || 0);
-        const paxPerGuestTable = Math.max(1, Number(stylingSpecs.paxPerGuestTable) || 10);
-        const totalGuestSeaters = guestTableCount * paxPerGuestTable;
-        const totalConfiguredSeaters = coupleSeaters + presidentialSeaters + totalGuestSeaters;
-        const seatingDelta = peakPax > 0 ? totalConfiguredSeaters - peakPax : 0;
+        const tablePlan = getTablePlan(stylingSpecs), planStats = tablePlanStats(tablePlan, peakPax);
+        const coupleSeaters = planStats.sweetSeats;
+        const presidentialTables = planStats.vipTables;
+        const presidentialSeaters = planStats.vipSeats;
+        const guestTableCount = planStats.guestTables;
+        const totalGuestSeaters = planStats.guestSeats;
+        const paxPerGuestTable = guestTableCount ? Math.round(totalGuestSeaters / guestTableCount) : 0;
+        const totalConfiguredSeaters = planStats.total;
+        const seatingDelta = planStats.delta;
 
         return {
           stylingInclusions,
@@ -3428,6 +3569,8 @@
           totalGuestSeaters,
           totalConfiguredSeaters,
           seatingDelta,
+          tablePlan,
+          planStats,
           builtInBuffetDishes,
           totalBuffetDishCount,
           groupedKitchenMenu,
@@ -4702,7 +4845,7 @@
           poNumber, poApprovedBudget, poNotes,
           postBill: (() => {   // the itemised bill the POS pulls up on its Events board
             const t = Math.round((Number(totals.grandTotal) || 0) * 100) / 100, bd = buildPostBreakdown(t);
-            return { lines: bd.lines, roomAmount: bd.roomAmount, total: t, listTotal: Math.round((Number(totals.listBeforeAnna) || 0) * 100) / 100, specialReason: specialReasonText(), contactName: postContact ? postContact.name : '', department: postContact ? postContact.dept : '',
+            return { lines: bd.lines, roomAmount: bd.roomAmount, total: t, listTotal: Math.round((Number(totals.listBeforeAnna) || 0) * 100) / 100, specialReason: specialReasonText(), lump: lumpOn, contactName: postContact ? postContact.name : '', department: postContact ? postContact.dept : '',
               description: `${occasion || 'Event'} (${bookingCategory})${clientName ? ` — ${clientName}` : ''}`, accountName: savedAcctName || clientOrg || clientName || '' };
           })(),
           beoTeamNotes, beoWorksheets, stylingSpecs, posAccountId: savedAcctId, posAccountName: savedAcctName, posContactId, resMode, resFee, eventPosting: savedPosting, eventClose: hasO('eventClose') ? override.eventClose : eventClose, quoteHistory: savedHistory,
@@ -4884,6 +5027,17 @@
         try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
         showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : (q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid') ? `Opened ${q.docNumber}, the confirmed quotation.` : `Opened ${q.docNumber}. Review it, then confirm.`);
       };
+
+      // Arriving from the POS Events board ("Open quotation") with ?open=<quotation no.>: open that quotation once the saved list has it.
+      const openParamRef = useRef(readUrlParam('open'));
+      useEffect(() => {
+        const want = openParamRef.current; if (!want) return;
+        const q = (savedQuotes || []).find(x => x && String(x.docNumber || '') === want);
+        if (!q) return;
+        openParamRef.current = '';
+        try { window.history.replaceState(null, '', window.location.pathname); } catch (e) {}
+        setActiveTab('builder'); handleLoadSavedQuote(q);
+      }, [savedQuotes]);
 
       const handleCopyMessengerSummary = () => {
         const lines = [
@@ -5325,30 +5479,29 @@
           )}
 
           {/* Top Navigation Bar */}
-          <header className="no-print bg-espresso-950 text-cream-50 border-b border-gold-500/30 sticky top-0 z-40">
-            <div className="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+          <header style={{ borderBottom: '3px solid', borderImage: 'linear-gradient(90deg,#E6BF6E,#2E7D57,#1F6444) 1' }} className="no-print bg-white text-espresso-900 shadow-sm sticky top-0 z-40">
+            <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 {!logoBroken ? (
                   <img
                     src={businessProfile.logoPath || 'assets/logo.png'}
                     alt="EYNS Logo"
                     onError={() => setLogoBroken(true)}
-                    className="w-10 h-10 rounded-xl object-contain bg-white p-1 shadow"
+                    className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow shrink-0"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-espresso-950 flex items-center justify-center font-serif font-extrabold text-lg shadow">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 flex items-center justify-center font-extrabold text-lg shadow-inner shrink-0">
                     E
                   </div>
                 )}
-                <div>
-                  <h1 className="font-serif text-lg sm:text-xl font-bold tracking-wide text-gold-300 leading-tight">
-                    {businessProfile.businessName || 'EYNS HOTEL & RESTAURANT'}
-                  </h1>
-                  <p className="text-[11px] text-cream-200/80">Event Quotation, SOA, BEO &amp; Rental Builder</p>
+                <div className="min-w-0">
+                  <h1 className="font-extrabold text-base tracking-tight text-espresso-900 leading-tight truncate">Eyns' Hotel &amp; Restaurant</h1>
+                  <p className="text-[10px] text-espresso-700/70 leading-tight">Events: quotation, SOA, BEO &amp; rental builder</p>
                 </div>
+                <div className="ml-1"><AppPills /></div>
               </div>
 
-              <nav className="flex items-center gap-1.5 bg-espresso-900/90 p-1 rounded-xl border border-espresso-800">
+              <nav className="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200">
                 {[
                   { id: 'builder', label: 'Quotation Builder', icon: 'fa-file-invoice-dollar' },
                   { id: 'packages', label: 'Official Packages', icon: 'fa-crown' }
@@ -5358,7 +5511,7 @@
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-                      activeTab === tab.id ? 'bg-gold-500 text-espresso-950 shadow' : 'text-cream-100 hover:bg-espresso-800'
+                      activeTab === tab.id ? 'bg-amber-500 text-emerald-950 shadow-sm' : 'text-espresso-800 hover:bg-cream-200'
                     }`}
                   >
                     <i className={`fa-solid ${tab.icon}`}></i>
@@ -5368,8 +5521,8 @@
               </nav>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={handleNewQuotationReset} className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5">
-                  <i className="fa-solid fa-file-circle-plus text-gold-400"></i>
+                <button type="button" onClick={handleNewQuotationReset} className="px-3 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 border border-cream-200 text-xs font-bold flex items-center gap-1.5">
+                  <i className="fa-solid fa-file-circle-plus text-gold-600"></i>
                   <span className="hidden md:inline">New Quote</span>
                 </button>
                 <button
@@ -5381,9 +5534,9 @@
                       syncAllSheets(menuSheetUrl, servicesSheetUrl, roomsSheetUrl, true, quotesSheetUrl);
                     }
                   }}
-                  className="px-3 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-cream-100 border border-espresso-700 text-xs font-bold flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 border border-cream-200 text-xs font-bold flex items-center gap-1.5"
                 >
-                  <i className="fa-solid fa-folder-open text-gold-400"></i>
+                  <i className="fa-solid fa-folder-open text-gold-600"></i>
                   <span className="hidden md:inline">Saved ({savedQuotes.length})</span>
                 </button>
                 <HeaderMenu icon="🧭" label="Apps" items={appSwitchItems()} />
@@ -5410,6 +5563,10 @@
                   ...(authInfo.setupNeeded ? [{ label: 'Create owner account', hint: 'first step', onClick: handleSetupOwner }] : []),
                   ...(!authInfo.known ? [{ label: 'Check connection', onClick: () => ensureSignedIn(false).then(ok => { if (ok) refreshPosData(true); }) }] : [])
                 ]} />
+                {(quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid') && docNumber && <a href={`pos.html?event=${encodeURIComponent(docNumber)}`} title="Open this event on the POS Events board: take payments, add extras, bill out" className="px-3 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+                  <i className="fa-solid fa-cash-register"></i>
+                  <span>Open at POS</span>
+                </a>}
                 {showRight && <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
                   <i className="fa-solid fa-print"></i>
                   <span>Print A4</span>
@@ -5855,8 +6012,14 @@
                       </span>
                       <span className="text-cream-200">|</span>
                       <span className="font-bold text-espresso-950">
-                        Guests: <span className="font-mono text-gold-600">{beoOpsData.guestTableCount} tbl × {beoOpsData.paxPerGuestTable} = {beoOpsData.totalGuestSeaters} seaters</span>
+                        Guests: <span className="font-mono text-gold-600">{beoOpsData.guestTableCount} tbl = {beoOpsData.totalGuestSeaters} seaters</span>
                       </span>
+                      {beoOpsData.planStats.reservedTables > 0 && (
+                        <>
+                          <span className="text-cream-200">|</span>
+                          <span className="font-bold text-espresso-950">Reserved: <span className="font-mono text-gold-600">{beoOpsData.planStats.reservedTables} tbl</span></span>
+                        </>
+                      )}
                       {beoOpsData.coupleSeaters > 0 && (
                         <>
                           <span className="text-cream-200">|</span>
@@ -5892,68 +6055,17 @@
                           </div>
                         </div>
 
-                        {/* 2. VIP / Presidential & Sweetheart Table Seating */}
-                        <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-1.5">
-                            <span className="text-[11px] font-extrabold uppercase text-espresso-950">VIP / Presidential &amp; Celebrant Table Allocation</span>
-                            <button
-                              type="button"
-                              onClick={handleAutoCalculateGuestTables}
-                              className="px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-gold-400/30 text-espresso-950 text-[10px] font-extrabold"
-                            >
-                              Auto-Fit Guest Tables to {beoOpsData.peakPax} Pax
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Tables</label>
-                              <SmoothNumberInput value={stylingSpecs.presidentialTables} min={0} max={20} onValueChange={v => updateStylingSpec('presidentialTables', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">VIP / Pres. Seaters</label>
-                              <SmoothNumberInput value={stylingSpecs.presidentialSeaters} min={0} max={200} onValueChange={v => updateStylingSpec('presidentialSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Couple / VIP Chair Pax</label>
-                              <SmoothNumberInput value={stylingSpecs.coupleSeaters} min={0} max={10} onValueChange={v => updateStylingSpec('coupleSeaters', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Floral Spec</label>
-                              <input type="text" value={stylingSpecs.flowerType} onChange={e => updateStylingSpec('flowerType', e.target.value)} placeholder="Fresh / Faux Mix" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Presidential Table Setup Description</label>
-                              <input type="text" value={stylingSpecs.presidentialTableStyle} onChange={e => updateStylingSpec('presidentialTableStyle', e.target.value)} placeholder="e.g., Long Rectangular VIP Table w/ Floral Garland & Charger Plates" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Sweetheart / Celebrant Table Setup</label>
-                              <input type="text" value={stylingSpecs.coupleTableSpec} onChange={e => updateStylingSpec('coupleTableSpec', e.target.value)} placeholder="e.g., 2-Seater Sweetheart Table w/ Loveseat (or None)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
-                          </div>
-                        </div>
+                        {/* 2. Tables & seating plan (any number of tables, reserved tables and seat names) */}
+                        <TablePlanEditor plan={beoOpsData.tablePlan} onChange={plan => updateStylingSpec('tablePlan', plan)} peakPax={beoOpsData.peakPax} />
 
                         {/* 3. Regular Guest Tables, Chairs & Linens */}
                         <div className="bg-white p-3 rounded-xl border border-cream-200 space-y-2.5">
                           <div className="text-[11px] font-extrabold uppercase text-espresso-950 border-b border-cream-200 pb-1.5">
-                            Regular Guest Tables, Chairs &amp; Linens
+                            Chairs, Linens &amp; Florals
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">No. of Guest Tables</label>
-                              <SmoothNumberInput value={stylingSpecs.guestTableCount} min={0} max={100} onValueChange={v => updateStylingSpec('guestTableCount', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Seaters / Table</label>
-                              <SmoothNumberInput value={stylingSpecs.paxPerGuestTable} min={1} max={20} onValueChange={v => updateStylingSpec('paxPerGuestTable', v)} className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 font-mono text-xs font-extrabold" />
-                            </div>
-                            <div className="col-span-2">
-                              <label className="block text-[10px] font-bold text-espresso-900 mb-1">Guest Table Shape / Layout</label>
-                              <input type="text" value={stylingSpecs.tableShape} onChange={e => updateStylingSpec('tableShape', e.target.value)} placeholder="e.g., Round Tables (10-Seaters)" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
-                            </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-espresso-900 mb-1">Floral Spec</label>
+                            <input type="text" value={stylingSpecs.flowerType} onChange={e => updateStylingSpec('flowerType', e.target.value)} placeholder="Fresh / Faux Mix" className="w-full px-2.5 py-1.5 rounded-xl border border-cream-200 text-xs" />
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
@@ -8723,76 +8835,35 @@
                                 <table className="w-full text-[11px] border-collapse">
                                   <thead className="bg-cream-50 text-espresso-800 border-b border-cream-200">
                                     <tr className="text-left">
-                                      <th className="py-1.5 px-3">Section / Table Group</th>
-                                      <th className="py-1.5 px-2 text-center">Tables</th>
-                                      <th className="py-1.5 px-2 text-center">Seaters</th>
-                                      <th className="py-1.5 px-3">Setup &amp; Styling Notes</th>
+                                      <th className="py-1.5 px-3">Table</th>
+                                      <th className="py-1.5 px-2">Type / Shape</th>
+                                      <th className="py-1.5 px-2 text-center">Seats</th>
+                                      <th className="py-1.5 px-3">Reserved for &amp; Setup Notes</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-cream-200">
-                                    {(beoOpsData.coupleSeaters > 0 || (stylingSpecs.coupleTableSpec || '').trim()) && (
-                                      <tr
-                                        onClick={() => toggleCoverageItemCheck('styling', 'seat_couple')}
-                                        className="cursor-pointer hover:bg-cream-50/80"
-                                      >
-                                        <td className="py-1.5 px-3 font-bold text-espresso-950">
-                                          <span className="inline-flex items-center gap-1.5">
-                                            <input
-                                              type="checkbox"
-                                              checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_couple)}
-                                              onChange={() => {}}
-                                              className="accent-espresso-950"
-                                            />
-                                            <span className={beoWorksheets.styling?.checkedItems?.seat_couple ? 'line-through opacity-60' : ''}>Couple / Celebrant</span>
-                                          </span>
-                                        </td>
-                                        <td className="py-1.5 px-2 text-center font-mono">1</td>
-                                        <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.coupleSeaters}</td>
-                                        <td className="py-1.5 px-3 text-espresso-900">{stylingSpecs.coupleTableSpec || 'Sweetheart Table'}</td>
-                                      </tr>
+                                    {beoOpsData.tablePlan.length === 0 && (
+                                      <tr><td colSpan={4} className="py-2 px-3 text-espresso-800/70">No tables planned yet. Add them under Edit Styling Specs.</td></tr>
                                     )}
-                                    {(beoOpsData.presidentialTables > 0 || beoOpsData.presidentialSeaters > 0) && (
-                                      <tr
-                                        onClick={() => toggleCoverageItemCheck('styling', 'seat_vip')}
-                                        className="bg-amber-50/40 cursor-pointer hover:bg-amber-50"
-                                      >
-                                        <td className="py-1.5 px-3 font-bold text-espresso-950">
-                                          <span className="inline-flex items-center gap-1.5">
-                                            <input
-                                              type="checkbox"
-                                              checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_vip)}
-                                              onChange={() => {}}
-                                              className="accent-espresso-950"
-                                            />
-                                            <span className={beoWorksheets.styling?.checkedItems?.seat_vip ? 'line-through opacity-60' : ''}>Presidential / VIP</span>
-                                          </span>
-                                        </td>
-                                        <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.presidentialTables}</td>
-                                        <td className="py-1.5 px-2 text-center font-mono font-extrabold text-espresso-950">{beoOpsData.presidentialSeaters} VIP</td>
-                                        <td className="py-1.5 px-3 text-espresso-900">{stylingSpecs.presidentialTableStyle || 'VIP Table Setup'}</td>
-                                      </tr>
-                                    )}
-                                    <tr
-                                      onClick={() => toggleCoverageItemCheck('styling', 'seat_guests')}
-                                      className="cursor-pointer hover:bg-cream-50/80"
-                                    >
-                                      <td className="py-1.5 px-3 font-bold text-espresso-950">
-                                        <span className="inline-flex items-center gap-1.5">
-                                          <input
-                                            type="checkbox"
-                                            checked={Boolean(beoWorksheets.styling?.checkedItems?.seat_guests)}
-                                            onChange={() => {}}
-                                            className="accent-espresso-950"
-                                          />
-                                          <span className={beoWorksheets.styling?.checkedItems?.seat_guests ? 'line-through opacity-60' : ''}>Regular Guests</span>
-                                        </span>
-                                      </td>
-                                      <td className="py-1.5 px-2 text-center font-mono font-bold">{beoOpsData.guestTableCount}</td>
-                                      <td className="py-1.5 px-2 text-center font-mono font-extrabold text-espresso-950">
-                                        {beoOpsData.totalGuestSeaters} ({beoOpsData.paxPerGuestTable}/tbl)
-                                      </td>
-                                      <td className="py-1.5 px-3 text-espresso-900">{stylingSpecs.tableShape || 'Round / Rectangular Guest Tables'}</td>
-                                    </tr>
+                                    {beoOpsData.tablePlan.map(t => {
+                                      const key = 'seat_' + t.id, done = Boolean(beoWorksheets.styling?.checkedItems?.[key]);
+                                      return (
+                                        <tr key={t.id} onClick={() => toggleCoverageItemCheck('styling', key)} className={`cursor-pointer hover:bg-cream-50/80 ${t.kind === 'vip' ? 'bg-amber-50/40' : ''}`}>
+                                          <td className="py-1.5 px-3 font-bold text-espresso-950">
+                                            <span className="inline-flex items-center gap-1.5">
+                                              <input type="checkbox" checked={done} onChange={() => {}} className="accent-espresso-950" />
+                                              <span className={done ? 'line-through opacity-60' : ''}>{t.name || 'Table'}</span>
+                                            </span>
+                                          </td>
+                                          <td className="py-1.5 px-2 text-espresso-900">{tpKindLabel(t.kind)} • {tpShapeLabel(t.shape)}</td>
+                                          <td className="py-1.5 px-2 text-center font-mono font-extrabold text-espresso-950">{t.seats}</td>
+                                          <td className="py-1.5 px-3 text-espresso-900">
+                                            {t.reservedFor.trim() && <span className="font-bold">RESERVED: {t.reservedFor}</span>}
+                                            {t.reservedFor.trim() && t.note.trim() ? ' • ' : ''}{t.note}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
                                   </tbody>
                                 </table>
                                 <div className="bg-cream-50 px-3 py-2 border-t border-cream-200 grid grid-cols-2 gap-2 text-[10.5px]">
@@ -8800,6 +8871,49 @@
                                   <div><strong>Linens &amp; Napkins:</strong> {stylingSpecs.linenColors || 'Standard White + Motif Accent'}</div>
                                 </div>
                               </div>
+
+                              {/* Seating chart: who sits where (only tables with a reservation or named seats) */}
+                              {beoOpsData.tablePlan.some(t => t.reservedFor.trim() || t.guests.some(g => g.trim())) && (
+                                <div className="border border-cream-200 rounded-xl overflow-hidden text-xs" data-testid="seating-chart">
+                                  <div className="bg-cream-100 px-3 py-1.5 font-extrabold text-espresso-950 flex items-center justify-between">
+                                    <span>B. Seating Chart (Reserved Seating)</span>
+                                    <span className="font-mono text-[10px]">{beoOpsData.planStats.reservedTables} reserved • {beoOpsData.planStats.namedGuests} named • {beoOpsData.planStats.openSeats} open</span>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2 p-2">
+                                    {beoOpsData.tablePlan.filter(t => t.reservedFor.trim() || t.guests.some(g => g.trim())).map(t => (
+                                      <div key={t.id} className="border border-cream-200 rounded-lg p-2 print-avoid-break">
+                                        <div className="flex items-center justify-between font-extrabold text-espresso-950">
+                                          <span>{t.name || 'Table'}</span>
+                                          <span className="font-mono text-[10px] font-bold">{t.seats} seats</span>
+                                        </div>
+                                        <div className="text-[9.5px] text-espresso-800/70">{tpKindLabel(t.kind)} • {tpShapeLabel(t.shape)}</div>
+                                        {t.reservedFor.trim() && <div className="mt-0.5 font-bold text-amber-900">Reserved: {t.reservedFor}</div>}
+                                        {t.reservedFor.trim() && !t.guests.some(g => g.trim()) ? (
+                                          <div className="mt-1 text-[10.5px] text-espresso-900">All {t.seats} seats held for this party.</div>
+                                        ) : (
+                                        <ol className="mt-1 space-y-0.5">
+                                          {Array.from({ length: t.seats }, (_, i) => (
+                                            <li key={i} className="flex gap-1.5 text-[10.5px]"><span className="w-4 text-right font-mono text-espresso-800/60">{i + 1}</span><span className={(t.guests[i] || '').trim() ? 'font-semibold text-espresso-950' : 'text-espresso-800/40'}>{(t.guests[i] || '').trim() || (t.reservedFor.trim() ? t.reservedFor : '—')}</span></li>
+                                          ))}
+                                        </ol>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                  {(() => {
+                                    const az = []; beoOpsData.tablePlan.forEach(t => { t.guests.slice(0, t.seats).forEach((g, i) => { if (g.trim()) az.push({ name: g.trim(), table: t.name, seat: i + 1 }); }); if (t.reservedFor.trim() && !t.guests.some(g => g.trim())) az.push({ name: t.reservedFor.trim(), table: t.name, seat: 0 }); });
+                                    az.sort((a, b) => a.name.localeCompare(b.name));
+                                    return az.length ? (
+                                      <div className="border-t border-cream-200 p-2 print-avoid-break" data-testid="guest-finder">
+                                        <div className="font-extrabold text-espresso-950 mb-1">Registration list (A–Z): where each guest sits</div>
+                                        <div className="grid grid-cols-2 gap-x-4 text-[10.5px]">
+                                          {az.map((r, i) => <div key={i} className="flex justify-between border-b border-dotted border-cream-200 py-0.5"><span className="font-semibold">{r.name}</span><span className="font-mono">{r.table}{r.seat ? ` • seat ${r.seat}` : ' • whole table'}</span></div>)}
+                                        </div>
+                                      </div>
+                                    ) : null;
+                                  })()}
+                                </div>
+                              )}
 
                               {/* 3. Zone-by-Zone Styling Details */}
                               {(stylingSpecs.stageBackdropDetails ||
