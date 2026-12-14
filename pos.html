@@ -1863,7 +1863,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-128</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-129</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2259,6 +2259,9 @@
               </button>
               <button type="button" onclick="printConsolidatedClientSOA()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs">
                 <i class="fa-solid fa-print mr-1"></i> Print full account statement
+              </button>
+              <button type="button" onclick="printClientSOADetailed()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs" title="Every unpaid charge with its items, payments and due date, plus how old the balance is">
+                <i class="fa-solid fa-list-check mr-1"></i> Detailed statement
               </button>
               <button type="button" onclick="openSiIssue()" class="px-3.5 py-1.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold text-xs shadow-xs">
                 <i class="fa-solid fa-file-signature mr-1"></i> Issue Service Invoice for slips
@@ -8170,9 +8173,9 @@ const eynsPush = (() => {
     // What was paid on one sale, as lines for the template's totals box.
     function backPayRows(t, paid) {
       const m = formatPHP, ps = (t.backPays || []).filter(p => Number(p.amount) > 0);
-      if (!ps.length) return paid < 0.005 ? [] : [[`Less payments${t.collectedDate ? ' (' + t.collectedDate + ')' : ''}`, '-' + m(paid)]];
+      if (!ps.length) return paid < 0.005 ? [] : [[`Less payments${t.collectedDate ? ' (' + prettyDay(t.collectedDate) + ')' : ''}`, '-' + m(paid)]];
       const known = ps.reduce((x, p) => x + (Number(p.amount) || 0), 0), rest = Math.round((paid - known) * 100) / 100;
-      return ps.map(p => [`Paid ${p.date || ''}${p.method ? ' (' + p.method + ')' : ''}${p.ref ? ' ' + p.ref : ''}`, '-' + m(p.amount)]).concat(rest > 0.004 ? [['Other payments', '-' + m(rest)]] : []);
+      return ps.map(p => [`Paid ${p.date ? prettyDay(p.date) : ''}${p.method ? ' (' + p.method + ')' : ''}${p.ref ? ' ' + p.ref : ''}`, '-' + m(p.amount)]).concat(rest > 0.004 ? [['Other payments', '-' + m(rest)]] : []);
     }
     const SOA_COLS_LINES = [{ t: 'Particulars' }, { t: 'Qty', c: 1 }, { t: 'Price', r: 1 }, { t: 'Amount', r: 1 }];
     const soaMoney = v => (Number(v) < 0 ? '-' : '') + formatPHP(Math.abs(Number(v) || 0));
@@ -8213,6 +8216,43 @@ const eynsPush = (() => {
       });
       closeModal('client-accounts-modal');
       showPrintPreviewModal(`Statement of Account — ${acc.name}`, html, 'max-w-[680px]');
+    }
+
+
+    // How many days a client has to pay: "15 Days" = 15, "Monthly Billing" = 30.
+    function soaTermsDays(terms) { const m = /(\d+)\s*day/i.exec(String(terms || '')); return m ? parseInt(m[1], 10) : (/month/i.test(String(terms || '')) ? 30 : 15); }
+    // DETAILED statement for one client: every open charge with its items, payments, due date and balance; settled charges in a short list; and how old the balance is.
+    function printClientSOADetailed() {
+      if (!selectedClientAccountName) return;
+      const acc = (appState.clientAccounts || []).find(c => c.name === selectedClientAccountName) || { name: selectedClientAccountName, type: 'Client Account', terms: '15 Days' };
+      const stats = getClientConsolidatedSummary(selectedClientAccountName), m = formatPHP, r2 = scR2, today = getTodayDateStr(), days = soaTermsDays(acc.terms);
+      const byDate = (a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || '')));
+      const open = stats.txs.filter(t => arRemaining(t) > 0.004).sort(byDate), settled = stats.txs.filter(t => arRemaining(t) <= 0.004).sort(byDate);
+      const dueOf = t => addDaysStr(String(t.date || today).slice(0, 10), days);
+      const overdue = t => { const d = dueOf(t); return d < today ? Math.round((new Date(today) - new Date(d)) / 86400000) : 0; };
+      const sections = open.map(t => {
+        const net = r2(t.netAmount), bal = r2(arRemaining(t)), paid = r2(Math.max(0, net - bal)), ev = evtOfTx(t), od = overdue(t);
+        const bits = [t.date ? prettyDay(t.date) : '', 'due ' + prettyDay(dueOf(t))].concat(od ? [od + ' day' + (od > 1 ? 's' : '') + ' overdue'] : []);
+        const refs = [chargeKind(t)].concat(ev ? ['Event: ' + (ev.occasion || 'Event') + ' (' + ev.id + ')'] : []).concat(t.office ? [t.office] : []).concat(t.poRef ? ['PO ' + t.poRef] : []).concat(t.siNumber ? ['Service Invoice ' + t.siNumber] : []);
+        const lines = (t.items || []).length ? soaLineRows(t.items) : [[escHtml(t.detail || 'Charge'), '1', soaMoney(net), soaMoney(net)]];
+        return { title: `${t.id}${refs.length ? ' · ' + refs.join(' · ') : ''}`, sub: bits.join(' · '), tone: od ? 'add' : '', cols: SOA_COLS_LINES, rows: lines,
+          foot: [['Amount charged', m(net), true]].concat(Number(t.discountAmount) > 0 ? [['Includes discounts of', m(t.discountAmount)]] : []).concat(paid > 0.004 ? backPayRows(t, paid).map(x => [x[0], x[1]]) : []).concat([['Balance of this charge', m(bal), true]]) };
+      });
+      // how old the open balance is, counted from each charge's due date
+      const B = [['Not yet due', 0], ['1 to 30 days overdue', 0], ['31 to 60 days overdue', 0], ['Over 60 days overdue', 0]];
+      open.forEach(t => { const od = overdue(t), k = od <= 0 ? 0 : od <= 30 ? 1 : od <= 60 ? 2 : 3; B[k][1] = r2(B[k][1] + arRemaining(t)); });
+      const aging = { title: 'How old the balance is', sub: `Terms: ${acc.terms || '15 Days'} (due ${days} days after the charge date)`, cols: [{ t: 'Age' }, { t: 'Balance', r: 1 }], rows: B.map(b => [escHtml(b[0]), m(b[1])], ), foot: [['Total balance due', m(stats.openBalance), true]] };
+      const setSec = settled.length ? { title: 'Settled charges (for reference)', sub: `${settled.length} paid`, cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid on' }], rows: settled.slice(-40).map(t => ['<span style="white-space:nowrap">' + escHtml(prettyDay(t.date)) + '</span>', '<b style="white-space:nowrap">' + escHtml(t.id) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ').slice(0, 90) || t.detail || ''), m(t.netAmount), escHtml(t.collectedDate ? prettyDay(t.collectedDate) + (t.collectedMethod ? ' (' + t.collectedMethod + ')' : '') : '')]) } : null;
+      const html = soaDoc({
+        title: 'STATEMENT OF ACCOUNT', refs: [['Statement date', escHtml(today)], ['Terms', escHtml(acc.terms || '15 Days')]],
+        party: [escHtml(acc.name), escHtml(acc.type || '') + (acc.contactPerson ? ' • Attn: ' + escHtml(acc.contactPerson) : '') + (acc.phone ? ' • ' + escHtml(acc.phone) : '')],
+        detailsLabel: 'Account', details: [['Unpaid charges', String(open.length)], ['Total charges to date', m(stats.totalBilled)], ['Paid to date', m(Math.max(0, stats.totalBilled - stats.openBalance))]],
+        sections: sections.concat([aging]).concat(setSec ? [setSec] : []),
+        summaryTitle: 'Amount due', summary: [['Total charges', m(stats.totalBilled)], ['Less payments', (stats.totalBilled - stats.openBalance > 0.004 ? '-' : '') + m(Math.max(0, stats.totalBilled - stats.openBalance))], ['TOTAL BALANCE DUE', m(stats.openBalance), 'total']],
+        notes: ['Charges shown in orange are past their due date. Please settle within the terms stated above and quote the document number when paying.']
+      });
+      closeModal('client-accounts-modal');
+      showPrintPreviewModal(`Detailed statement — ${acc.name}`, html, 'max-w-[680px]');
     }
 
     // Statement of Account for ONE EVENT: the confirmed quotation first (unchanged), then each extra order added later as its own section.
