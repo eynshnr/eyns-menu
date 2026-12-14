@@ -12,15 +12,15 @@
 <link rel="apple-touch-icon" href="icon-home-192.png">
 <title>EYNS Apps</title>
 <style>
-  :root { --cacao:#261A15; --cacao2:#4A3328; --paprika:#C84A16; --paprika2:#A63A0E; --saffron:#F5A524; --cream:#FFF8EC; --cream2:#F6E9D2; --line:#EADFCB; --mute:#7A6A5E; --ok:#1F7A4D; }
+  :root { --cacao:#1A2621; --cacao2:#2D3D36; --paprika:#1F6444; --paprika2:#12302A; --saffron:#D4A545; --cream:#F4F5F0; --cream2:#E6E8DF; --line:#E6E8DF; --mute:#64736B; --ok:#1F7A4D; }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--cream); color:var(--cacao); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
   button { font:inherit; color:inherit; }
-  header { background:#fff; border-bottom:3px solid; border-image:linear-gradient(90deg,#FFC24D,#F26A21,#E8452C) 1; padding-top:env(safe-area-inset-top); }
+  header { background:#fff; border-bottom:3px solid; border-image:linear-gradient(90deg,#E6BF6E,#2E7D57,#1F6444) 1; padding-top:env(safe-area-inset-top); }
   .bar { max-width:880px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:12px; }
-  .logo { width:44px; height:44px; border-radius:13px; background:#fff; object-fit:contain; padding:3px; box-shadow:0 1px 4px rgba(38,26,21,.18); flex:none; }
-  .logo.fb { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#F5A524,#D98A0B); color:var(--cacao); font-weight:800; font-size:22px; padding:0; }
+  .logo { width:44px; height:44px; border-radius:13px; background:#fff; object-fit:contain; padding:3px; box-shadow:0 1px 4px rgba(26,38,33,.18); flex:none; }
+  .logo.fb { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#D4A545,#B58630); color:var(--cacao); font-weight:800; font-size:22px; padding:0; }
   .bar h1 { margin:0; font-size:18px; font-weight:800; line-height:1.15; } .bar small { display:block; color:var(--mute); font-size:13px; }
   .sp { flex:1; }
   .pill { font-size:12.5px; font-weight:700; padding:5px 11px; border-radius:999px; background:#E3F4EA; color:var(--ok); white-space:nowrap; }
@@ -30,8 +30,8 @@
   .lead { margin:0 0 18px; color:var(--mute); }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
   a.tile { display:flex; gap:14px; align-items:center; text-decoration:none; color:inherit; background:#fff; border:1.5px solid var(--line); border-radius:20px; padding:18px; min-height:104px; transition:border-color .15s, box-shadow .15s; }
-  a.tile:hover { border-color:var(--saffron); box-shadow:0 6px 18px rgba(200,74,22,.14); }
-  a.tile:focus-visible, button:focus-visible { outline:3px solid rgba(245,165,36,.65); outline-offset:2px; }
+  a.tile:hover { border-color:var(--saffron); box-shadow:0 6px 18px rgba(31,100,68,.14); }
+  a.tile:focus-visible, button:focus-visible { outline:3px solid rgba(212,165,69,.65); outline-offset:2px; }
   a.tile:active { transform:scale(.99); }
   .ic { width:58px; height:58px; border-radius:16px; display:flex; align-items:center; justify-content:center; flex:none; color:#fff; }
   .ic svg { width:30px; height:30px; }
@@ -43,18 +43,18 @@
   body.edit .pick { display:block; }
   body.edit a.tile { cursor:pointer; }
   .foot { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:22px; }
-  .btn { border:1.5px solid #D9CBB4; background:#fff; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; min-height:44px; }
+  .btn { border:1.5px solid #D4D8CB; background:#fff; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; min-height:44px; }
   .btn:hover { background:var(--cream2); } .btn.pri { background:var(--paprika); border-color:var(--paprika); color:#fff; } .btn.pri:hover { background:var(--paprika2); }
   .note { color:var(--mute); font-size:13.5px; }
-  .empty { background:#fff; border:1.5px dashed #D9CBB4; border-radius:16px; padding:22px; text-align:center; color:var(--mute); display:none; }
+  .empty { background:#fff; border:1.5px dashed #D4D8CB; border-radius:16px; padding:22px; text-align:center; color:var(--mute); display:none; }
   .empty.on { display:block; }
   .acct { background:#fff; border:1.5px solid var(--line); border-radius:20px; padding:16px 18px; margin:0 0 18px; }
   .acct.on { border-color:#BFE3CF; background:#F4FBF7; }
   .acc-t b { display:block; font-size:17px; } .acc-t span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
   .acc-f { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; margin-top:12px; }
   .acc-f label { display:block; font-size:13px; font-weight:700; color:var(--cacao2); }
-  .acc-f input { display:block; width:100%; margin-top:4px; min-height:46px; border:1.5px solid #D9CBB4; border-radius:12px; padding:8px 12px; font:inherit; background:#fff; color:var(--cacao); }
-  .acc-f input:focus { outline:3px solid rgba(245,165,36,.55); border-color:var(--saffron); }
+  .acc-f input { display:block; width:100%; margin-top:4px; min-height:46px; border:1.5px solid #D4D8CB; border-radius:12px; padding:8px 12px; font:inherit; background:#fff; color:var(--cacao); }
+  .acc-f input:focus { outline:3px solid rgba(212,165,69,.55); border-color:var(--saffron); }
   .acc-f .btn { min-width:110px; }
   .err { margin:8px 0 0; min-height:1.2em; color:#B3261E; font-size:14px; font-weight:600; }
   .acc-out { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -90,13 +90,13 @@
   </section>
   <div class="grid" id="grid">
     <a class="tile" data-id="pos" href="pos.html">
-      <span class="ic" style="background:linear-gradient(135deg,#F5A524,#E8761A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+      <span class="ic" style="background:linear-gradient(135deg,#D4A545,#2E7D57)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
       <span class="t"><b>POS</b><span>Sales, rooms, cash and reports</span><em>Works offline</em></span><input class="pick" type="checkbox" aria-label="Show POS"></a>
     <a class="tile" data-id="quote" href="catering.html">
-      <span class="ic" style="background:linear-gradient(135deg,#E8761A,#C84A16)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
-      <span class="t"><b>Quotation builder</b><span>Catering and event quotes</span></span><input class="pick" type="checkbox" aria-label="Show Quotation builder"></a>
+      <span class="ic" style="background:linear-gradient(135deg,#2E7D57,#1F6444)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+      <span class="t"><b>Events</b><span>Catering and event quotes</span></span><input class="pick" type="checkbox" aria-label="Show Events"></a>
     <a class="tile" data-id="hr" href="employee.html">
-      <span class="ic" style="background:linear-gradient(135deg,#4A3328,#261A15)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>
+      <span class="ic" style="background:linear-gradient(135deg,#2D3D36,#1A2621)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>
       <span class="t"><b>Employee management</b><span>Payroll, schedule and requests (owner)</span></span><input class="pick" type="checkbox" aria-label="Show Employee management"></a>
     <a class="tile" data-id="portal" href="portal.html">
       <span class="ic" style="background:linear-gradient(135deg,#1F9D6B,#13704C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg></span>
@@ -175,7 +175,7 @@
   // What each position may open. Owner (admin): everything. Cashier: POS and the employee portal. Sales: quotation builder and the portal.
   // Everyone else (all-around, cook and so on, who have no POS account): the employee portal only.
   const ACCESS = { owner: ['pos', 'quote', 'hr', 'portal'], cashier: ['pos', 'portal'], sales: ['quote', 'portal'] };
-  const NAMES = { pos: 'POS', quote: 'Quotation builder', hr: 'Employee management', portal: 'Employee portal' };
+  const NAMES = { pos: 'POS', quote: 'Events', hr: 'Employee management', portal: 'Employee portal' };
   function paintAcct() {
     const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
     const on = !!(live && live.length);
