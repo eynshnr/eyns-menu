@@ -1976,7 +1976,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-152</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-153</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -13876,6 +13876,7 @@ const eynsPush = (() => {
         if (voidedSale && !liveSales.length && (unused > 0.004 || key > 0)) rows.push({ kind: 'inhouse', room: room.number, who: g.name, amount: R(unused + key), what: [unused > 0.004 ? `deposit ${formatPHP(unused)}` : '', key > 0 ? `key deposit ${formatPHP(key)}` : ''].filter(Boolean).join(' + '), why: `The check-in sale was voided, but the room is still checked in and holds this money.`, fix: 'Open the folio. Check the guest out to return it, or void and re-do the check-in.' });
       });
       // Key deposits marked held that no checked-in guest owns any more
+      cols.filter(c => c.type === 'Hotel Key Deposit' && /^Kept/i.test(c.status || '') && keyStayIsGone(c)).forEach(c => rows.push({ kind: 'key', col: c.id, who: c.clientName, amount: R(c.amount), what: `key deposit ${formatPHP(c.amount)} (marked kept)`, why: 'Every booking and check-out of this guest is voided, so the stay never happened. The deposit is still counted as kept by the hotel.', fix: 'Return it to the guest.' }));
       cols.filter(c => c.type === 'Hotel Key Deposit' && /^Held/i.test(c.status || '') && !inHouseKeys.has(c.id)).forEach(c => rows.push({ kind: 'key', col: c.id, who: c.clientName, amount: R(c.amount), what: `key deposit ${formatPHP(c.amount)}`, why: 'No guest in any room owns this key deposit (the room was released or the guest left without it being settled).', fix: 'Return it to the guest, or mark it kept.' }));
       // Hotel reservations
       (appState.reservations || []).forEach(r => {
@@ -13901,7 +13902,7 @@ const eynsPush = (() => {
     }
     function orphanKeyDeposit(colId, returned) {
       if (!isOwnerRole()) { showToast('Only the owner or manager can settle a key deposit that has no guest.', 'warning'); return; }
-      const c = (appState.collections || []).find(x => x.id === colId); if (!c || !/^Held/i.test(c.status || '')) { openHeldDeposits(); return; }
+      const c = (appState.collections || []).find(x => x.id === colId); if (!c || !/^(Held|Kept)/i.test(c.status || '')) { openHeldDeposits(); return; }
       showConfirmDialog(returned ? 'Return this key deposit?' : 'Mark this key deposit as kept?', `${c.clientName}: ${formatPHP(c.amount)}. ${returned ? 'It is recorded as a refund (cash out).' : 'It is recorded as kept by the hotel. No money moves.'}`, () => {
         if (returned) {
           const entry = { id: localId('KR'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: c.clientName, type: 'Hotel Key Deposit Refund', amount: -Math.abs(c.amount), contractTotal: 0, method: c.method || 'Cash', targetDate: getTodayDateStr(), notes: `Key deposit ${c.id} returned (no guest on the folio)`, status: 'Refunded', cashier: appState.cashier };
@@ -13929,6 +13930,29 @@ const eynsPush = (() => {
       saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       try { renderRoomRack(); renderSalesSummary(); renderCashOutTable(); } catch (e) {}
       showToast(`Key deposit ${formatPHP(kd)} returned to ${name}. Room ${room.number} is available again.`);
+    }
+    // The stay a key deposit belongs to is gone when every transaction of that guest in that room is voided.
+    // A key deposit still "kept" or "held" for such a stay is the guest's money: it goes back (refund entry), it is not the hotel's income.
+    function hotelStayParts(t) { const m = /^Room (\S+) — (.+?) \((?:\d+nt|check-out)/.exec(String(t && t.detail || '')); return m ? { room: m[1], name: m[2] } : null; }
+    function keyStayIsGone(c) {
+      const m = /^(.*) \(Room (.+)\)$/.exec(String(c.clientName || '')); if (!m) return false;
+      const name = m[1], rn = m[2];
+      const rm = (appState.rooms || []).find(r => String(r.number) === String(rn));
+      if (rm && rm.guest && rm.guest.name === name) return false;   // still in the room: the folio owns it
+      const mine = (appState.transactions || []).filter(t => t.source === 'Hotel' && (() => { const p = hotelStayParts(t); return p && String(p.room) === String(rn) && p.name === name; })());
+      if (!mine.length) return false;                                   // nothing to tie it to: leave it for the owner to look at
+      return mine.every(t => t.voided);
+    }
+    function returnKeyOfVoidedStay(tx) {
+      const p = hotelStayParts(tx); if (!p) return '';
+      let note = '';
+      (appState.collections || []).filter(c => c.type === 'Hotel Key Deposit' && /^(Held|Kept)/i.test(c.status || '') && c.clientName === `${p.name} (Room ${p.room})` && keyStayIsGone(c)).forEach(c => {
+        const entry = { id: localId('KR'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: c.clientName, type: 'Hotel Key Deposit Refund', amount: -Math.abs(c.amount), contractTotal: 0, method: c.method || 'Cash', targetDate: getTodayDateStr(), notes: `Key deposit ${c.id} returned: the stay was voided`, status: 'Refunded', cashier: appState.cashier };
+        appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry); c.status = 'Refunded (key returned)';
+        pushToGoogleSheets('Collections_Update', { collection_id: c.id, status: c.status });
+        note += ` Key deposit ${formatPHP(c.amount)} (${c.method || 'Cash'}) goes back to ${p.name}: refund recorded.`;
+      });
+      return note;
     }
     function unwindRoomForVoidedTx(tx) {
       const rooms = appState.rooms || [];
@@ -14005,6 +14029,7 @@ const eynsPush = (() => {
           }
 
           let roomNote = ''; try { roomNote = unwindRoomForVoidedTx(tx); } catch (e) { console.error(e); }
+          try { const kn = returnKeyOfVoidedStay(tx); if (kn) { roomNote += kn; try { renderCollectionsTable(); renderCashOutTable(); } catch (e) {} } } catch (e) { console.error(e); }
           saveAppState();
           if (roomNote) { pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); try { renderRoomRack(); } catch (e) {} }
           pushToGoogleSheets('Transaction_Update', {
