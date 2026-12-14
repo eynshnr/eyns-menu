@@ -191,6 +191,18 @@
       </div>
     </form>
   </div>
+  <div id="house-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="p-4 border-b border-stone-200 flex flex-wrap items-center gap-2">
+        <h3 class="text-lg font-extrabold text-emerald-950 mr-auto">Owner and representation report</h3>
+        <label class="text-xs font-bold text-slate-600">From <input type="date" id="house-from" onchange="renderHouseReport()" class="ml-1 px-2 py-1 rounded-lg border border-stone-300 text-xs"></label>
+        <label class="text-xs font-bold text-slate-600">To <input type="date" id="house-to" onchange="renderHouseReport()" class="ml-1 px-2 py-1 rounded-lg border border-stone-300 text-xs"></label>
+        <button type="button" onclick="printHouseReport()" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white text-xs font-bold">Print</button>
+        <button type="button" onclick="closeModal('house-modal')" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-bold">Close</button>
+      </div>
+      <div id="house-body" class="p-4 overflow-y-auto"></div>
+    </div>
+  </div>
   <div id="pm-modal" class="hidden fixed inset-0 z-[270] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
     <form id="pm-form" class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3" autocomplete="off">
       <h3 id="pm-title" class="text-lg font-extrabold text-emerald-950">How was it paid?</h3>
@@ -519,9 +531,14 @@
                 Staff Chg
               </button>
             </div>
+            <div class="grid grid-cols-2 gap-1">
             <button type="button" onclick="setPaymentMethod('Split')" id="pm-Split" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
               Split payment (2 payments)
             </button>
+            <button type="button" onclick="setPaymentMethod('House Use')" id="pm-House Use" class="pm-btn py-2 px-1 rounded-xl border text-[11px] font-bold transition bg-white text-slate-700 border-stone-300 hover:bg-stone-100">
+              Owner / Representation
+            </button>
+            </div>
 
             <div id="split-box" class="hidden bg-white p-2.5 rounded-xl border border-stone-200 space-y-2">
               <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
@@ -604,6 +621,17 @@
               <select id="ar-account-select" onchange="refreshOfficeList(this.value)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/60 font-bold text-slate-900 focus:outline-none focus:border-emerald-700"></select>
               <div id="pp-checkout" class="pp-box" data-select="ar-account-select" data-office="ar-office-input"></div>
               <input type="text" id="ar-office-input" list="office-list" maxlength="60" placeholder="Department (comes with the point person)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" />
+            </div>
+
+            <!-- Owner / Representation Input -->
+            <div id="house-box" class="hidden space-y-1.5 bg-violet-50/70 border border-violet-300 rounded-xl p-2.5">
+              <p class="text-[11px] font-bold text-violet-900">Not sold, not charged. It is only recorded as consumed, and needs the owner's approval.</p>
+              <select id="house-type" onchange="houseTypeChanged()" class="w-full text-xs px-3 py-2 rounded-xl border border-violet-300 bg-white font-bold">
+                <option value="Owner">Owner consumption (we ate or drank it ourselves)</option>
+                <option value="Representation">Representation (given to a guest or business contact)</option>
+              </select>
+              <input type="text" id="house-who" maxlength="80" placeholder="Who consumed it? (owner name) *" class="w-full text-xs px-3 py-2 rounded-xl border border-violet-300 bg-white" />
+              <input type="text" id="house-why" maxlength="120" placeholder="Purpose (required for representation) *" class="hidden w-full text-xs px-3 py-2 rounded-xl border border-violet-300 bg-white" />
             </div>
 
             <!-- Employee Charge Input -->
@@ -1361,6 +1389,10 @@
                 <span>Employee Charges (Salary Deductible)</span>
                 <span id="sum-tender-emp" class="font-mono font-bold">₱0.00</span>
               </div>
+              <div class="flex justify-between items-center py-1 border-b border-stone-100 text-violet-800">
+                <span>Owner / Representation use today <span class="text-[10px] font-normal">(menu price, not sales, no cash)</span> <button type="button" onclick="openHouseReport()" class="ml-1 text-[10px] font-bold underline">Report</button></span>
+                <span id="sum-house" class="font-mono font-bold">₱0.00</span>
+              </div>
               <div class="flex justify-between py-1 bg-emerald-50/70 px-2 rounded text-emerald-900 font-semibold">
                 <span>(+) A/R Payments Received Today</span>
                 <span id="sum-ar-collections" class="font-mono">₱0.00</span>
@@ -1944,7 +1976,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-150</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-151</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4480,7 +4512,7 @@ const eynsPush = (() => {
     // Device-proof ids: date + random tail, made once when the entry is created (a retry re-sends the same id,
     // two tills can never make the same one). Row counts are NOT used any more.
     /** What staff see. The stored value stays "GCash" so the sheets and old records keep working; it now means any Bank Payment. */
-    function payName(m) { return m === 'GCash' ? 'Bank Payment' : m === 'Cash + GCash' ? 'Cash + Bank Payment' : (m || ''); }
+    function payName(m) { return m === 'House Use' ? 'Owner / Representation' : m === 'GCash' ? 'Bank Payment' : m === 'Cash + GCash' ? 'Cash + Bank Payment' : (m || ''); }
     function localId(prefix) {
       const d = new Date();
       const ymd = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
@@ -4878,6 +4910,45 @@ const eynsPush = (() => {
       if (!keepInputs) { [['fin-salaries', 'salaries'], ['fin-emp', 'empContrib'], ['fin-rent', 'rent'], ['fin-other', 'otherExp'], ['fin-dep', 'depreciation'], ['fin-inv0', 'invOpen'], ['fin-inv1', 'invClose']].forEach(([id, k]) => { document.getElementById(id).value = inp[k] === '' || inp[k] == null ? '' : inp[k]; }); }
       document.getElementById('fin-body').innerHTML = finHtml(finCompute(m));
     }
+    // ---- Owner consumption and representation: food or drinks used by the owner or given to guests. Not a sale, no cash, no A/R. ----
+    const houseKindOf = t => t.houseUse || (/^Representation/.test(String(t.refNumber || '')) ? 'Representation' : 'Owner');
+    const housePurposeOf = t => { const m = /^Representation:\s*(.*)$/.exec(String(t.refNumber || '')); return m ? m[1] : ''; };
+    const houseWhoOf = t => t.arAccount || String(t.detail || '').replace(/^Owner consumption:\s*/, '').replace(/^Representation:\s*/, '').replace(/\s*\(.*\)\s*$/, '') || '—';
+    const houseValueOf = t => Number(t.houseValue) || Number(t.grossAmount) || 0;
+    function houseRows(from, to) {
+      return (appState.transactions || []).filter(t => t.paymentMethod === 'House Use' && !t.voided && t.date >= from && t.date <= to).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    }
+    function openHouseReport() {
+      const t0 = getTodayDateStr(); const f = document.getElementById('house-from'), to = document.getElementById('house-to');
+      if (!f.value) f.value = t0.slice(0, 8) + '01'; if (!to.value) to.value = t0;
+      renderHouseReport(); openModal('house-modal');
+    }
+    function houseReportHtml(from, to) {
+      const rows = houseRows(from, to), P = formatPHP;
+      const sum = f => rows.filter(f).reduce((a, t) => a + houseValueOf(t), 0);
+      const own = sum(t => houseKindOf(t) === 'Owner'), rp = sum(t => houseKindOf(t) === 'Representation');
+      const who = {}; rows.forEach(t => { const k = houseKindOf(t) + ': ' + houseWhoOf(t); who[k] = (who[k] || 0) + houseValueOf(t); });
+      const items = t => (t.items || []).map(i => `${qtyTxt(i)} ${escHtml(i.name)}`).join(', ');
+      const th = 'text-align:left;padding:3px 6px;border-bottom:1px solid #94a3b8', td = 'padding:3px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top';
+      return `<h3 style="font-size:15px;font-weight:800;margin:0 0 2px">Owner consumption and representation</h3>
+        <p style="font-size:11px;color:#475569;margin:0 0 8px">${escHtml(from)} to ${escHtml(to)}. Valued at menu price. Not counted in sales, cash or A/R.</p>
+        <table style="width:100%;font-size:12px;border-collapse:collapse;margin-bottom:8px">
+          <tr><td style="${td}">Owner consumption</td><td style="${td};text-align:right;font-family:monospace;font-weight:700">${P(own)}</td></tr>
+          <tr><td style="${td}">Representation</td><td style="${td};text-align:right;font-family:monospace;font-weight:700">${P(rp)}</td></tr>
+          <tr><td style="${td};font-weight:800">Total taken from the business</td><td style="${td};text-align:right;font-family:monospace;font-weight:800">${P(own + rp)}</td></tr></table>
+        ${Object.keys(who).length ? `<p style="font-size:11px;font-weight:700;margin:0 0 3px">By person / guest</p><table style="width:100%;font-size:11px;border-collapse:collapse;margin-bottom:8px">${Object.keys(who).sort().map(k => `<tr><td style="${td}">${escHtml(k)}</td><td style="${td};text-align:right;font-family:monospace">${P(who[k])}</td></tr>`).join('')}</table>` : ''}
+        <table style="width:100%;font-size:11px;border-collapse:collapse"><tr><th style="${th}">Date</th><th style="${th}">Slip</th><th style="${th}">Type / who / purpose</th><th style="${th}">Items</th><th style="${th};text-align:right">Value</th></tr>
+        ${rows.length ? rows.map(t => `<tr><td style="${td}">${escHtml(t.date)}</td><td style="${td}">${escHtml(String(t.id))}</td><td style="${td}">${houseKindOf(t) === 'Owner' ? 'Owner: ' + escHtml(houseWhoOf(t)) : 'Representation: ' + escHtml(houseWhoOf(t)) + (housePurposeOf(t) ? ' (' + escHtml(housePurposeOf(t)) + ')' : '')}</td><td style="${td}">${items(t)}</td><td style="${td};text-align:right;font-family:monospace">${P(houseValueOf(t))}</td></tr>`).join('') : `<tr><td colspan="5" style="${td};color:#64748b">Nothing recorded in this period.</td></tr>`}</table>`;
+    }
+    function renderHouseReport() {
+      const f = document.getElementById('house-from').value, to = document.getElementById('house-to').value;
+      document.getElementById('house-body').innerHTML = (f && to && f <= to) ? houseReportHtml(f, to) : '<p class="text-sm text-slate-500">Pick the From and To dates.</p>';
+    }
+    function printHouseReport() {
+      const f = document.getElementById('house-from').value, to = document.getElementById('house-to').value; if (!(f && to && f <= to)) return;
+      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${houseReportHtml(f, to)}</div>`;
+      applyPaperStyle(false); window.print();
+    }
     function printFinancials() {
       const m = document.getElementById('fin-month').value;
       document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${finHtml(finCompute(m))}</div>`;
@@ -5266,7 +5337,7 @@ const eynsPush = (() => {
     // Charged orders (Client A/R, Staff charge, Room charge) get the SI later, when the account is settled.
     let issueSI = true; try { issueSI = localStorage.getItem('eyns_issue_si') !== '0'; } catch (e) {}
     function noPayStep() { return currentOrder.orderType === 'Room Charge' || currentOrder.orderType === 'Event Charge'; }
-    function isChargedMethod() { return /^(Charge \/ A\/R|Employee Charge|Room Charge)$/.test(currentOrder.paymentMethod || ''); }
+    function isChargedMethod() { return /^(Charge \/ A\/R|Employee Charge|Room Charge|House Use)$/.test(currentOrder.paymentMethod || ''); }
     function autoClass() { return (isChargedMethod() || !issueSI) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)'; }
     function setIssueSI(on) { issueSI = !!on; try { localStorage.setItem('eyns_issue_si', on ? '1' : '0'); } catch (e) {} autoClassify(); if (currentOrder.paymentMethod === 'Split') splitChanged(); }
     function autoClassify() { setSalesClassification(autoClass()); }
@@ -6181,6 +6252,12 @@ const eynsPush = (() => {
       }
       return { method, ref };
     }
+    function houseTypeChanged() {
+      const rep_ = (document.getElementById('house-type') || {}).value === 'Representation';
+      const who = document.getElementById('house-who'), why = document.getElementById('house-why');
+      if (who) who.placeholder = rep_ ? 'Guest or company (who was it for?) *' : 'Who consumed it? (owner name) *';
+      if (why) why.classList.toggle('hidden', !rep_);
+    }
     function setPaymentMethod(method) {
       currentOrder.paymentMethod = method;
       try { ppSync(); } catch (e) {}
@@ -6200,6 +6277,7 @@ const eynsPush = (() => {
       const roomBox = document.getElementById('billout-room-box');
       const arBox = document.getElementById('ar-account-box');
       const empBox = document.getElementById('emp-charge-box');
+      const houseBox = document.getElementById('house-box');
       const finalizeBtnText = document.getElementById('finalize-btn-text');
 
       cashBox.classList.add('hidden');
@@ -6208,6 +6286,7 @@ const eynsPush = (() => {
       if (roomBox) roomBox.classList.add('hidden');
       arBox.classList.add('hidden');
       empBox.classList.add('hidden');
+      if (houseBox) houseBox.classList.add('hidden');
 
       if (method === 'Cash') {
         cashBox.classList.remove('hidden');
@@ -6225,6 +6304,8 @@ const eynsPush = (() => {
         arBox.classList.remove('hidden');
       } else if (method === 'Employee Charge') {
         empBox.classList.remove('hidden');
+      } else if (method === 'House Use') {
+        if (houseBox) { houseBox.classList.remove('hidden'); houseTypeChanged(); }
       }
 
       if (finalizeBtnText && !noPayStep()) {
@@ -6353,7 +6434,7 @@ const eynsPush = (() => {
       }
 
       const totals = getCartTotals();
-      if (totals.depositCredit > 0 && ['Split', 'Employee Charge', 'Room Charge'].includes(currentOrder.paymentMethod)) {
+      if (totals.depositCredit > 0 && ['Split', 'Employee Charge', 'Room Charge', 'House Use'].includes(currentOrder.paymentMethod)) {
         showToast('A reservation deposit is applied. Pay the rest with Cash, Bank Payment, Card or Client A/R.', 'warning'); return;
       }
       const osId = `OS-${appState.nextOsNumber}`;
@@ -6457,6 +6538,7 @@ const eynsPush = (() => {
       }
 
       let arAccount = '';
+      let houseInfo = null;
       let refNumber = '';
       let cashTendered = 0;
       let cashChange = 0;
@@ -6505,6 +6587,12 @@ const eynsPush = (() => {
           showToast('Choose the employee whose salary will be charged.', 'warning');
           return;
         }
+      } else if (currentOrder.paymentMethod === 'House Use') {
+        houseInfo = { type: (document.getElementById('house-type') || {}).value === 'Representation' ? 'Representation' : 'Owner', who: ((document.getElementById('house-who') || {}).value || '').trim(), why: ((document.getElementById('house-why') || {}).value || '').trim() };
+        if (houseInfo.who.length < 2) { showToast(houseInfo.type === 'Owner' ? 'Type who consumed it (the owner\'s name).' : 'Type the guest or company this was for.', 'warning'); return; }
+        if (houseInfo.type === 'Representation' && houseInfo.why.length < 3) { showToast('Representation needs a purpose, for example "meeting with the supplier".', 'warning'); return; }
+        if (!(await ownerCodeGate('Record ' + (houseInfo.type === 'Owner' ? 'owner consumption' : 'representation') + ' of ' + formatPHP(totals.gross), true))) return;
+        arAccount = houseInfo.who;
       }
 
       let isServiceInvoice = !evtCtx && currentOrder.salesClassification === 'Sales (OS + Service Invoice)';
@@ -6547,6 +6635,14 @@ const eynsPush = (() => {
         cashier: appState.cashier
       };
 
+      if (houseInfo) {
+        // Consumed by the owner or given as representation: no sale, no cash and no A/R. The full menu value is kept as a 100% discount so every total stays right.
+        txRecord.grossAmount = totals.gross; txRecord.vatLess = 0; txRecord.scDiscount = 0; txRecord.discountAmount = totals.gross; txRecord.netAmount = 0;
+        txRecord.houseUse = houseInfo.type; txRecord.houseValue = totals.gross; txRecord.refNumber = houseInfo.type === 'Representation' ? 'Representation: ' + houseInfo.why : 'Owner';
+        txRecord.detail = houseInfo.type === 'Owner' ? `Owner consumption: ${houseInfo.who}` : `Representation: ${houseInfo.who} (${houseInfo.why})`;
+        txRecord.arStatus = 'Paid'; txRecord.salesClassification = 'Takeouts (OS Only)'; txRecord.cashTendered = 0; txRecord.cashChange = 0;
+        delete txRecord.scEligible; delete txRecord.scPeople;
+      }
       appState.transactions.push(txRecord);
       tresFinishSale(txRecord, totals);
       if (!loadedTab) {
@@ -6580,7 +6676,7 @@ const eynsPush = (() => {
       autoClassify();
       renderClientAccountDropdowns();
       openOrderSlipReceipt(txRecord);
-      showToast(`Bill Out ${docId} settled (${formatPHP(txRecord.netAmount)})!`);
+      showToast(houseInfo ? `${docId} recorded as ${houseInfo.type === 'Owner' ? 'owner consumption' : 'representation'} (${formatPHP(txRecord.grossAmount)} at menu price). No sale, no cash.` : `Bill Out ${docId} settled (${formatPHP(txRecord.netAmount)})!`);
       setTimeout(prefetchNumbers, 400);
       if (evtCtx && txRecord.netAmount > 0.004) setTimeout(() => showConfirmDialog('Is the client paying now?', `${docId} (${formatPHP(txRecord.netAmount)}) is charged to ${txRecord.arAccount}. Record the payment now? Press Cancel to leave it on A/R.`, () => collectArAccount(txRecord.id)), 600);
     }
@@ -12038,6 +12134,7 @@ const eynsPush = (() => {
 
       activeDayTx.forEach(t => {
         if (t.source === 'A/R Collection') return;
+        if (t.paymentMethod === 'House Use') return;   // owner / representation use is not a sale: kept out of the sales tiers and discounts
         totalDiscounts += t.discountAmount || 0;
         if (cateringTx(t)) {
           tier2Catering += t.grossAmount;
@@ -12099,6 +12196,7 @@ const eynsPush = (() => {
       document.getElementById('sum-tender-digital').textContent = formatPHP(digitalSales);
       document.getElementById('sum-tender-ar').textContent = formatPHP(newArCharges);
       document.getElementById('sum-tender-emp').textContent = formatPHP(newEmpCharges);
+      { const hs = document.getElementById('sum-house'); if (hs) hs.textContent = formatPHP(activeDayTx.filter(t => t.paymentMethod === 'House Use').reduce((a, t) => a + houseValueOf(t), 0)); }
       document.getElementById('sum-ar-collections').textContent = formatPHP(arPaymentsToday);
       document.getElementById('sum-new-deposits').textContent = formatPHP(totalNewCollections);
       document.getElementById('sum-tender-total').textContent = formatPHP(totalAccountedInflows);
@@ -13701,6 +13799,15 @@ const eynsPush = (() => {
       if (!tx) return;
       { const bm = siBlockMsg([tx.id]); if (bm) { showToast(bm, 'warning'); return; } }
       if (!tapLock('edittx', 2000)) return;
+      if (tx.paymentMethod === 'House Use') {   // owner / representation use stays at zero charge whatever the items
+        const g2 = editingTxDraft.items.reduce((s2, i) => s2 + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+        tx.items = editingTxDraft.items.map(i => ({ ...i })); tx.grossAmount = g2; tx.houseValue = g2; tx.discountAmount = g2; tx.netAmount = 0; tx.vatLess = 0; tx.scDiscount = 0;
+        tx.voidReason = `Edited (${getCurrentTimeStr()}): ${reason}`;
+        saveAppState();
+        pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'ADJUST', items: tx.items, grossAmount: g2, vatLess: 0, scDiscount: 0, netAmount: 0, status: 'Paid', reason: tx.voidReason });
+        closeModal('edit-tx-modal'); try { renderSalesSummary(); renderFind(); } catch (e) {}
+        showToast(`${tx.id} updated (${formatPHP(g2)} at menu price).`); return;
+      }
 
       const newGross = editingTxDraft.items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
       let newVatLess = 0;
@@ -14140,7 +14247,7 @@ const eynsPush = (() => {
             <div class="flex justify-between"><span>Gross Subtotal:</span><span>${formatPHP(tx.grossAmount)}</span></div>
             ${
               tx.discountAmount > 0
-                ? `<div class="flex justify-between"><span>Less SC/PWD Discount:</span><span>-${formatPHP(tx.discountAmount)}</span></div>`
+                ? `<div class="flex justify-between"><span>${tx.paymentMethod === 'House Use' ? 'Less: ' + (houseKindOf(tx) === 'Owner' ? 'owner consumption' : 'representation') + ' (not charged)' : 'Less SC/PWD Discount:'}</span><span>-${formatPHP(tx.discountAmount)}</span></div>`
                 : ''
             }
             ${Number(tx.scEligible) > 0 ? `<div class="border border-dashed border-slate-400 rounded p-1.5 mt-1 text-[10px] space-y-0.5">
