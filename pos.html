@@ -228,6 +228,7 @@
         <img src="assets/logo.png" alt="EYNS logo" class="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow shrink-0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
         <div style="display:none" class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 items-center justify-center font-extrabold text-lg shadow-inner shrink-0">E</div>
         <h1 class="font-extrabold text-base tracking-tight text-espresso-900 leading-tight truncate">Eyns' Hotel & Restaurant</h1>
+        <nav id="app-pills" aria-label="EYNS apps" class="hidden sm:flex items-center gap-0.5 bg-cream-100 p-0.5 rounded-xl border border-cream-200 ml-1"></nav>
       </div>
 
       <!-- Main Module Tabs -->
@@ -1862,7 +1863,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-124</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-128</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2408,7 +2409,7 @@
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
           <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. Take the reservation fee here and bill the event with Pull up. To change an event, open it in the Events Builder.</p></div>
         <div class="shrink-0 flex flex-wrap items-center justify-end gap-2">
-          <a href="catering.html" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</a>
+          <button type="button" onclick="goToApp('catering.html')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</button>
           <button type="button" data-close onclick="closeModal('evb-modal')" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
         </div>
       </div>
@@ -2660,6 +2661,14 @@
         <div id="find-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
         <div id="find-list" class="max-h-[46vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
       </div>
+    </div>
+  </div>
+
+  <div id="evq-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col border border-stone-200">
+      <div class="px-5 pt-4 pb-2 shrink-0"><h3 class="text-base font-extrabold text-slate-900">Add at the quotation price</h3><p id="evq-sub" class="text-xs text-slate-500"></p></div>
+      <div id="evq-list" class="px-5 pb-2 overflow-y-auto space-y-1.5 text-xs"></div>
+      <div class="px-5 py-3 flex gap-2 border-t border-stone-100 shrink-0"><button type="button" onclick="closeModal('evq-modal');openOtherCharge()" class="flex-1 py-2.5 rounded-xl border border-dashed border-stone-400 text-slate-700 text-xs font-bold">Something not in the quotation</button><button type="button" onclick="closeModal('evq-modal')" class="flex-1 py-2.5 rounded-xl bg-emerald-900 text-white text-sm font-bold">Done</button></div>
     </div>
   </div>
 
@@ -5093,7 +5102,7 @@ const eynsPush = (() => {
         classBox.classList.add('hidden');
         paymentSec.classList.add('hidden');
         roomNotice.classList.remove('hidden');
-        if (rcText) rcText.innerHTML = 'Extra orders during the event. Park the tab while the event runs. At the end, <strong>Bill Out</strong> charges everything to the event client\'s A/R. No payment is taken here.';
+        if (rcText) rcText.innerHTML = 'Extra orders during the event. Park the tab while the event runs. At the end, <strong>Bill Out</strong> charges the tab to the event client\'s A/R, then you can record the payment right away if the client pays now. Prices typed by hand need the owner\'s approval.';
         if (parkBtn) parkBtn.classList.remove('hidden');
         finalizeBtnText.textContent = currentOrder.activeTabId ? 'Bill Out Tab to Event Client (A/R)' : 'Charge to Event Client (A/R)';
       } else if (type === 'Room Charge') {
@@ -5169,7 +5178,8 @@ const eynsPush = (() => {
             <div class="bg-white px-3 py-2 rounded-xl border border-amber-300">
               <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Charge to this event's client:</label>
               <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
-              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
+              ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
+              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed quotation is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
             </div>`;
         }
       } else if (currentOrder.orderType === 'Room Charge') {
@@ -5246,10 +5256,11 @@ const eynsPush = (() => {
     }
     function openOtherCharge() { ['oc-name', 'oc-price'].forEach(i => { document.getElementById(i).value = ''; }); document.getElementById('oc-qty').value = 1; openModal('other-charge-modal'); setTimeout(() => document.getElementById('oc-name').focus(), 80); }
     let _ocSeq = 0;
-    function addOtherCharge() {
+    async function addOtherCharge() {
       const name = document.getElementById('oc-name').value.trim().slice(0, 80), price = Math.round((parseFloat(document.getElementById('oc-price').value) || 0) * 100) / 100, qty = Math.max(1, Math.round(parseFloat(document.getElementById('oc-qty').value) || 1));
       if (!name) { showToast('Say what the charge is for.', 'warning'); return; }
       if (!(price > 0)) { showToast('Enter the price.', 'warning'); return; }
+      if (currentOrder.orderType === 'Event Charge') { if (!(await ownerCodeGate(`Typed price on event ${currentOrder.eventId || ''}: ${name} x${qty} at ${formatPHP(price)}`, true))) return; }   // a price typed by hand on an event order needs the owner (or the approval password)
       const it = { id: 'OTH-' + Date.now().toString(36) + (++_ocSeq), name, price, qty, note: '', other: true };
       logOrderQty(it, qty); currentOrder.items.push(it);
       closeModal('other-charge-modal'); renderCart(); showToast(`${name} added: ${formatPHP(price * qty)}.`);
@@ -5691,7 +5702,7 @@ const eynsPush = (() => {
     })();
     // Jump to another EYNS app. Apps hidden on the home screen ("Choose my apps") stay hidden here too.
     const APP_LINKS = [
-      { id: 'quote', label: 'Quotation builder', icon: 'fa-file-invoice-dollar', href: 'catering.html' },
+      { id: 'quote', label: 'Events', icon: 'fa-file-invoice-dollar', href: 'catering.html' },
       { id: 'hr', label: 'Employee management', icon: 'fa-users-gear', href: 'employee.html' },
       { id: 'portal', label: 'Employee portal', icon: 'fa-id-badge', href: 'portal.html' }
     ];
@@ -5702,6 +5713,24 @@ const eynsPush = (() => {
         + APP_LINKS.filter(a => !hidden.includes(a.id)).concat([{ label: 'All apps', icon: 'fa-grip', href: 'apps.html' }])
           .map(a => `<button type="button" onclick="goToApp('${a.href}')" class="more-item"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></button>`).join('');
     }
+    // The same app switch sits in the top bar of the POS and the Events builder: one tap to jump between them.
+    function renderAppPills() {
+      const box = document.getElementById('app-pills'); if (!box) return;
+      let hidden = []; try { hidden = JSON.parse(localStorage.getItem('eyns_home_hidden') || '[]') || []; } catch (e) {}
+      const items = [{ id: 'pos', label: 'POS', icon: 'fa-utensils', current: true }, { id: 'quote', label: 'Events', icon: 'fa-champagne-glasses', href: 'catering.html' }, { id: 'hr', label: 'Staff', icon: 'fa-users-gear', href: 'employee.html' }].filter(a => a.current || !hidden.includes(a.id));
+      box.innerHTML = items.map(a => a.current
+        ? `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-900 text-white flex items-center gap-1.5"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></span>`
+        : `<button type="button" onclick="goToApp('${a.href}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-espresso-800 hover:bg-cream-200 flex items-center gap-1.5"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></button>`).join('');
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderAppPills); else renderAppPills();
+    // Arriving from the Events builder with ?event=<quotation no.>: open the Events board on that event.
+    (function () {
+      let id = ''; try { id = (new URLSearchParams(location.search).get('event') || '').trim(); } catch (e) {}
+      if (!id) return;
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      const go = () => { try { switchTab('pos'); evb.mode = 'list'; openEventsBoard(); const q = document.getElementById('evb-q'); if (q) { q.value = id; } const f = document.getElementById('evb-filter'); if (f) f.value = 'all'; renderEventsBoard(); } catch (e) { console.error(e); } };
+      window.addEventListener('load', () => setTimeout(go, 1200));
+    })();
     function goToApp(href) {
       const go = () => { window.location.href = href; };
       const open = (typeof currentOrder !== 'undefined' && currentOrder && currentOrder.items && currentOrder.items.length);
@@ -6302,6 +6331,7 @@ const eynsPush = (() => {
       openOrderSlipReceipt(txRecord);
       showToast(`Bill Out ${docId} settled (${formatPHP(txRecord.netAmount)})!`);
       setTimeout(prefetchNumbers, 400);
+      if (evtCtx && txRecord.netAmount > 0.004) setTimeout(() => showConfirmDialog('Is the client paying now?', `${docId} (${formatPHP(txRecord.netAmount)}) is charged to ${txRecord.arAccount}. Record the payment now? Press Cancel to leave it on A/R.`, () => collectArAccount(txRecord.id)), 600);
     }
 
     // =========================================================================
@@ -7520,7 +7550,7 @@ const eynsPush = (() => {
             <td class="py-2 px-2.5 text-center">
               ${
                 arRemaining(t) > 0.004
-                  ? `${chargeBadgeHtml(t)}<button type="button" onclick="printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')" class="block mx-auto mb-1 px-2 py-0.5 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[10px]">SOA</button>${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
+                  ? `${chargeBadgeHtml(t)}<button type="button" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="block mx-auto mb-1 px-2 py-0.5 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[10px]">SOA</button>${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
                       ${(Number(t.arPaid) || 0) > 0 ? 'Pay Balance' : 'Pay This'}
                     </button>`
                   : arCredit(t) > 0.004
@@ -8090,77 +8120,78 @@ const eynsPush = (() => {
       const b = billingById(id); if (!b) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === b.client) || { name: b.client, type: 'Client Account', terms: '15 Days' };
       const st = billingStats(b);
-      const rows = st.txs.map(t => {
-        const items = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || '';
-        return `<tr class="border-b border-slate-200">
-          <td class="py-1.5 font-mono whitespace-nowrap">${escHtml(t.date)}</td><td class="py-1.5 font-mono font-bold">${escHtml(t.id)}</td>
-          <td class="py-1.5">${escHtml(chargeKind(t))}${t.office ? `<span class="block text-[10px] text-slate-500">${escHtml(t.office)}</span>` : ''}</td>
-          <td class="py-1.5">${escHtml(items)}${t.poRef ? `<span class="block text-[10px] text-slate-500">PO ${escHtml(t.poRef)}</span>` : ''}</td>
-          <td class="py-1.5 text-right font-mono">${formatPHP(chargeAmount(t))}</td>
-          <td class="py-1.5 text-right font-mono">${formatPHP(Math.min(Number(t.arPaid) || 0, chargeAmount(t)))}</td>
-          <td class="py-1.5 text-right font-mono font-bold">${formatPHP(arRemaining(t))}</td></tr>`;
-      }).join('');
-      const paid = st.total - st.left;
-      const html = `
-        <div class="text-xs text-slate-900 space-y-4">
-          <div class="flex justify-between items-end border-b-2 border-slate-900 pb-3">
-            <div><h1 class="text-lg font-extrabold tracking-tight">EYNS' HOTEL & RESTAURANT</h1><p class="text-[11px] text-slate-600">Catanauan, Quezon • Billing Statement</p></div>
-            <div class="text-right font-mono text-[11px]"><p><strong>Billing No.:</strong> ${escHtml(b.id)}</p><p><strong>Date:</strong> ${escHtml(b.date)}</p><p><strong>Terms:</strong> ${escHtml(acc.terms || '15 Days')}</p></div>
-          </div>
-          <div class="bg-slate-50 p-3 rounded border border-slate-300 grid grid-cols-2 gap-2">
-            <div><p class="text-[10px] uppercase font-bold text-slate-500">Billed to</p><p class="text-sm font-extrabold">${escHtml(b.client)}</p>${b.office ? `<p class="text-[11px] font-bold text-slate-700">${escHtml(b.office)}</p>` : ''}${acc.contactPerson ? `<p class="text-[11px] text-slate-600">Attn: ${escHtml(acc.contactPerson)}</p>` : ''}</div>
-            <div class="text-right text-[11px]"><p class="text-[10px] uppercase font-bold text-slate-500">Covers</p><p>${b.from || b.to ? `${escHtml(b.from || '…')} to ${escHtml(b.to || '…')}` : 'Selected charges'}</p>${b.poRef ? `<p class="font-mono">PO / Ref: ${escHtml(b.poRef)}</p>` : ''}</div>
-          </div>
-          <table class="w-full text-left border-collapse text-[11px]">
-            <thead><tr class="bg-slate-100 border-b border-slate-400 text-slate-700"><th class="py-1.5 px-1">Date</th><th class="py-1.5 px-1">Doc #</th><th class="py-1.5 px-1">Type</th><th class="py-1.5 px-1">Particulars</th><th class="py-1.5 px-1 text-right">Amount</th><th class="py-1.5 px-1 text-right">Paid</th><th class="py-1.5 px-1 text-right">Balance</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <div class="flex justify-end"><div class="w-72 space-y-1 text-xs border-t-2 border-slate-800 pt-2">
-            <div class="flex justify-between"><span>Total charges (${st.txs.length}):</span><span class="font-mono">${formatPHP(st.total)}</span></div>
-            ${paid > 0.004 ? `<div class="flex justify-between"><span>Less payments:</span><span class="font-mono">-${formatPHP(paid)}</span></div>` : ''}
-            <div class="flex justify-between font-extrabold text-sm text-emerald-950"><span>TOTAL AMOUNT DUE:</span><span class="font-mono">${formatPHP(st.left)}</span></div>
-          </div></div>
-          ${b.note ? `<p class="text-[11px] text-slate-700">${escHtml(b.note)}</p>` : ''}
-          <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared by: ${escHtml(b.by || appState.cashier || '')}</div><div class="border-t border-slate-800 pt-1">Received by (name / signature / date)</div></div>
-        </div>`;
+      const paid = st.total - st.left, m = formatPHP;
+      const html = soaDoc({
+        title: 'BILLING STATEMENT', refs: [['Billing no.', escHtml(b.id)], ['Date', escHtml(b.date)], ['Terms', escHtml(acc.terms || '15 Days')]],
+        party: [escHtml(b.client)].concat(b.office ? [escHtml(b.office)] : []).concat(acc.contactPerson ? ['Attn: ' + escHtml(acc.contactPerson)] : []),
+        detailsLabel: 'Covers', details: [['Period', b.from || b.to ? `${escHtml(b.from || '…')} to ${escHtml(b.to || '…')}` : 'Selected charges']].concat(b.poRef ? [['PO / Ref', escHtml(b.poRef)]] : []).concat([['Charges', String(st.txs.length)]]),
+        sections: [{ title: 'Charges in this billing', sub: '', cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Type' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Balance', r: 1 }],
+          rows: st.txs.map(t => [escHtml(t.date), '<b>' + escHtml(t.id) + '</b>', escHtml(chargeKind(t)) + (t.office ? `<span class="block text-[10px] text-slate-500">${escHtml(t.office)}</span>` : ''),
+            escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || '') + (t.poRef ? `<span class="block text-[10px] text-slate-500">PO ${escHtml(t.poRef)}</span>` : ''),
+            m(chargeAmount(t)), m(Math.min(Number(t.arPaid) || 0, chargeAmount(t))), '<b>' + m(arRemaining(t)) + '</b>']), empty: 'No charges in this billing.' }],
+        summary: [[`Total charges (${st.txs.length})`, m(st.total)]].concat(paid > 0.004 ? [['Less payments', '-' + m(paid)]] : []).concat([['TOTAL AMOUNT DUE', m(st.left), 'total']]),
+        notes: b.note ? [b.note] : ['Please settle within the terms stated above. Kindly quote the billing number when paying.'], sigs: ['Prepared by: ' + (b.by || appState.cashier || ''), 'Received by (name, signature, date)']
+      });
       closeModal('client-accounts-modal'); closeModal('billing-modal');
       showPrintPreviewModal(`Billing ${b.id}`, html, 'max-w-[680px]');
     }
 
-    function backPayLines(t, paid) {
-      const ps = (t.backPays || []).filter(p => Number(p.amount) > 0);
-      if (!ps.length) return `<div class="flex justify-between"><span>Less payments${t.collectedDate ? ' (' + escHtml(t.collectedDate) + ')' : ''}:</span><span class="font-mono">-${formatPHP(paid)}</span></div>`;
-      const known = ps.reduce((x, p) => x + (Number(p.amount) || 0), 0), rest = Math.round((paid - known) * 100) / 100;
-      return ps.map(p => `<div class="flex justify-between"><span>Paid ${escHtml(p.date || '')}${p.method ? ' (' + escHtml(p.method) + ')' : ''}${p.ref ? ' ' + escHtml(p.ref) : ''}:</span><span class="font-mono">-${formatPHP(p.amount)}</span></div>`).join('')
-        + (rest > 0.004 ? `<div class="flex justify-between"><span>Other payments:</span><span class="font-mono">-${formatPHP(rest)}</span></div>` : '');
+    // ONE formal layout for every statement the POS prints (single sale, billing, client account, event).
+    // o = { title, refs:[[label,value]], partyLabel, party:[html lines], detailsLabel, details:[[label,value]],
+    //       sections:[{ title, sub, tone:'add'|'', cols:[{t,r,c}], rows:[[html cells]], foot:[[label,html,bold]], empty }],
+    //       after:html, summaryTitle, summary:[[label,html,'total'|'less'|'']], notes:[text], sigs:[left,right] }
+    // Every value passed in is already escaped by the caller.
+    function soaDoc(o) {
+      const e = escHtml, al = c => c && c.r ? 'text-align:right' : c && c.c ? 'text-align:center' : 'text-align:left';
+      const sec = s => `<div style="margin-top:10px">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-1.5 text-white" style="background:${s.tone === 'add' ? '#92400e' : '#064e3b'}"><span class="font-extrabold text-[11px]">${e(s.title)}</span><span class="text-[10px]" style="opacity:.9">${e(s.sub || '')}</span></div>
+          <table class="w-full text-[11px]" style="border-collapse:collapse;border:1px solid #cbd5e1;border-top:0">
+            <thead><tr style="background:#f1f5f9">${s.cols.map(c => `<th class="py-1.5 px-2 text-[10px] font-bold text-slate-600" style="${al(c)}">${e(c.t)}</th>`).join('')}</tr></thead>
+            <tbody>${s.rows.length ? s.rows.map(r => `<tr style="border-top:1px solid #e2e8f0">${r.map((x, k) => `<td class="py-1.5 px-2 align-top${s.cols[k] && (s.cols[k].r || s.cols[k].c) ? ' font-mono' : ''}" style="${al(s.cols[k])}">${x}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${s.cols.length}" class="py-3 px-2 text-center text-slate-500">${e(s.empty || 'Nothing here.')}</td></tr>`}</tbody>
+          </table>
+          ${(s.foot || []).length ? `<div class="flex justify-end" style="break-inside:avoid"><div class="text-[11px] px-3 py-1.5" style="width:19rem;border:1px solid #cbd5e1;border-top:0">${s.foot.map(f => `<div class="flex justify-between gap-3 py-0.5 ${f[2] ? 'font-bold' : ''}"><span>${e(f[0])}</span><span class="font-mono">${f[1]}</span></div>`).join('')}</div></div>` : ''}
+        </div>`;
+      return `<div class="soa-doc text-xs text-slate-900">
+        <div class="flex justify-between items-start gap-4 pb-3" style="border-bottom:3px double #0f172a">
+          <div class="flex items-center gap-3"><img src="assets/logo.png" alt="" class="object-contain" style="width:46px;height:46px" onerror="this.style.display='none'"><div><h1 class="text-lg font-extrabold" style="letter-spacing:-.01em">EYNS' HOTEL &amp; RESTAURANT</h1><p class="text-[10px] text-slate-600">Brgy. Poblacion, Catanauan, Quezon</p></div></div>
+          <div class="text-right"><p class="text-base font-extrabold text-emerald-950" style="letter-spacing:.06em">${e(o.title || 'STATEMENT OF ACCOUNT')}</p>${(o.refs || []).map(r => `<p class="text-[11px]"><span class="text-slate-500">${e(r[0])}:</span> <span class="font-mono font-bold">${r[1]}</span></p>`).join('')}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <div class="p-3" style="border:1px solid #cbd5e1;background:#f8fafc"><p class="text-[10px] font-bold text-slate-500 mb-1">${e(o.partyLabel || 'Billed to')}</p>${(o.party || []).map((l, i) => `<p class="${i === 0 ? 'text-sm font-extrabold' : 'text-[11px] text-slate-600'}">${l}</p>`).join('')}</div>
+          <div class="p-3" style="border:1px solid #cbd5e1"><p class="text-[10px] font-bold text-slate-500 mb-1">${e(o.detailsLabel || 'Details')}</p>${(o.details || []).map(d => `<div class="flex justify-between gap-3 text-[11px]"><span class="text-slate-500">${e(d[0])}</span><span class="font-semibold text-right">${d[1]}</span></div>`).join('')}</div>
+        </div>
+        ${(o.sections || []).map(sec).join('')}
+        ${o.after || ''}
+        ${(o.summary || []).length ? `<div class="flex justify-end mt-3" style="break-inside:avoid"><div class="text-xs" style="width:21rem;border:2px solid #0f172a"><div class="px-3 py-1 font-bold text-[11px] text-white" style="background:#0f172a">${e(o.summaryTitle || 'Account summary')}</div><div class="px-3 py-2">${o.summary.map(r => r[2] === 'total' ? `<div class="flex justify-between gap-3 mt-1 pt-1.5 font-extrabold text-sm text-emerald-950" style="border-top:2px solid #0f172a"><span>${e(r[0])}</span><span class="font-mono">${r[1]}</span></div>` : `<div class="flex justify-between gap-3 py-0.5 ${r[2] === 'bold' ? 'font-bold' : ''}"><span>${e(r[0])}</span><span class="font-mono">${r[1]}</span></div>`).join('')}</div></div></div>` : ''}
+        ${(o.notes || []).length ? `<div class="mt-3 text-[10px] text-slate-600" style="break-inside:avoid">${o.notes.map(n => `<p>${e(n)}</p>`).join('')}</div>` : ''}
+        <div class="grid grid-cols-2 gap-8 pt-9 text-center text-[11px]" style="break-inside:avoid"><div class="pt-1" style="border-top:1px solid #0f172a">${e((o.sigs || [])[0] || 'Prepared by: ' + (appState.cashier || ''))}</div><div class="pt-1" style="border-top:1px solid #0f172a">${e((o.sigs || [])[1] || 'Received / acknowledged by (name, signature, date)')}</div></div>
+      </div>`;
     }
+    // What was paid on one sale, as lines for the template's totals box.
+    function backPayRows(t, paid) {
+      const m = formatPHP, ps = (t.backPays || []).filter(p => Number(p.amount) > 0);
+      if (!ps.length) return paid < 0.005 ? [] : [[`Less payments${t.collectedDate ? ' (' + t.collectedDate + ')' : ''}`, '-' + m(paid)]];
+      const known = ps.reduce((x, p) => x + (Number(p.amount) || 0), 0), rest = Math.round((paid - known) * 100) / 100;
+      return ps.map(p => [`Paid ${p.date || ''}${p.method ? ' (' + p.method + ')' : ''}${p.ref ? ' ' + p.ref : ''}`, '-' + m(p.amount)]).concat(rest > 0.004 ? [['Other payments', '-' + m(rest)]] : []);
+    }
+    const SOA_COLS_LINES = [{ t: 'Particulars' }, { t: 'Qty', c: 1 }, { t: 'Price', r: 1 }, { t: 'Amount', r: 1 }];
+    const soaMoney = v => (Number(v) < 0 ? '-' : '') + formatPHP(Math.abs(Number(v) || 0));
+    const soaLineRows = items => (items || []).map(i => [escHtml(i.name) + (i.note ? `<span class="block text-[10px] text-slate-500">${escHtml(i.note)}</span>` : ''), i.unit === 'g' ? escHtml(qtyTxt(i)).replace(/x$/, '') : String(Math.round((Number(i.qty) || 0) * 100) / 100), soaMoney(i.price), soaMoney((Number(i.price) || 0) * (Number(i.qty) || 0))]);
 
     // Statement of Account for ONE transaction (one OS / invoice): what was sold, what was paid, what is left.
     function printTransactionSOA(txId) {
       const t = findTx(txId); if (!t) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === (t.arAccount || t.detail)) || { name: t.arAccount || t.detail, type: 'Client Account', terms: '15 Days' };
-      const lines = (t.items || []).map(i => `<tr class="border-b border-slate-200"><td class="py-1.5">${escHtml(i.name)}</td><td class="py-1.5 text-center font-mono">${i.unit === 'g' ? i.qty + ' g' : i.qty}</td><td class="py-1.5 text-right font-mono">${formatPHP(i.price)}</td><td class="py-1.5 text-right font-mono">${formatPHP((Number(i.price) || 0) * (Number(i.qty) || 0))}</td></tr>`).join('');
-      const paid = Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0);
-      const html = `
-        <div class="text-xs text-slate-900 space-y-4">
-          <div class="flex justify-between items-end border-b-2 border-slate-900 pb-3">
-            <div><h1 class="text-lg font-extrabold tracking-tight">EYNS' HOTEL & RESTAURANT</h1><p class="text-[11px] text-slate-600">Catanauan, Quezon • Statement of Account (single transaction)</p></div>
-            <div class="text-right font-mono text-[11px]"><p><strong>Statement Date:</strong> ${getTodayDateStr()}</p><p><strong>Terms:</strong> ${escHtml(acc.terms || '15 Days')}</p></div>
-          </div>
-          <div class="bg-slate-50 p-3 rounded border border-slate-300 grid grid-cols-2 gap-2">
-            <div><p class="text-[10px] uppercase font-bold text-slate-500">Billed to</p><p class="text-sm font-extrabold">${escHtml(acc.name)}</p>${acc.contactPerson ? `<p class="text-[11px] text-slate-600">Attn: ${escHtml(acc.contactPerson)}</p>` : ''}</div>
-            <div class="text-right"><p class="text-[10px] uppercase font-bold text-slate-500">Document</p><p class="font-mono font-bold">${escHtml(t.id)}</p><p class="font-mono text-[11px]">${escHtml(t.date)} ${escHtml(t.time || '')}</p></div>
-          </div>
-          <table class="w-full text-left border-collapse text-[11px]"><thead><tr class="bg-slate-100 border-b border-slate-400 text-slate-700"><th class="py-1.5 px-1">Particulars</th><th class="py-1.5 px-1 text-center">Qty</th><th class="py-1.5 px-1 text-right">Price</th><th class="py-1.5 px-1 text-right">Amount</th></tr></thead><tbody>${lines}</tbody></table>
-          <div class="flex justify-end"><div class="w-72 space-y-1 text-xs border-t-2 border-slate-800 pt-2">
-            <div class="flex justify-between"><span>Gross:</span><span class="font-mono">${formatPHP(t.grossAmount)}</span></div>
-            ${Number(t.discountAmount) > 0 ? `<div class="flex justify-between"><span>Less discounts:</span><span class="font-mono">-${formatPHP(t.discountAmount)}</span></div>` : ''}
-            <div class="flex justify-between font-bold"><span>Amount charged:</span><span class="font-mono">${formatPHP(t.netAmount)}</span></div>
-            ${backPayLines(t, paid)}
-            <div class="flex justify-between font-extrabold text-sm text-emerald-950"><span>BALANCE DUE:</span><span class="font-mono">${formatPHP(arRemaining(t))}</span></div>
-          </div></div>
-          <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]"><div class="border-t border-slate-800 pt-1">Prepared By: ${escHtml(appState.cashier)}</div><div class="border-t border-slate-800 pt-1">Received / Acknowledged By Client</div></div>
-        </div>`;
+      const paid = Math.max(0, Math.round(((Number(t.netAmount) || 0) - arRemaining(t)) * 100) / 100), m = formatPHP;
+      const ev = (appState.eventBookings || []).find(x => x.id === t.id || String(t.subType || '').indexOf('Event Extras (' + x.id + ')') === 0);
+      const html = soaDoc({
+        title: 'STATEMENT OF ACCOUNT', refs: [['Document', escHtml(t.id)], ['Statement date', escHtml(getTodayDateStr())], ['Terms', escHtml(acc.terms || '15 Days')]],
+        party: [escHtml(acc.name), acc.contactPerson ? 'Attn: ' + escHtml(acc.contactPerson) : ''].filter(Boolean),
+        detailsLabel: 'Transaction', details: [['Document no.', escHtml(t.id)], ['Date', escHtml(t.date) + (t.time ? ' ' + escHtml(t.time) : '')], ['Type', escHtml(chargeKind(t))]].concat(ev ? [['Event', escHtml((ev.occasion || 'Event') + ' · ' + ev.id)]] : []).concat(t.office ? [['Office', escHtml(t.office)]] : []),
+        sections: [{ title: `Charges · ${t.id}`, sub: `${t.date || ''}`, cols: SOA_COLS_LINES, rows: soaLineRows(t.items), foot: [['Gross', m(t.grossAmount)]].concat(Number(t.discountAmount) > 0 ? [['Less discounts', '-' + m(t.discountAmount)]] : []).concat([['Amount charged', m(t.netAmount), true]]) }],
+        summaryTitle: 'Account summary', summary: [['Amount charged', m(t.netAmount)]].concat(backPayRows(t, paid)).concat([['BALANCE DUE', m(arRemaining(t)), 'total']]),
+        notes: ['Please settle within the terms stated above. Kindly quote the document number when paying.'], sigs: ['Prepared by: ' + (appState.cashier || '')]
+      });
       closeModal('client-accounts-modal');
       showPrintPreviewModal(`SOA — ${t.id}`, html, 'max-w-[680px]');
     }
@@ -8168,76 +8199,72 @@ const eynsPush = (() => {
     function printConsolidatedClientSOA() {
       if (!selectedClientAccountName) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === selectedClientAccountName) || { name: selectedClientAccountName, type: 'Client Account', terms: '15 Days' };
-      const stats = getClientConsolidatedSummary(selectedClientAccountName);
-
-      const rowsHtml = stats.txs.map(t => {
-        const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
-        return `
-          <tr class="border-b border-slate-200">
-            <td class="py-1.5 font-mono">${t.date}</td>
-            <td class="py-1.5 font-mono font-bold">${t.id}</td>
-            <td class="py-1.5">${itemsText}</td>
-            <td class="py-1.5 text-right font-mono">${formatPHP(t.netAmount)}</td>
-            <td class="py-1.5 text-right font-mono">${formatPHP(Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0))}</td>
-            <td class="py-1.5 text-right font-mono font-bold">${formatPHP(arRemaining(t))}</td>
-          </tr>
-        `;
-      }).join('');
-
-      const html = `
-        <div class="text-xs text-slate-900 space-y-4">
-          <div class="flex justify-between items-end border-b-2 border-slate-900 pb-3">
-            <div>
-              <h1 class="text-lg font-extrabold tracking-tight">EYNS' HOTEL & RESTAURANT</h1>
-              <p class="text-[11px] text-slate-600">Catanauan, Quezon • Statement of Account (Consolidated A/R)</p>
-            </div>
-            <div class="text-right font-mono text-[11px]">
-              <p><strong>Statement Date:</strong> ${getTodayDateStr()}</p>
-              <p><strong>Terms:</strong> ${acc.terms || '15 Days'}</p>
-            </div>
-          </div>
-
-          <div class="bg-slate-50 p-3 rounded border border-slate-300">
-            <p class="text-[10px] uppercase font-bold text-slate-500">Billed To Client Account:</p>
-            <p class="text-sm font-extrabold text-slate-900">${acc.name}</p>
-            <p class="text-[11px] text-slate-600">${acc.type}${acc.contactPerson ? ' • Attn: ' + acc.contactPerson : ''}${acc.phone ? ' • ' + acc.phone : ''}</p>
-          </div>
-
-          <table class="w-full text-left border-collapse text-[11px]">
-            <thead>
-              <tr class="bg-slate-100 border-b border-slate-400 text-slate-700">
-                <th class="py-1.5 px-1">Date</th>
-                <th class="py-1.5 px-1">Doc #</th>
-                <th class="py-1.5 px-1">Particulars / Charges</th>
-                <th class="py-1.5 px-1 text-right">Amount</th>
-                <th class="py-1.5 px-1 text-right">Paid</th>
-                <th class="py-1.5 px-1 text-right">Balance</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-          ${(() => { const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim()); if (!sis.length) return ''; const tdq = 'padding:3px 6px;border-bottom:1px solid #e2e8f0';
-            return `<p class="font-bold pt-1">Service Invoices on this account</p><table class="w-full text-[11px]" style="border-collapse:collapse"><tr style="background:#f1f5f9"><th style="${tdq};text-align:left">Invoice</th><th style="${tdq};text-align:left">Slips</th><th style="${tdq};text-align:right">Invoice amount</th><th style="${tdq};text-align:right">Paid</th><th style="${tdq};text-align:right">Left to pay</th></tr>${sis.map(x => { const S = siSummary(x); return `<tr><td style="${tdq}" class="font-mono">${escHtml(x.id)}</td><td style="${tdq}">${escHtml((x.osIds || []).join(', '))}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(x.amount)}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(S.paid)}</td><td style="${tdq};text-align:right" class="font-mono">${formatPHP(S.left)}</td></tr>`; }).join('')}</table>`; })()}
-
-          <div class="flex justify-end">
-            <div class="w-64 space-y-1 text-xs border-t-2 border-slate-800 pt-2">
-              <div class="flex justify-between"><span>Total Cumulative Charges:</span><span class="font-mono">${formatPHP(stats.totalBilled)}</span></div>
-              <div class="flex justify-between font-extrabold text-sm text-emerald-950">
-                <span>TOTAL BALANCE DUE:</span>
-                <span class="font-mono">${formatPHP(stats.openBalance)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-8 pt-8 text-center text-[11px]">
-            <div class="border-t border-slate-800 pt-1">Prepared By: ${appState.cashier}</div>
-            <div class="border-t border-slate-800 pt-1">Received / Acknowledged By Client</div>
-          </div>
-        </div>
-      `;
-
+      const stats = getClientConsolidatedSummary(selectedClientAccountName), m = formatPHP;
+      const rows = stats.txs.map(t => ['<span style="white-space:nowrap">' + escHtml(t.date) + '</span>', '<b style="white-space:nowrap">' + escHtml(t.id) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || ''), m(t.netAmount), m(Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0)), '<b>' + m(arRemaining(t)) + '</b>']);
+      const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim());
+      const siSec = sis.length ? { title: 'Service Invoices on this account', sub: '', cols: [{ t: 'Invoice' }, { t: 'Slips' }, { t: 'Invoice amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Left to pay', r: 1 }], rows: sis.map(x => { const S = siSummary(x); return ['<b>' + escHtml(x.id) + '</b>', escHtml((x.osIds || []).join(', ')), m(x.amount), m(S.paid), m(S.left)]; }) } : null;
+      const html = soaDoc({
+        title: 'STATEMENT OF ACCOUNT', refs: [['Statement date', escHtml(getTodayDateStr())], ['Terms', escHtml(acc.terms || '15 Days')]],
+        party: [escHtml(acc.name), escHtml(acc.type || '') + (acc.contactPerson ? ' • Attn: ' + escHtml(acc.contactPerson) : '') + (acc.phone ? ' • ' + escHtml(acc.phone) : '')],
+        detailsLabel: 'Account', details: [['Charges listed', String(stats.txs.length)], ['Still unpaid', String(stats.unpaidTxs.length)]],
+        sections: [{ title: 'Charges to this account', sub: '', cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Balance', r: 1 }], rows, empty: 'No charges on this account.' }].concat(siSec ? [siSec] : []),
+        summary: [['Total charges', m(stats.totalBilled)], ['Less payments', (stats.totalBilled - stats.openBalance > 0.004 ? '-' : '') + m(Math.max(0, stats.totalBilled - stats.openBalance))], ['TOTAL BALANCE DUE', m(stats.openBalance), 'total']],
+        notes: ['Please settle within the terms stated above. Kindly quote the document number when paying.']
+      });
       closeModal('client-accounts-modal');
       showPrintPreviewModal(`Statement of Account — ${acc.name}`, html, 'max-w-[680px]');
+    }
+
+    // Statement of Account for ONE EVENT: the confirmed quotation first (unchanged), then each extra order added later as its own section.
+    function printEventSOA(id) {
+      const e = evbFind(id); if (!e) { showToast('Event not found.', 'warning'); return; }
+      const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Client');
+      const accFull = acct ? (appState.clientAccounts || []).find(c => String(c.id) === String(acct.id)) : null;
+      let orig = findTx(e.id); if (orig && orig.voided) orig = null;
+      const extras = evtPosted(e).slice().sort((a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || ''))));
+      const pend = evtPending(e), pendSum = pend.reduce((s, t) => s + evtSum(t.items), 0);
+      // 1) the original, confirmed quotation
+      const origTotal = r2(orig ? orig.netAmount : e.total);
+      const lump = Boolean(e.bill && e.bill.lump);
+      let oLines = (orig && (orig.items || []).length ? orig.items : (e.bill && e.bill.lines && e.bill.lines.length ? e.bill.lines : [])).map(l => ({ name: l.name, qty: l.qty, price: l.price }));
+      if (!oLines.length) oLines = [{ name: `${e.occasion || 'Event'} (${e.id})`, qty: 1, price: origTotal }];
+      let oRows, oCols = SOA_COLS_LINES;
+      if (lump) { oRows = [[escHtml(`${e.occasion || 'Event'}: package as per confirmed quotation ${e.id}`), '1', m(origTotal), m(origTotal)]]; }
+      else {
+        oRows = soaLineRows(oLines);
+        const sum = r2(oLines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
+        if (Math.abs(sum - origTotal) > 0.05) oRows.push(['Agreed price adjustment', '1', (origTotal - sum < 0 ? '-' : '') + m(Math.abs(origTotal - sum)), (origTotal - sum < 0 ? '-' : '') + m(Math.abs(origTotal - sum))]);
+      }
+      const billed = Boolean(orig);
+      const deps = (appState.collections || []).filter(c => evbTagged(c, e) && !/void|refund/i.test(String(c.status || '')) && !/^Collection Refund$/i.test(String(c.type || '')) && Number(c.amount) > 0 && (billed ? /^(converted|applied)/i.test(String(c.status || '')) : true));
+      const depSum = r2(deps.reduce((s, c) => s + (Number(c.amount) || 0), 0));
+      const oPaid = billed ? r2(Math.max(0, origTotal - arRemaining(orig))) : Math.min(origTotal, depSum), oBal = r2(origTotal - oPaid);
+      const oFoot = [['Original quotation total', m(origTotal), true]].concat(deps.slice(0, 8).map(c => [`Less ${c.basis || c.type || 'payment'} (${prettyDay(c.date)}${c.method ? ', ' + c.method : ''})`, '-' + m(Math.min(c.amount, oPaid))]))
+        .concat(oPaid - depSum > 0.004 ? [['Less other payments received', '-' + m(oPaid - Math.min(depSum, oPaid))]] : []).concat([['Balance of original quotation', m(oBal), true]]);
+      const sections = [{ title: `A. ORIGINAL: confirmed quotation ${e.id}`, sub: billed ? `Billed ${prettyDay(orig.date)}` : e.billedState === 'voided' ? 'Billing voided' : 'Not yet billed', cols: oCols, rows: oRows, foot: oFoot }];
+      // 2) each extra order, on its own
+      let addTotal = 0, addPaid = 0;
+      extras.forEach((t, i) => {
+        const net = r2(t.netAmount), bal = r2(arRemaining(t)), paid = r2(Math.max(0, net - bal));
+        addTotal += net; addPaid += paid;
+        sections.push({ title: `B${extras.length > 1 ? (i + 1) : ''}. ADDITIONAL: order slip ${t.osNumber || t.id}`, sub: `${prettyDay(t.date)}${t.time ? ' ' + t.time : ''}${t.cashier ? ' · ' + t.cashier : ''}`, tone: 'add', cols: SOA_COLS_LINES, rows: soaLineRows(t.items),
+          foot: [['Additional charge', m(net), true]].concat(Number(t.discountAmount) > 0 ? [['Includes discounts of', m(t.discountAmount)]] : []).concat(paid > 0.004 ? [['Less payments', '-' + m(paid)]] : []).concat([['Balance of this order', m(bal), true]]) });
+      });
+      addTotal = r2(addTotal); addPaid = r2(addPaid);
+      pend.forEach((t, i) => sections.push({ title: `C${pend.length > 1 ? (i + 1) : ''}. OPEN EXTRAS TAB: not yet billed`, sub: `${t.date ? prettyDay(t.date) : ''} · to be billed out`, tone: 'add', cols: SOA_COLS_LINES, rows: soaLineRows(t.items), foot: [['Open tab', m(evtSum(t.items)), true]] }));
+      const totalAll = r2(origTotal + addTotal + pendSum), paidAll = r2(oPaid + addPaid), balAll = r2(totalAll - paidAll);
+      const when = e.dateFrom === e.dateTo ? prettyDay(e.dateFrom) : prettyDay(e.dateFrom) + ' to ' + prettyDay(e.dateTo);
+      const html = soaDoc({
+        title: 'STATEMENT OF ACCOUNT', refs: [['Quotation no.', escHtml(e.id)], ['Statement date', escHtml(getTodayDateStr())], ['Terms', escHtml((accFull && accFull.terms) || '15 Days')]],
+        party: [escHtml(who)].concat(e.org && e.client && e.client !== who ? ['Contact: ' + escHtml(e.client)] : []).concat(accFull && accFull.contactPerson ? ['Attn: ' + escHtml(accFull.contactPerson)] : []),
+        detailsLabel: 'Event', details: [['Occasion', escHtml(e.occasion || 'Event')], ['Date', escHtml(when)]].concat(e.timeText ? [['Time', escHtml(e.timeText)]] : []).concat([['Venue', escHtml(e.venue || '—')]]).concat(e.pax ? [['Guests', e.pax + ' pax']] : []),
+        sections, summaryTitle: 'Event account summary',
+        summary: [['A. Original quotation', m(origTotal)]].concat(extras.length ? [[`B. Additional (${extras.length} order${extras.length > 1 ? 's' : ''})`, m(addTotal)]] : []).concat(pend.length ? [['C. Open extras tab (not yet billed)', m(pendSum)]] : []).concat(extras.length || pend.length ? [['Total charges', m(totalAll), 'bold']] : []).concat([['Less payments received', (paidAll > 0.004 ? '-' : '') + m(paidAll)], ['BALANCE DUE', m(balAll), 'total']]),
+        notes: ['The confirmed quotation (A) stays as agreed unless it is changed. Orders added after confirmation are listed separately (B), each with its own order slip number.'].concat(pend.length ? [`C is still an open tab (${m(pendSum)}). It is counted above but has not been billed out yet.`] : []).concat(e.status === 'Cancelled' ? ['This event is cancelled.'] : []),
+        sigs: ['Prepared by: ' + (appState.cashier || ''), 'Received / acknowledged by client (name, signature, date)']
+      });
+      try { closeModal('evb-modal'); } catch (x) {}
+      showPrintPreviewModal(`Event SOA — ${e.id}`, html, 'max-w-[680px]');
     }
 
     // =========================================================================
@@ -11475,6 +11502,32 @@ const eynsPush = (() => {
         ${pend.length ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Open tab ${formatPHP(pp)}</span>` : ''}
         ${acct ? `<button type="button" onclick="evtOpenAtPos('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-amber-400 text-amber-900 hover:bg-amber-50 font-bold">${pend.length ? 'Open the extras tab' : 'Add extras at the POS'}</button>` : '<span class="text-slate-400">Link a client in the Events Builder to add extras at the POS</span>'}</div>`;
     }
+    // Extras at the quotation's own prices: the lines of the confirmed quotation, each with its rate. Pick a line and how many more.
+    function evqLines(ev) { return ((ev && ev.bill && ev.bill.lines) || []).map((l, i) => ({ i, name: String(l.name || ''), price: Number(l.price) || 0, qty: Number(l.qty) || 0 })).filter(l => l.name && l.price > 0); }
+    function evqOpen() {
+      const ev = evbFind(currentOrder.eventId); if (!ev) { showToast('Choose the event first.', 'warning'); return; }
+      document.getElementById('evq-sub').textContent = `${ev.occasion || 'Event'} · ${ev.org || ev.client || ''} · ${ev.id}`;
+      evqRender(); openModal('evq-modal');
+    }
+    function evqRender() {
+      const ev = evbFind(currentOrder.eventId), box = document.getElementById('evq-list'); if (!ev || !box) return;
+      const ls = evqLines(ev);
+      box.innerHTML = ls.length ? ls.map(l => `<div class="flex items-center gap-2 p-2 rounded-xl border border-stone-200"><div class="min-w-0 flex-1"><p class="font-bold text-slate-800 break-words">${escHtml(l.name)}</p><p class="text-[10px] text-slate-500">Quotation rate <b class="font-mono">${formatPHP(l.price)}</b>${l.qty !== 1 ? ` · quoted ${l.qty}` : ''}</p></div>
+        <input id="evq-q-${l.i}" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="How many" class="w-16 px-2 py-1.5 rounded-lg border border-stone-300 font-mono font-bold text-right">
+        <button type="button" onclick="evqAdd(${l.i})" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold">Add</button></div>`).join('')
+        : '<p class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-semibold">This quotation has no itemised prices here yet. Open it in the Events Builder and press Save &amp; sync, or use "Something not in the quotation".</p>';
+    }
+    function evqAdd(i) {
+      const ev = evbFind(currentOrder.eventId); if (!ev) return;
+      const l = evqLines(ev).find(x => x.i === i); if (!l) return;
+      const q = Math.min(999, Math.max(1, Math.round(parseFloat((document.getElementById('evq-q-' + i) || {}).value) || 1))), id = 'QTE-' + ev.id + '-' + i;
+      const ex = currentOrder.items.find(x => x.id === id && !x.note);
+      if (ex) { ex.qty += q; logOrderQty(ex, q); }
+      else { const it = { id, name: l.name, price: l.price, qty: q, note: '', other: true, quote: ev.id }; logOrderQty(it, q); currentOrder.items.push(it); }
+      renderCart(); showToast(`${l.name} × ${q} added at ${formatPHP(l.price)}.`);
+    }
+    // The event an order slip belongs to: the event's own bill (same number), or an extra order charged to it.
+    function evtOfTx(t) { return (appState.eventBookings || []).find(x => x.id === t.id || String(t.subType || '').indexOf('Event Extras (' + x.id + ')') === 0) || null; }
     function evtOpenAtPos(id) {
       const e = evbFind(id); if (!e) return;
       if (!evbAccount(e)) { showToast('Link the client in the Events Builder first.', 'warning'); return; }
@@ -11500,6 +11553,7 @@ const eynsPush = (() => {
         </div>
         ${evbCollectionsHtml(e)}
         ${evtExtrasHtml(e, cancelled)}
+        ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button></div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
         </div>`;
@@ -11572,7 +11626,7 @@ const eynsPush = (() => {
     }
     function evbPull(id) {
       const e = evbFind(id); if (!e) return;
-      evbb.adj = null; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       renderEvbBill(); openModal('evb-bill-modal');
     }
@@ -11612,6 +11666,7 @@ const eynsPush = (() => {
           ${evbb.adj ? `<div class="flex justify-between pt-1.5 text-slate-600"><span>Quotation total</span><span class="font-mono">${formatPHP(scR2(e.total))}</span></div><div class="flex justify-between text-amber-900 font-bold"><span>Change</span><span class="font-mono">${formatPHP(scR2(total - e.total))}</span></div>` : ''}
           <div class="flex justify-between pt-1.5 font-extrabold text-sm"><span>${evbb.adj ? 'Total to bill' : 'Total'}</span><span class="font-mono">${formatPHP(total)}</span></div>
           ${itemised && !evbb.adj && Math.abs(sum - total) > 0.05 ? `<p class="mt-1 text-rose-700 font-semibold">The lines add up to ${formatPHP(sum)}, not ${formatPHP(total)}. Save the quotation again in the Events Builder before billing.</p>` : ''}</div>
+        ${(() => { const pend = evtPending(e); if (!pend.length) return ''; return `<div class="rounded-xl border-2 border-sky-300 bg-sky-50/60 p-3"><div class="font-extrabold text-sky-900 mb-1">Open extras tabs: not part of this bill</div><p class="text-[11px] text-sky-900 mb-1.5">These were ordered during the event and are still open. Bill them out too so the client gets one complete statement.</p>${pend.map(t => `<div class="flex items-center justify-between gap-2 py-1 border-t border-sky-100"><span class="min-w-0">${escHtml((t.items || []).map(i => qtyTxt(i) + ' ' + i.name).join(', ').slice(0, 110))}</span><span class="shrink-0 flex items-center gap-2"><b class="font-mono">${formatPHP(evtSum(t.items))}</b><button type="button" onclick="evbOpenTab('${String(t.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-sky-700 text-white font-bold">Bill out at the POS</button></span></div>`).join('')}</div>`; })()}
         <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Money already received for this event</div>
           ${deps.length ? deps.map(d => `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${evbb.dep.has(d.id) ? 'checked' : ''} onchange="evbToggleDep('${d.id}')" class="w-4 h-4 accent-emerald-700" /><span class="min-w-0">${escHtml(d.basis)} · ${escHtml(prettyDay(d.date))}${d.method ? ' · ' + escHtml(d.method) : ''} <span class="text-slate-400">${d.id}${d.linked ? '' : ' · not tagged to this quotation'}</span></span></span><span class="font-mono font-bold shrink-0">${formatPHP(d.amount)}</span></label>`).join('') : '<p class="text-slate-500">Nothing held yet. Use Take reservation fee / downpayment on the board to record it.</p>'}
           <div class="flex justify-between pt-1.5 border-t border-stone-100 mt-1 font-bold"><span>Applied to this bill</span><span class="font-mono">${formatPHP(depAmt)}</span></div>
@@ -11626,6 +11681,7 @@ const eynsPush = (() => {
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'You will be asked for the Service Invoice number from the BIR booklet. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
         <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
     }
+    function evbOpenTab(tabId) { closeModal('evb-bill-modal'); closeModal('evb-modal'); switchTab('pos'); loadParkedTabToPos(tabId, false); }
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
     function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
@@ -11638,6 +11694,9 @@ const eynsPush = (() => {
       if (mode === 'charge_ar' && !acct) { showToast('Charging to A/R needs a client account. Link the client in the Events Builder first.', 'warning'); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
       if (mode === 'fully_paid' && !requireTill()) return;
+      { const pend = evtPending(e);
+        if (pend.length && !evbb.pendOk) { showConfirmDialog('Open extras tabs', `${pend.length} extras tab${pend.length > 1 ? 's' : ''} (${formatPHP(pend.reduce((t, x) => t + evtSum(x.items), 0))}) for this event ${pend.length > 1 ? 'are' : 'is'} still open and not part of this bill. Bill the original now anyway? You can bill the tabs out afterwards.`, () => { evbb.pendOk = true; evbPost(); }); return; } }
+      evbb.pendOk = false;
       if (!tapLock('evb-post', 3000)) return;
       const who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
       const go = async () => {
