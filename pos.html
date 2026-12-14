@@ -1976,7 +1976,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-151</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-152</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -13993,7 +13993,7 @@ const eynsPush = (() => {
 
       showConfirmDialog(
         `Void Transaction ${tx.id}?`,
-        `Cancel ${tx.id} (${formatPHP(tx.netAmount)})? It will remain visible as VOIDED in the audit log and be excluded from Sales, Cash Box, and A/R totals.`,
+        `Cancel ${tx.id} (${formatPHP(tx.netAmount)})? It will remain visible as VOIDED in the audit log and be excluded from Sales, Cash Box, and A/R totals.` + (() => { const kr = tx.source === 'Hotel' ? (appState.rooms || []).find(r => r.guest && String(r.number) === String(tx.roomNumber) && (r.guest.roomSales || []).some(x => x.txId === tx.id) && (Number(r.guest.keyDeposit) || 0) > 0) : null; return kr ? ` The key deposit of ${formatPHP(kr.guest.keyDeposit)} held for ${kr.guest.name} is returned with it (recorded as a refund) and the room is freed, if nothing else is on the booking.` : ''; })(),
         () => {
           if (tx.voided) return;
           tx.voided = true;
@@ -14025,7 +14025,7 @@ const eynsPush = (() => {
           showToast(`Transaction ${tx.id} has been voided.${roomNote ? ' ' + roomNote : ''}`, 'warning');
           if (_pendingKeyRelease) {
             const rn = _pendingKeyRelease; _pendingKeyRelease = null; const rm = (appState.rooms || []).find(r => String(r.number) === String(rn));
-            if (rm && rm.guest) setTimeout(() => showConfirmDialog(`Return the key deposit and free Room ${rn}?`, `The check-in was voided, but ${rm.guest.name}'s key deposit of ${formatPHP(rm.guest.keyDeposit)} is still held and the room is still checked in. Confirm to hand the deposit back (it is recorded as a refund) and make the room available. Cancel if the guest is staying: the room will then be billed again at check-out.`, () => releaseVoidedStay(rn)), 150);
+            if (rm && rm.guest) releaseVoidedStay(rn);   // the key deposit goes back with the void: refund recorded, room freed
           }
         }
       );
