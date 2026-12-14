@@ -1899,7 +1899,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-133</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-134</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2579,7 +2579,10 @@
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-calendar-check text-amber-400 mr-1.5"></i>Table reservations</h3>
           <p class="text-[11px] text-emerald-300">Book a table ahead. A deposit is held like a hotel deposit and taken off the bill when the guests are seated and pay.</p></div>
-        <button type="button" onclick="tresNew()" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs"><i class="fa-solid fa-plus"></i> New booking</button>
+        <div class="shrink-0 flex gap-1.5">
+          <button type="button" onclick="tresPrintChart()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs" title="Print the seating chart and guest list for the day shown"><i class="fa-solid fa-chair"></i> Seating chart</button>
+          <button type="button" onclick="tresNew()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs"><i class="fa-solid fa-plus"></i> New booking</button>
+        </div>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div class="flex flex-wrap items-center gap-2">
@@ -2603,16 +2606,24 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5"><h3 id="tf-title" class="text-base font-extrabold">New table booking</h3><p id="tf-sub" class="text-[11px] text-emerald-300"></p></div>
       <form onsubmit="tresSaveForm(event)" class="p-4 space-y-2.5 text-xs" autocomplete="off">
+        <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Booking for</span>
+          <select id="tf-event" onchange="tresEventPicked()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
         <div class="grid grid-cols-2 gap-2">
           <label class="block col-span-2 sm:col-span-1"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Guest name</span><input id="tf-name" type="text" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
           <label class="block col-span-2 sm:col-span-1"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Contact number</span><input id="tf-contact" type="tel" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Date</span><input id="tf-date" type="date" required onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Time</span><input id="tf-time" type="time" required onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
-          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Table</span><select id="tf-table" onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
+          <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Table</span><select id="tf-table" onchange="tresTablePicked()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Guests (pax)</span><input id="tf-pax" type="number" min="1" value="2" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
           <label class="block col-span-2"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">How long the table is held</span>
             <select id="tf-mins" onchange="tresFormHint()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="90">1 hour 30 minutes</option><option value="120" selected>2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="360">6 hours (party)</option></select></label>
         </div>
+        <div id="tf-custom" class="hidden grid grid-cols-3 gap-2">
+          <input id="tf-cname" type="text" placeholder="Table name (e.g. Long table A)" oninput="tresTablePicked()" class="col-span-3 sm:col-span-1 px-2 py-2 rounded-lg border border-stone-300" />
+          <select id="tf-cshape" onchange="tresTablePicked()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="round">Round</option><option value="long">Long rectangular</option><option value="square">Square</option><option value="oval">Oval</option><option value="other">Other</option></select>
+          <input id="tf-cseats" type="number" min="0" max="60" placeholder="Seats" oninput="tresTablePicked()" class="px-2 py-2 rounded-lg border border-stone-300 font-mono" />
+        </div>
+        <div id="tf-seats-box" class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-1.5"></div>
         <p id="tf-hint" class="text-[11px] font-bold min-h-[1rem]"></p>
         <div class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2">
           <div class="font-bold text-slate-700">Pre-ordered dishes <span class="font-normal text-slate-500">(optional)</span></div>
@@ -3411,7 +3422,8 @@ const eynsPush = (() => {
               date: formatAnyDate(r.res_date), time: String(r.res_time || '').slice(0, 5), minutes: Number(r.minutes) || 120, depositTotal: Number(r.deposit_total) || 0, depositMethod: String(r.deposit_method || ''),
               colIds: String(r.col_ids || '').split(',').map(x => x.trim()).filter(Boolean), refunded: Number(r.refunded) || 0, depositUsed: Number(r.deposit_used) || 0, preorder: arr(r.preorder_json),
               notes: String(r.notes || ''), createdBy: String(r.created_by || ''), createdAt: String(r.created_at || ''), updatedBy: String(r.updated_by || ''), updatedAt: String(r.updated_at || ''),
-              arrivedOn: r.arrived_on ? formatAnyDate(r.arrived_on) : '', saleId: String(r.sale_id || ''), endedReason: String(r.ended_reason || ''), history: arr(r.history_json) };
+              arrivedOn: r.arrived_on ? formatAnyDate(r.arrived_on) : '', saleId: String(r.sale_id || ''), endedReason: String(r.ended_reason || ''), history: arr(r.history_json),
+              eventId: String(r.event_id || ''), tableSeats: Number(r.table_seats) || 0, tableShape: String(r.table_shape || ''), seats: arr(r.seats_json).map(z => ({ no: Number(z.no), name: String(z.name || '') })) };
           });
         }
         if (Array.isArray(payload.eventBookings)) {
@@ -3421,6 +3433,7 @@ const eynsPush = (() => {
             startMin: r.start_min === '' || r.start_min == null ? -1 : Number(r.start_min), endMin: r.end_min === '' || r.end_min == null ? -1 : Number(r.end_min),
             pax: Number(r.pax) || 0, total: Number(r.total) || 0, balance: Number(r.balance) || 0, accountId: String(r.account_id || ''), closed: String(r.closed || '') === 'yes', billed: String(r.billed || '') === 'yes',
             notes: String(r.notes || ''), updatedAt: String(r.updated_at || ''),
+            tables: (() => { try { const a = JSON.parse(r.tables_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             billedState: String(r.billed || ''), billedMode: String(r.billed_mode || ''), billedDate: String(r.billed_date || '').slice(0, 10),
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
@@ -11581,13 +11594,17 @@ const eynsPush = (() => {
       return { dep };
     }
     // Instant (offline-safe) overlap check; the sheet repeats it.
-    function tresLocalConflict(table, date, time, mins, ignoreId) {
+    function tresLocalConflict(table, date, time, mins, ignoreId, seatNos) {
       const a = tresMin(time); if (a < 0) return '';
       const b = a + Math.max(15, Number(mins) || 120);
       for (const r of (appState.tableRes || [])) {
         if (r.id === ignoreId || r.table !== table || r.date !== date || !TRES_ACTIVE.includes(r.status)) continue;
         const x = tresMin(r.time), y = x + Math.max(15, Number(r.minutes) || 120);
-        if (x >= 0 && x < b && a < y) return `${table} is already booked for ${r.name}, ${tresClock(r.time)} to ${tresEndClock(r.time, r.minutes)}.`;
+        if (x >= 0 && x < b && a < y) {
+          const theirs = (r.seats || []).map(z => Number(z.no)), mine = (seatNos || []).map(Number);
+          if (mine.length && theirs.length) { const both = mine.filter(n => theirs.includes(n)); if (!both.length) continue; return `Seat ${both.join(', ')} at ${table} is already booked for ${r.name}.`; }
+          return `${table} is already booked for ${r.name}, ${tresClock(r.time)} to ${tresEndClock(r.time, r.minutes)}.`;
+        }
       }
       return '';
     }
@@ -12047,7 +12064,7 @@ const eynsPush = (() => {
       const today = getTodayDateStr();
       let rows = (appState.tableRes || []).filter(r => (st === 'open' ? TRES_ACTIVE.includes(r.status) : st === 'All' || r.status === st)
         && (view === 'day' ? r.date === day : view === 'upcoming' ? r.date >= today : true)
-        && (!q || [r.name, r.table, r.contact, r.notes, r.id].join(' ').toLowerCase().includes(q)));
+        && (!q || [r.name, r.table, r.contact, r.notes, r.id, r.eventName, (r.seats || []).map(z => z.name).join(' ')].join(' ').toLowerCase().includes(q)));
       rows.sort((a, b) => view === 'all' ? (b.date + b.time).localeCompare(a.date + a.time) : (a.date + a.time).localeCompare(b.date + b.time));
       const guests = rows.reduce((x, r) => x + (Number(r.pax) || 0), 0), dep = rows.reduce((x, r) => x + (TRES_ACTIVE.includes(r.status) ? tresDepositLeft(r) : 0), 0);
       sum.innerHTML = `<span>${rows.length} booking${rows.length === 1 ? '' : 's'} · ${guests} guests</span><span class="font-mono text-sky-800">${dep > 0 ? formatPHP(dep) + ' deposits held' : ''}</span>`;
@@ -12066,7 +12083,8 @@ const eynsPush = (() => {
             + `<button type="button" onclick="tresEnd('${sid}','Cancelled')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Cancel</button><button type="button" onclick="tresEnd('${sid}','No-show')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">No-show</button>`;
         return head + `<div class="px-3 py-2.5"><div class="flex items-start gap-3">
           <div class="w-[4.5rem] shrink-0 text-center"><div class="font-extrabold text-sm text-slate-900">${tresClock(r.time)}</div><div class="text-[10px] text-slate-500">to ${tresEndClock(r.time, r.minutes)}</div></div>
-          <div class="min-w-0 flex-1"><p class="font-bold text-slate-800">${escHtml(r.table)} · ${escHtml(r.name)} <span class="font-normal text-slate-500">· ${r.pax} pax</span></p>
+          <div class="min-w-0 flex-1"><p class="font-bold text-slate-800">${escHtml(r.table)} · ${escHtml(r.name)} <span class="font-normal text-slate-500">· ${r.pax} pax</span>${r.eventName ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">${escHtml(r.eventName)}</span>` : ''}</p>
+            ${(r.seats || []).length ? `<p class="text-[10px] text-slate-600 mt-0.5">${(r.seats || []).map(z => `<span class="inline-block mr-2"><b class="font-mono">${z.no}</b> ${z.name ? escHtml(z.name) : '<i class="text-amber-700">no name</i>'}</span>`).join('')}</p>` : ''}
             <p class="text-[10px] text-slate-500">${escHtml(r.contact || 'no contact number')}${r.notes ? ' · ' + escHtml(r.notes) : ''}</p>
             <div class="flex flex-wrap gap-1 mt-0.5 text-[10px]"><span class="px-1.5 py-0.5 rounded font-bold ${badge[r.status] || 'bg-stone-100'}">${escHtml(r.status === 'Arrived' ? 'Seated' : r.status)}</span>${left > 0.004 && open ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${formatPHP(left)} deposit held</span>` : ''}${r.refunded > 0 ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${formatPHP(r.refunded)} returned</span>` : ''}${r.saleId ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">Bill ${escHtml(r.saleId)}</span>` : ''}</div>${pre}</div></div>
           ${acts ? `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px] sm:pl-[5.25rem]">${acts}</div>` : ''}</div>`;
@@ -12075,7 +12093,7 @@ const eynsPush = (() => {
     }
 
     // ---- the booking form ----
-    let tf = { id: '', pre: [] };
+    let tf = { id: '', pre: [], seats: {}, cap: 0, table: '', shape: '', eventId: '' };
     function tresFillDishes() {
       const sel = document.getElementById('tf-dish');
       const items = (MENU_ITEMS || []).filter(m => !m.unit);
@@ -12085,14 +12103,15 @@ const eynsPush = (() => {
     function tresEdit(id) { const r = tresFind(id); if (r) tresOpenForm(r); }
     function tresDeposit(id) { const r = tresFind(id); if (r) { tresOpenForm(r); setTimeout(() => { const d = document.getElementById('tf-dep'); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }, 80); } }
     function tresOpenForm(r) {
-      tf = { id: r ? r.id : '', pre: r ? (r.preorder || []).map(x => ({ ...x })) : [] };
+      tf = { id: r ? r.id : '', pre: r ? (r.preorder || []).map(x => ({ ...x })) : [], seats: {}, cap: 0, table: '', shape: '', eventId: r ? (r.eventId || '') : '' };
+      (r && r.seats || []).forEach(x => { tf.seats[x.no] = x.name || ''; });
       const set = (id, v) => { document.getElementById(id).value = v; };
       document.getElementById('tf-title').textContent = r ? 'Edit table booking' : 'New table booking';
       document.getElementById('tf-sub').textContent = r ? `${r.table} · ${prettyDay(r.date)} · ${tresClock(r.time)}` : 'The sheet also blocks double booking of a table.';
       const dayPick = document.getElementById('tres-date').value || getTodayDateStr();
       set('tf-name', r ? r.name : ''); set('tf-contact', r ? r.contact : ''); set('tf-pax', r ? r.pax : 2); set('tf-date', r ? r.date : (dayPick < getTodayDateStr() ? getTodayDateStr() : dayPick));
       set('tf-time', r ? r.time : '18:00'); set('tf-mins', r ? String(r.minutes) : '120'); set('tf-notes', r ? r.notes : ''); set('tf-dep', ''); set('tf-depm', r && r.depositMethod === 'GCash' ? 'GCash' : 'Cash');
-      document.getElementById('tf-table').innerHTML = TRES_TABLES.map(t => `<option>${t}</option>`).join(''); set('tf-table', r ? r.table : 'Table #1');
+      tresInitTables(r);
       document.getElementById('tf-dep-have').textContent = r && tresDepositLeft(r) > 0 ? `(${formatPHP(tresDepositLeft(r))} already held)` : '';
       tresFillDishes(); tresRenderPre(); openModal('tres-form-modal'); tresFormHint();
     }
@@ -12109,21 +12128,167 @@ const eynsPush = (() => {
         <button type="button" onclick="tf.pre[${k}].qty++;tresRenderPre()" class="w-6 h-6 rounded bg-stone-100 font-bold">+</button><span class="w-20 text-right font-mono">${formatPHP(i.price * i.qty)}</span>
         <button type="button" onclick="tf.pre.splice(${k},1);tresRenderPre()" class="text-rose-600 font-bold px-1" title="Remove">&times;</button></div>`).join('') + `<div class="text-right font-bold text-slate-700 pr-1">Pre-order total ${formatPHP(total)}</div>` : '<p class="text-[11px] text-slate-400">Nothing pre-ordered.</p>';
     }
-    function tresFormHint() {
+
+    // ---- reserved seating: pick the table, tick the seats, type each guest's name ----
+    function tresEventOpts(r) {
+      const today = getTodayDateStr();
+      return (appState.eventBookings || []).filter(e => (e.status === 'Confirmed' || e.status === 'Fully Paid') && !e.closed && (e.tables || []).length && (e.dateTo >= today || (r && r.eventId === e.id)));
+    }
+    function tresTableList() {
+      if (tf.eventId) { const ev = (appState.eventBookings || []).find(e => e.id === tf.eventId); return ((ev && ev.tables) || []).map(t => ({ name: t.name, seats: Number(t.seats) || 0, shape: t.shape || '' })); }
+      const known = {}; (appState.tableRes || []).forEach(r => { if (!r.eventId && r.table && r.tableSeats) known[r.table] = { seats: r.tableSeats, shape: r.tableShape }; });
+      const names = TRES_TABLES.concat([...new Set((appState.tableRes || []).filter(r => !r.eventId).map(r => r.table))].filter(n => n && !TRES_TABLES.includes(n)));
+      return names.map(n => ({ name: n, seats: (known[n] || {}).seats || 0, shape: (known[n] || {}).shape || '' }));
+    }
+    function tresInitTables(r) {
+      const ev = document.getElementById('tf-event'), opts = tresEventOpts(r);
+      ev.innerHTML = '<option value="">Regular dining</option>' + opts.map(e => `<option value="${escHtml(e.id)}">Event night: ${escHtml(e.occasion || e.client || e.id)} · ${escHtml(prettyDay(e.dateFrom))} (${e.tables.length} tables)</option>`).join('');
+      ev.value = tf.eventId; if (ev.value !== tf.eventId) { tf.eventId = ''; ev.value = ''; }
+      document.getElementById('tf-pax').disabled = false;
+      tresFillTables(r ? r.table : '', r);
+    }
+    function tresFillTables(cur, r) {
+      const list = tresTableList(), sel = document.getElementById('tf-table');
+      const esc = escHtml;
+      sel.innerHTML = list.map(t => `<option value="${esc(t.name)}">${esc(t.name)}${t.seats ? ' · ' + t.seats + ' seats' : ''}</option>`).join('') + (tf.eventId ? '' : '<option value="__other">Other table...</option>');
+      const cust = document.getElementById('tf-custom');
+      if (cur && list.some(t => t.name === cur)) sel.value = cur;
+      else if (cur && tf.eventId) { sel.add(new Option(cur, cur)); sel.value = cur; }
+      else if (cur) { sel.value = '__other'; document.getElementById('tf-cname').value = cur; document.getElementById('tf-cseats').value = (r && r.tableSeats) || ''; document.getElementById('tf-cshape').value = (r && r.tableShape) || 'round'; }
+      else sel.value = list[0] ? list[0].name : '__other';
+      cust.classList.toggle('hidden', sel.value !== '__other');
+      tresTablePicked();
+    }
+    function tresEventPicked() {
+      tf.eventId = document.getElementById('tf-event').value; tf.seats = {};
+      const ev = tf.eventId ? (appState.eventBookings || []).find(e => e.id === tf.eventId) : null;
+      if (ev) {
+        document.getElementById('tf-date').value = ev.dateFrom;
+        const sm = ev.startMin >= 0 ? ev.startMin : 18 * 60, em = ev.endMin > sm ? ev.endMin : sm + 300;
+        document.getElementById('tf-time').value = `${String(Math.floor(sm / 60) % 24).padStart(2, '0')}:${String(sm % 60).padStart(2, '0')}`;
+        const sel = document.getElementById('tf-mins'), v = String(Math.min(960, em - sm)); if (![...sel.options].some(o => o.value === v)) sel.add(new Option(`${Math.round((em - sm) / 6) / 10} hours (the event)`, v)); sel.value = v;
+        document.getElementById('tf-sub').textContent = `${ev.occasion || ev.client}: reserved seating only`;
+      }
+      tresFillTables('', null);
+    }
+    function tresTablePicked() { tresReadTable(); tresFormHint(); }
+    function tresReadTable() {
+      const sel = document.getElementById('tf-table'); if (!sel) return;
+      const custom = sel.value === '__other'; document.getElementById('tf-custom').classList.toggle('hidden', !custom);
+      const list = tresTableList(); let name, cap, shape;
+      if (custom) { name = document.getElementById('tf-cname').value.trim(); cap = parseInt(document.getElementById('tf-cseats').value, 10) || 0; shape = document.getElementById('tf-cshape').value; }
+      else { name = sel.value; const info = list.find(t => t.name === name) || {}; cap = (tf.cap && tf.table === name && !info.seats) ? tf.cap : (info.seats || 0); shape = info.shape || ''; }
+      if (tf.table && tf.table !== name) tf.seats = {};
+      tf.table = name; tf.cap = cap; tf.shape = shape;
+      Object.keys(tf.seats).forEach(k => { if (Number(k) > cap) delete tf.seats[k]; });
+    }
+    function tresTaken() {
+      const date = document.getElementById('tf-date').value, time = document.getElementById('tf-time').value, mins = Number(document.getElementById('tf-mins').value) || 120, a = tresMin(time), b = a + Math.max(15, mins), out = {};
+      (appState.tableRes || []).forEach(r => {
+        if (r.id === tf.id || r.table !== tf.table || r.date !== date || !TRES_ACTIVE.includes(r.status)) return;
+        const x = tresMin(r.time), y = x + Math.max(15, Number(r.minutes) || 120); if (!(x >= 0 && a >= 0 && x < b && a < y)) return;
+        if (!(r.seats || []).length) { for (let n = 1; n <= (tf.cap || 0); n++) out[n] = r.name + ' (whole table)'; return; }
+        r.seats.forEach(z => { out[z.no] = z.name || r.name; });
+      });
+      return out;
+    }
+    function tresRenderSeats() {
+      const box = document.getElementById('tf-seats-box'); if (!box) return;
+      const paxEl = document.getElementById('tf-pax');
+      if (!tf.table) { box.innerHTML = ''; box.classList.add('hidden'); paxEl.disabled = false; return; }
+      box.classList.remove('hidden');
+      if (!(tf.cap > 0)) {
+        box.innerHTML = `<p class="font-bold text-slate-700">Seats at ${escHtml(tf.table)}</p><p class="text-[11px] text-slate-500">${tf.eventId ? 'This table has no seats set in the event.' : 'To reserve specific seats, type how many seats this table has:'}</p>${tf.eventId ? '' : `<input type="number" min="0" max="60" placeholder="Number of seats" oninput="tf.cap=parseInt(this.value,10)||0;tresRenderSeats()" class="w-40 px-2 py-1.5 rounded-lg border border-stone-300 font-mono" />`}`;
+        paxEl.disabled = false; return;
+      }
+      const taken = tresTaken(), picked = Object.keys(tf.seats).map(Number);
+      let rows = '';
+      for (let n = 1; n <= tf.cap; n++) {
+        if (taken[n]) rows += `<div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-stone-100 text-slate-400"><span class="w-8 text-center font-mono font-bold">${n}</span><span class="truncate">Taken: ${escHtml(taken[n])}</span></div>`;
+        else if (tf.seats[n] !== undefined) rows += `<div class="flex items-center gap-2"><button type="button" onclick="tresSeatToggle(${n})" class="w-8 h-8 shrink-0 rounded-lg bg-emerald-900 text-white font-bold" title="Tap to give up this seat">${n}</button><input type="text" value="${escHtml(tf.seats[n])}" oninput="tresSeatName(${n}, this.value)" placeholder="Guest name for seat ${n}" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-stone-300 bg-white" /></div>`;
+        else rows += `<div class="flex items-center gap-2"><button type="button" onclick="tresSeatToggle(${n})" class="w-8 h-8 shrink-0 rounded-lg border border-stone-300 bg-white font-bold text-slate-600 hover:border-emerald-700">${n}</button><span class="text-slate-400">Free. Tap to reserve</span></div>`;
+      }
+      box.innerHTML = `<div class="flex items-center justify-between"><p class="font-bold text-slate-700">Seats at ${escHtml(tf.table)} <span class="font-normal text-slate-500">· ${tf.cap} seats${tf.shape ? ' · ' + escHtml(tpLabel(tf.shape)) : ''}</span></p>
+        <span class="flex gap-2"><button type="button" onclick="tresSeatsAll()" class="text-[11px] font-bold text-emerald-800 underline">Whole table</button><button type="button" onclick="tresSeatsClear()" class="text-[11px] font-bold text-slate-500 underline">Clear</button></span></div>
+        <div class="space-y-1">${rows}</div><p class="text-[10px] text-slate-500">${picked.length ? `${picked.length} seat${picked.length > 1 ? 's' : ''} for this booking. The number of guests follows the seats.` : 'Tick the seats for this booking and type each guest name. With no seat ticked, the booking holds the whole table.'}</p>`;
+      paxEl.disabled = picked.length > 0; if (picked.length) paxEl.value = picked.length;
+    }
+    const tpLabel = k => ({ round: 'Round', long: 'Long rectangular', square: 'Square', oval: 'Oval', sweetheart: 'Sweetheart', other: 'Other' })[k] || k;
+    function tresSeatToggle(n) {
+      if (tf.seats[n] !== undefined) delete tf.seats[n];
+      else { const first = !Object.keys(tf.seats).length; tf.seats[n] = first ? (document.getElementById('tf-name').value.trim() || '') : ''; }
+      tresFormHint();
+    }
+    function tresSeatName(n, v) { tf.seats[n] = v; tresFormHint(true); }
+    function tresSeatsAll() { const taken = tresTaken(); for (let n = 1; n <= tf.cap; n++) if (!taken[n] && tf.seats[n] === undefined) tf.seats[n] = ''; tresFormHint(); }
+    function tresSeatsClear() { tf.seats = {}; tresFormHint(); }
+
+    // Seating chart and guest list for the day shown: event nights table by table, then regular bookings.
+    function tresPrintChart() {
+      const day = document.getElementById('tres-date').value || getTodayDateStr();
+      const act = (appState.tableRes || []).filter(r => r.date === day && TRES_ACTIVE.includes(r.status));
+      const evIds = [...new Set(act.map(r => r.eventId).filter(Boolean))];
+      (appState.eventBookings || []).forEach(e => { if ((e.tables || []).length && e.dateFrom <= day && day <= e.dateTo && !evIds.includes(e.id) && (e.status === 'Confirmed' || e.status === 'Fully Paid')) evIds.push(e.id); });
+      const esc = escHtml, list = [];
+      const stTxt = r => r.status === 'Arrived' ? 'Seated' : r.status;
+      const card = (name, shape, cap, books) => {
+        const owner = {}; let whole = null;
+        books.forEach(r => { if (!(r.seats || []).length) whole = r; else r.seats.forEach(z => { owner[z.no] = { name: z.name || r.name, r }; }); });
+        books.forEach(r => (r.seats || []).forEach(z => list.push({ name: z.name || r.name, table: name, seat: z.no, st: stTxt(r), booker: r.name })));
+        if (whole) list.push({ name: whole.name, table: name, seat: 0, st: stTxt(whole), booker: whole.name });
+        let body = '';
+        if (whole) body = `<div style="margin-top:4px;font-weight:700;color:#92400e">Whole table: ${esc(whole.name)} (${whole.pax} pax)</div>`;
+        else if (cap > 0) { body = '<ol style="list-style:none;margin:4px 0 0;padding:0">'; for (let n = 1; n <= cap; n++) { const o = owner[n]; body += `<li style="display:flex;gap:6px;font-size:11px"><span style="width:16px;text-align:right;font-family:monospace;color:#888">${n}</span><span style="${o ? 'font-weight:600' : 'color:#aaa'}">${o ? esc(o.name) + (o.r.name !== o.name ? ` <span style="color:#888;font-weight:400">(${esc(o.r.name)})</span>` : '') : 'open'}</span></li>`; } body += '</ol>'; }
+        else body = `<div style="margin-top:4px;font-size:11px">${books.map(r => `${esc(r.name)} (${r.pax} pax)`).join(', ') || 'No bookings'}</div>`;
+        const taken = Object.keys(owner).length + (whole ? cap : 0);
+        return `<div style="border:1px solid #ddd;border-radius:8px;padding:6px 8px;break-inside:avoid"><div style="display:flex;justify-content:space-between;font-weight:800"><span>${esc(name)}</span><span style="font-family:monospace;font-size:10px">${cap ? (whole ? cap : taken) + ' / ' + cap + ' seats' : ''}</span></div><div style="font-size:10px;color:#777">${esc(tpLabel(shape || ''))}</div>${body}</div>`;
+      };
+      let html = `<div style="font-family:Inter,Arial,sans-serif;color:#111"><h2 style="margin:0;font-size:18px;font-weight:800">Seating chart</h2><div style="font-size:12px;color:#555;margin-bottom:8px">${esc(prettyDay(day))}</div>`;
+      evIds.forEach(id => {
+        const ev = (appState.eventBookings || []).find(e => e.id === id), books = act.filter(r => r.eventId === id);
+        const tables = (ev && ev.tables) || []; const names = new Set(tables.map(t => t.name));
+        html += `<h3 style="margin:10px 0 4px;font-size:14px;font-weight:800;background:#064e3b;color:#fff;padding:4px 8px;border-radius:6px">${esc(ev ? (ev.occasion || ev.client) : id)}</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">`;
+        tables.forEach(t => { html += card(t.name, t.shape, Number(t.seats) || 0, books.filter(r => r.table === t.name)); });
+        books.filter(r => !names.has(r.table)).forEach(r => { html += card(r.table, r.tableShape, r.tableSeats || 0, [r]); });
+        html += '</div>';
+      });
+      const reg = act.filter(r => !r.eventId);
+      if (reg.length) {
+        html += `<h3 style="margin:10px 0 4px;font-size:14px;font-weight:800;background:#064e3b;color:#fff;padding:4px 8px;border-radius:6px">Regular dining</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">`;
+        [...new Set(reg.map(r => r.table))].forEach(tn => { const bs = reg.filter(r => r.table === tn); html += card(tn, bs[0].tableShape, bs[0].tableSeats || 0, bs); });
+        html += '</div>';
+      }
+      if (!evIds.length && !reg.length) { showToast('No bookings on ' + prettyDay(day) + ' to print.', 'warning'); return; }
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      html += `<h3 style="margin:12px 0 4px;font-size:14px;font-weight:800">Registration list (A to Z)</h3><div style="column-count:2;column-gap:16px;font-size:11px">${list.map(r => `<div style="display:flex;justify-content:space-between;border-bottom:1px dotted #ccc;padding:1px 0;break-inside:avoid"><span style="font-weight:600">${esc(r.name)}</span><span style="font-family:monospace">${esc(r.table)}${r.seat ? ' · seat ' + r.seat : ' · whole table'} <span style="color:#777">${esc(r.st)}</span></span></div>`).join('')}</div></div>`;
+      showPrintPreviewModal('Seating chart · ' + day, html, 'max-w-[780px]');
+    }
+    function tresFormHint(keepSeats) {
       const h = document.getElementById('tf-hint'); if (!h) return;
+      tresReadTable();
       const g = id => document.getElementById(id).value;
-      const why = tresLocalConflict(g('tf-table'), g('tf-date'), g('tf-time'), g('tf-mins'), tf.id);
-      h.textContent = why ? why + ' Pick another table or time.' : (g('tf-date') && g('tf-time') ? `${g('tf-table')} is free at that time.` : '');
-      h.className = 'text-[11px] font-bold min-h-[1rem] ' + (why ? 'text-rose-700' : 'text-emerald-800');
+      const seatNos = Object.keys(tf.seats).map(Number);
+      const why = tresLocalConflict(tf.table, g('tf-date'), g('tf-time'), g('tf-mins'), tf.id, seatNos);
+      const names = Object.values(tf.seats).map(x => String(x).trim().toLowerCase()).filter(Boolean);
+      const dupWith = tf.eventId ? (appState.tableRes || []).find(r => r.id !== tf.id && r.eventId === tf.eventId && TRES_ACTIVE.includes(r.status) && (r.seats || []).some(z => z.name && names.includes(String(z.name).trim().toLowerCase()))) : null;
+      const dupSelf = names.length !== new Set(names).size;
+      h.textContent = why ? why + ' Pick another seat, table or time.' : dupSelf ? 'The same name is on two seats of this booking.' : dupWith ? `A guest here is already seated in another booking (${dupWith.table}, ${dupWith.name}). Check the name.` : (g('tf-date') && g('tf-time') && tf.table ? `${tf.table}${seatNos.length ? ' seats ' + seatNos.sort((a, b) => a - b).join(', ') : ''} ${seatNos.length ? 'are' : 'is'} free at that time.` : '');
+      h.className = 'text-[11px] font-bold min-h-[1rem] ' + (why || dupSelf ? 'text-rose-700' : dupWith ? 'text-amber-700' : 'text-emerald-800');
+      if (!keepSeats) { try { tresRenderSeats(); } catch (e) {} }
     }
     function tresSaveForm(ev) {
       if (ev) ev.preventDefault();
+      tresReadTable();
       const g = id => document.getElementById(id).value.trim();
-      const name = g('tf-name'), date = g('tf-date'), time = g('tf-time'), table = g('tf-table'), mins = Number(g('tf-mins')) || 120, pax = Math.max(1, parseInt(g('tf-pax'), 10) || 1);
+      const seatNos = Object.keys(tf.seats).map(Number).sort((a, b) => a - b), seats = seatNos.map(n => ({ no: n, name: String(tf.seats[n] || '').trim() }));
+      const name = g('tf-name'), date = g('tf-date'), time = g('tf-time'), table = tf.table, mins = Number(g('tf-mins')) || 120, pax = seats.length ? seats.length : Math.max(1, parseInt(g('tf-pax'), 10) || 1);
+      const evId = tf.eventId, evRec = evId ? (appState.eventBookings || []).find(e => e.id === evId) : null;
       if (!name) { showToast('Type the guest name.', 'warning'); return; }
       if (!date || tresMin(time) < 0) { showToast('Pick the date and time.', 'warning'); return; }
+      if (!table) { showToast('Pick the table, or type the name of the table.', 'warning'); return; }
+      if (evId && !seats.length) { showToast('This night takes reserved seating only. Pick the seats for this booking.', 'warning'); return; }
       if (date < getTodayDateStr() && !tf.id) { showToast('A new booking cannot be in the past.', 'warning'); return; }
-      const why = tresLocalConflict(table, date, time, mins, tf.id);
+      const why = tresLocalConflict(table, date, time, mins, tf.id, seatNos);
       if (why) { showToast(why, 'error'); return; }
       const dep = scR2(parseFloat(g('tf-dep')) || 0);
       if (dep > 0 && !requireTill()) return;
@@ -12131,11 +12296,11 @@ const eynsPush = (() => {
       let rec = tf.id ? tresFind(tf.id) : null;
       if (!rec) {
         rec = { id: localId('TBL'), status: 'Tentative', colIds: [], depositTotal: 0, depositMethod: '', depositUsed: 0, refunded: 0, createdBy: appState.cashier || '', createdAt: new Date().toISOString(), history: [], arrivedOn: '', saleId: '', endedReason: '' };
-        tresNote(rec, `Booked ${table}, ${prettyDay(date)} ${tresClock(time)}, ${pax} pax`);
+        tresNote(rec, `Booked ${table}${seats.length ? ' seats ' + seatNos.join(', ') : ''}, ${prettyDay(date)} ${tresClock(time)}, ${pax} pax`);
       } else {
         tresNote(rec, `Edited: ${table}, ${prettyDay(date)} ${tresClock(time)}, ${pax} pax`);
       }
-      Object.assign(rec, { name, contact: g('tf-contact'), pax, date, time, minutes: mins, table, notes: g('tf-notes'), preorder: tf.pre.map(x => ({ ...x })) });
+      Object.assign(rec, { name, contact: g('tf-contact'), pax, date, time, minutes: mins, table, notes: g('tf-notes'), preorder: tf.pre.map(x => ({ ...x })), eventId: evId, eventName: evRec ? (evRec.occasion || evRec.client || evId) : (rec.eventName || ''), tableSeats: tf.cap || 0, tableShape: tf.shape || '', seats });
       if (dep > 0) {
         const method = g('tf-depm') === 'GCash' ? 'GCash' : 'Cash';
         const entry = { id: localId('TD'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: `${name} (${table})`, type: 'Table Reservation Deposit', basis: 'Reservation Fee', amount: dep,
