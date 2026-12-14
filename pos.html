@@ -878,7 +878,43 @@
         </div>
 
         <!-- 1. PURCHASES & SUPPLIER PAYMENTS -->
-        <form id="form-drawer-purchase" onsubmit="submitCashOut(event)" novalidate class="drawer-subform flex flex-col gap-4">
+        <!-- Daily purchase: one simple screen. Store, then each item with how many, price and type. -->
+        <form id="form-drawer-simple" onsubmit="spSubmit(event)" novalidate class="drawer-subform flex flex-col gap-4">
+          <div class="pb-2 border-b border-stone-100">
+            <h2 class="text-base font-bold text-slate-900">Record a Daily Purchase</h2>
+            <p class="text-xs text-slate-500">Type each item you bought: how many, the price and the type.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Store bought from</label>
+            <input type="text" id="sp-store" list="co-payee-dl" autocomplete="off" oninput="spChanged(null)" placeholder="Palengke / other store" class="w-full px-3 py-3 text-sm font-semibold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-emerald-700 focus:outline-none" />
+            <div id="sp-store-chips" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-bold text-slate-700">Items bought</label></div>
+            <div id="sp-chips" class="mb-2"></div>
+            <div id="sp-lines" data-lines class="flex flex-col gap-2"></div>
+            <button type="button" onclick="addLineRow('sp-lines')" class="mt-2 w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-300 text-sm font-bold text-emerald-800 hover:bg-emerald-50">+ Add another item</button>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Paid from</label>
+            <input type="hidden" id="sp-source" value="Cash Drawer" />
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="sp-src-cash" onclick="spSetSource('Cash Drawer')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-cash-register mr-1"></i>Cash box</button>
+              <button type="button" id="sp-src-gcash" onclick="spSetSource('GCash / Bank')" class="py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight"><i class="fa-solid fa-mobile-screen mr-1"></i>Bank / e-wallet</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" id="sp-ref" placeholder="Receipt no. (optional)" class="px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+            <input type="text" id="sp-notes" placeholder="Note (optional)" class="px-3 py-2 text-xs rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+          </div>
+          <div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 flex items-center justify-between">
+            <span id="sp-count" class="text-xs font-bold text-slate-600">No items yet</span>
+            <span class="text-lg font-extrabold font-mono text-slate-900" id="sp-total">₱0.00</span>
+          </div>
+          <button type="submit" id="sp-submit" class="w-full py-4 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-base shadow-sm transition">Record Purchase</button>
+        </form>
+
+        <form id="form-drawer-purchase" onsubmit="submitCashOut(event)" novalidate class="drawer-subform hidden flex-col gap-4">
           <div class="pb-2 border-b border-stone-100">
             <h2 id="co-title" class="text-base font-bold text-slate-900">Record a Daily Purchase</h2>
             <p id="co-sub" class="text-xs text-slate-500">Food, drinks, supplies and fare bought for the hotel or restaurant. List the items, then confirm the slip and choose the type.</p>
@@ -1863,7 +1899,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-129</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-133</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2607,31 +2643,52 @@
         <form onsubmit="paSave(event)" class="space-y-2.5" autocomplete="off">
           <div class="grid grid-cols-2 gap-2">
             <label class="block col-span-2"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Client</span>
-              <select id="pa-client" onchange="paClientChanged()" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"></select></label>
+              <span class="flex gap-1.5"><select id="pa-client" onchange="paClientChanged()" class="flex-1 min-w-0 px-2 py-2 rounded-lg border border-stone-300 bg-white"></select>
+              <button type="button" id="pa-newcli-btn" onclick="paToggleNewClient()" class="px-2.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-700 whitespace-nowrap">+ New client</button></span></label>
+            <div id="pa-newcli" class="hidden col-span-2 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5 space-y-1.5">
+              <p class="font-bold text-slate-700">New client <span class="font-normal text-slate-500">(it joins the Client's List, so its statement and due dates work)</span></p>
+              <div class="grid grid-cols-2 gap-1.5">
+                <input id="pa-nc-name" type="text" placeholder="Client name (as it should print)" class="col-span-2 px-2 py-1.5 rounded-lg border border-stone-300 bg-white" />
+                <select id="pa-nc-type" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option>Corporate / Business</option><option>Government / LGU / DepEd</option><option>VIP / Regular Guest</option><option>Event / Catering Client</option></select>
+                <input id="pa-nc-terms" type="text" placeholder="Payment terms (e.g. 30 Days)" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white" />
+                <input id="pa-nc-contact" type="text" placeholder="Contact person (optional)" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white" />
+                <input id="pa-nc-phone" type="text" placeholder="Phone (optional)" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white" />
+              </div>
+              <button type="button" onclick="paSaveNewClient()" class="w-full py-2 rounded-lg bg-emerald-900 text-white font-bold">Add client and use it</button>
+            </div>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Office / department</span>
               <input id="pa-office" list="office-list" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Bill is for</span>
               <select id="pa-kind" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"><option>Restaurant</option><option>Hotel</option><option>Event / Catering</option><option>Rental</option></select></label>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Date on the printed bill</span>
               <input id="pa-date" type="date" required class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
-            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Printed OS / SI number</span>
-              <input id="pa-doc" type="text" placeholder="e.g. OS-1042 / SI-0210" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono uppercase" /></label>
-            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Amount charged</span>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">OS number on the paper slip <span class="text-rose-600">(type it, required)</span></span>
+              <input id="pa-doc" type="text" required placeholder="e.g. OS-1042 or OS-1042 / SI-0210" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono uppercase" /></label>
+            <div class="col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between"><span class="font-bold text-slate-700">What was on the bill <span class="font-normal text-slate-500">(each item, as printed)</span></span>
+                <button type="button" onclick="paAddItem()" class="px-2 py-1 rounded-lg bg-white border border-stone-300 font-bold text-slate-700">+ Add item</button></div>
+              <div id="pa-items" class="space-y-1.5"></div>
+              <p class="text-[10px] text-slate-500">Not on the menu or services list? Just type the name: it is saved as a custom item and suggested next time. Use the price the client was actually charged on that bill, even if today's price is different. One bill is one date: for another date, save it as its own entry.</p>
+            </div>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Amount charged <span id="pa-amt-auto" class="font-normal text-slate-400"></span></span>
               <input id="pa-amount" type="number" step="0.01" min="0" inputmode="decimal" required oninput="paNote()" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono" /></label>
-            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">What it was for</span>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Note</span>
               <input id="pa-desc" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
+            <datalist id="pa-items-dl"></datalist>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">SOA number</span>
               <input id="pa-soa" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300 font-mono" /></label>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">SOA date</span>
               <input id="pa-soadate" type="date" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
           </div>
-          <div class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2">
+          <div id="pa-edit-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 font-bold text-amber-900"></div>
+          <div id="pa-pays-box" class="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2">
             <div class="flex items-center justify-between"><span class="font-bold text-slate-700">Money already received on this bill</span>
               <button type="button" onclick="paAddPay()" class="px-2 py-1 rounded-lg bg-white border border-stone-300 font-bold text-slate-700">+ Add payment</button></div>
             <div id="pa-pays" class="space-y-1.5"></div>
             <p id="pa-note" class="text-[11px] font-bold text-slate-600"></p>
           </div>
           <button id="pa-save" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Save this entry</button>
+          <button id="pa-cancel-edit" type="button" onclick="paCancelEdit()" class="hidden w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-sm">Cancel the change</button>
           <p class="text-[10px] text-slate-500">After saving, the client, office, date and SOA stay filled in so you can type the next bill.</p>
         </form>
         <div class="space-y-2 min-w-0">
@@ -3517,8 +3574,9 @@ const eynsPush = (() => {
             const id = String(r.txn_id);
             const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
             return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), kind: String(r.kind || ''),
-              description: String(r.description || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
+              description: String(r.description || ''), items_json: String(r.items_json || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
           });
+          try { osSkipTyped(); } catch (e) {}
         }
 
         if (payload.control) applyControl(payload.control);
@@ -4083,6 +4141,7 @@ const eynsPush = (() => {
         else if (it.sheet === 'Billing_Save') applyBillingLocal(d);
         else if (it.sheet === 'Table_Res_Save' && d.id) { appState.tableRes = appState.tableRes || []; const ti = appState.tableRes.findIndex(x => x.id === d.id); if (ti >= 0) appState.tableRes[ti] = d; else appState.tableRes.push(d); }
         else if (it.sheet === 'AR_Backentry' && d.txn_id) { if (!backList().some(x => x.id === d.txn_id)) backList().push(makeBackRec(d, (d.payments || []).map(pp => ({ id: pp.payment_id, date: pp.date, amount: Number(pp.amount) || 0, method: pp.method, ref: pp.ref })))); }
+        else if (it.sheet === 'AR_Backentry_Edit' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) applyBackEdit(bk, d); }
         else if (it.sheet === 'AR_Payment' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk && !(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
         else if (it.sheet === 'Void_Charge' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) { bk.voided = true; bk.arStatus = 'Voided'; } }
         else if (it.sheet === 'Charge_Tag' && d.txn_id) { const tg = findTx(d.txn_id); if (tg) tg.office = String(d.office || ''); }
@@ -6559,7 +6618,7 @@ const eynsPush = (() => {
         </div>
       </div>`;
     }
-    function addLineRow(cid) { const c = document.getElementById(cid); if (!c) return; c.insertAdjacentHTML('beforeend', lineRowHtml()); }
+    function addLineRow(cid) { const c = document.getElementById(cid); if (!c) return; c.insertAdjacentHTML('beforeend', cid === 'sp-lines' ? spRowHtml() : lineRowHtml()); if (cid === 'sp-lines') spChanged(null); }
     // The price can be typed "for each one" (qty x price) or "for the whole line" (what you paid for that item). Either way we store the price per unit.
     function readLines(cid) {
       return [...document.querySelectorAll(`#${cid} .ln-row`)].map(r => {
@@ -6571,7 +6630,7 @@ const eynsPush = (() => {
         return { name: g('.ln-name'), qty, unit: g('.ln-unit'), price, total, mode: whole ? 'total' : 'each' };
       }).filter(l => l.name || l.qty || l.price);
     }
-    const whereOfLines = cid => cid === 'bill-lines' ? supplierNameOf((document.getElementById('bill-sup') || {}).value, '') : cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : (((document.getElementById('co-payee') || {}).value || '') || supplierNameOf((document.getElementById('co-supplier') || {}).value, ''));
+    const whereOfLines = cid => cid === 'sp-lines' ? (((document.getElementById('sp-store') || {}).value) || '').trim() : cid === 'bill-lines' ? supplierNameOf((document.getElementById('bill-sup') || {}).value, '') : cid === 'rc-lines' ? ((((appState.suppliers || []).find(s => s.id === (document.getElementById('rc-supplier') || {}).value)) || {}).name || '') : (((document.getElementById('co-payee') || {}).value || '') || supplierNameOf((document.getElementById('co-supplier') || {}).value, ''));
     // Show a price the way it was bought: "₱6,500 for 50 kg" when entered for the whole line, otherwise "₱300 / kg".
     const pbMult = x => (x.mode === 'total' && x.qty > 0) ? x.qty : 1;
     const pbShow = (x, v) => { const m = pbMult(x); return m === 1 ? `${formatPHP(v)}${x.unit ? ' / ' + x.unit : ''}` : `${formatPHP(v * m)} for ${qtyFmt(m)} ${x.unit || ''}`.trim(); };
@@ -6605,6 +6664,7 @@ const eynsPush = (() => {
       box.innerHTML = items.length ? `<p class="text-[10px] text-slate-500 mb-1">${escHtml(title)}</p><div class="flex flex-wrap gap-1">${items.sort((a, b) => a.name.localeCompare(b.name)).map(x => `<button type="button" onclick="addProductLine('${cid}', this.dataset.n)" data-n="${escHtml(x.name)}" class="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-900">${escHtml(x.name)} <span class="font-mono text-emerald-700">${escHtml(pbShow(x, x.price))}</span></button>`).join('')}</div>` : '';
     }
     function lineChanged(el, fromName, removed) {
+      if (el && el.closest && el.closest('#sp-lines')) return spChanged(el, fromName);
       if (el && fromName) {
         const p = inventoryModel().products[pk(el.value)]; const row = el.closest('.ln-row');
         if (p && row) {
@@ -6900,7 +6960,7 @@ const eynsPush = (() => {
       dl.innerHTML = [...names].sort().map(n => `<option value="${escHtml(n)}"></option>`).join('');
     }
     function renderSupplierPickers() {
-      fillPayeeList(); renderChips('co-lines'); try { renderQuickBuys(); } catch (e) {}
+      fillPayeeList(); renderChips('co-lines'); try { renderQuickBuys(); spStoreChips(); renderChips('sp-lines'); } catch (e) {}
       const sel = document.getElementById('co-supplier');
       if (!sel) return;
       const prev = sel.value;
@@ -7007,6 +7067,108 @@ const eynsPush = (() => {
       const m = document.getElementById('co-type-modal'); if (m) m.remove();
       _coSlipOk = true; try { submitCashOut(ev); } finally { _coSlipOk = false; _coLineTypes = null; }
       try { coApplyKind(); coStepsRefresh(); } catch (e) {}
+    }
+
+    // =========================================================================
+    // SIMPLE DAILY PURCHASE: store, then each item (name, how many, price each, type). Total is worked out.
+    // Saves the same entry as before (lines, category or split, store, source) so Inventory, costs and logs are unchanged.
+    // =========================================================================
+    function spRowHtml() {
+      const inp = 'px-2 py-2 text-sm rounded-lg border border-stone-300 focus:border-emerald-700 focus:outline-none';
+      return `<div class="ln-row border border-stone-200 rounded-xl p-2 bg-white">
+        <div class="grid grid-cols-12 gap-1.5 items-center">
+          <input class="ln-name col-span-12 ${inp} font-semibold" list="inv-products-dl" autocomplete="off" placeholder="Item (e.g., Pork belly)" oninput="spChanged(this)" onchange="spChanged(this,true)">
+          <input class="ln-qty col-span-4 ${inp} font-mono" type="number" step="0.01" min="0" inputmode="decimal" placeholder="How many" oninput="spChanged(this)">
+          <input class="ln-unit col-span-3 ${inp}" placeholder="pcs" list="inv-units-dl" oninput="spChanged(this)">
+          <input class="ln-price col-span-5 ${inp} font-mono" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Price each ₱" oninput="spChanged(this)">
+        </div>
+        <input type="hidden" class="ln-mode" value="each">
+        <div class="flex items-center gap-1.5 mt-1.5">
+          <select class="ln-cat flex-1 min-w-0 ${inp}" onchange="this.dataset.set=1; spChanged(this)"><option value="">Type of purchase…</option>${catOptionsHtml(false)}</select>
+          <span class="text-xs whitespace-nowrap">= <b class="ln-linetotal font-mono">₱0.00</b></span>
+          <button type="button" class="px-2 text-rose-600 text-sm font-bold" onclick="this.closest('.ln-row').remove(); spChanged(null)" title="Remove item">✕</button>
+        </div>
+        <p class="ln-flag text-[11px] font-bold mt-1"></p>
+      </div>`;
+    }
+    function spChanged(el, fromName) {
+      const row = el && el.closest ? el.closest('.ln-row') : null;
+      if (row && fromName && el.classList.contains('ln-name')) {
+        const nm = el.value.trim(), p = nm ? inventoryModel().products[pk(nm)] : null;
+        if (p) {
+          const u = row.querySelector('.ln-unit'); if (!u.value) u.value = p.unit || '';
+          const pbk = inventoryModel().priceBook[p.k + '|' + pk(whereOfLines('sp-lines'))], useP = pbk ? pbk.price : p.lastPrice;
+          const pr = row.querySelector('.ln-price'); if (!pr.value && useP) pr.value = useP;
+          const q = row.querySelector('.ln-qty'); if (!q.value && (useP || pr.value)) q.value = 1;
+        }
+        const ct = row.querySelector('.ln-cat');
+        if (ct && !ct.dataset.set && nm) { const k = coKnownCat(nm); if (k && [...ct.options].some(o => o.value === k)) ct.value = k; }
+      }
+      // A new row takes the type of the one above it until you pick another.
+      document.querySelectorAll('#sp-lines .ln-row').forEach((r, i, all) => { const ct = r.querySelector('.ln-cat'); if (i > 0 && ct && !ct.value && !ct.dataset.set && r.querySelector('.ln-name').value.trim()) { const prev = all[i - 1].querySelector('.ln-cat').value; if (prev) ct.value = prev; } });
+      const L = readLines('sp-lines'), tot = scR2(L.reduce((a, l) => a + l.total, 0));
+      const t = document.getElementById('sp-total'); if (t) t.textContent = formatPHP(tot);
+      const c = document.getElementById('sp-count'); if (c) c.textContent = L.length ? `${L.length} item${L.length > 1 ? 's' : ''}` : 'No items yet';
+      try { priceFlags('sp-lines'); renderChips('sp-lines'); } catch (e) {}
+      const sb = document.getElementById('sp-submit'); if (sb) sb.textContent = tot > 0 ? `Record Purchase ${formatPHP(tot)}` : 'Record Purchase';
+    }
+    function spSetSource(v) {
+      document.getElementById('sp-source').value = v;
+      const on = 'border-emerald-900 bg-emerald-900 text-white', off = 'border-stone-300 bg-white text-slate-800';
+      [['sp-src-cash', 'Cash Drawer'], ['sp-src-gcash', 'GCash / Bank']].forEach(([id, val]) => { const b = document.getElementById(id); if (b) b.className = 'py-3 px-2 rounded-xl border-2 text-xs font-extrabold leading-tight ' + (v === val ? on : off); });
+    }
+    function spStoreChips() {
+      const box = document.getElementById('sp-store-chips'); if (!box) return;
+      const sups = (appState.suppliers || []).filter(x => x.active !== false && isRealSupplier(x)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 10);
+      box.innerHTML = sups.map(x => `<button type="button" onclick="document.getElementById('sp-store').value=this.dataset.n; spChanged(null)" data-n="${escHtml(x.name)}" class="px-2.5 py-1.5 rounded-full border border-stone-300 bg-white hover:bg-emerald-50 text-[11px] font-bold text-slate-700">${escHtml(x.name)}</button>`).join('');
+    }
+    function spInit() {
+      try { fillPayeeList(); spStoreChips(); } catch (e) {}
+      try { const m = inventoryModel(); document.getElementById('inv-products-dl').innerHTML = Object.values(m.products).sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${escHtml(p.name)}"></option>`).join(''); } catch (e) {}
+      ensureBlankLine('sp-lines'); spSetSource(document.getElementById('sp-source').value || 'Cash Drawer'); spChanged(null);
+    }
+    function spSubmit(event) {
+      event.preventDefault();
+      const rows = [...document.querySelectorAll('#sp-lines .ln-row')];
+      const lines = [];
+      for (const r of rows) {
+        const g = s => r.querySelector(s).value.trim();
+        const name = g('.ln-name'), qty = parseFloat(g('.ln-qty')) || 0, price = parseFloat(g('.ln-price')) || 0;
+        if (!name && !qty && !price) continue;
+        lines.push({ name, qty, unit: g('.ln-unit') || 'pcs', price, total: scR2(qty * price), mode: 'each', cat: canonCat(g('.ln-cat')) });
+      }
+      if (!lines.length) { showToast('Type at least one item: the name, how many and the price.', 'warning'); return; }
+      const le = checkLines(lines); if (le) { showToast(le, 'warning'); return; }
+      const noType = lines.find(l => !l.cat); if (noType) { showToast(`Choose the type of purchase for ${noType.name}.`, 'warning'); return; }
+      const amount = scR2(lines.reduce((a, l) => a + l.total, 0));
+      if (!(amount > 0)) { showToast('Enter the prices first.', 'warning'); return; }
+      const types = [...new Set(lines.map(l => l.cat))];
+      const typedStore = document.getElementById('sp-store').value.trim();
+      const sup = typedStore ? (appState.suppliers || []).find(x => pk(x.name) === pk(typedStore)) : null;
+      let notes = document.getElementById('sp-notes').value.trim();
+      if (types.some(catNeedsSupplier)) {
+        if (!typedStore) { showToast('Type or tap the store. Meat, groceries, drinks and utilities need to say who it was bought from.', 'warning'); document.getElementById('sp-store').focus(); return; }
+        if (!sup) notes = `[SUPPLIER NOT ON LIST] ${notes}`.trim();
+      }
+      if (!tapLock('cashout')) return;
+      if (!requireTill()) return;
+      const goods = lines.filter(l => GOODS_CATS.includes(l.cat)), other = lines.filter(l => !GOODS_CATS.includes(l.cat));
+      if (other.length) notes = `${notes} ${other.map(l => `${purLineText(l)} ${formatPHP(l.total)}`).join(', ')}`.trim();
+      const parts = types.map(t => ({ category: t, amount: scR2(lines.filter(l => l.cat === t).reduce((a, l) => a + l.total, 0)) }));
+      const entry = {
+        id: localId('PUR'), lines: goods, supplierId: sup ? sup.id : '', date: getTodayDateStr(), time: getCurrentTimeStr(),
+        category: types.length > 1 ? 'Split receipt' : types[0], split: types.length > 1 ? parts : [],
+        payee: sup ? sup.name : (typedStore || 'Palengke / other store'), ref: document.getElementById('sp-ref').value.trim() || localId('CV'),
+        amount, source: document.getElementById('sp-source').value || 'Cash Drawer', notes, forMonth: '', cashier: appState.cashier
+      };
+      appState.cashOuts.push(entry);
+      saveAppState();
+      pushToGoogleSheets('Cash_Out_Log', entry);
+      document.getElementById('sp-lines').innerHTML = ''; ['sp-store', 'sp-ref', 'sp-notes'].forEach(id => { document.getElementById(id).value = ''; });
+      spSetSource('Cash Drawer'); ensureBlankLine('sp-lines'); spChanged(null);
+      try { renderSupplierPickers(); } catch (e) {}
+      renderCashOutTable();
+      showToast(`Purchase ${formatPHP(amount)} recorded (${lines.length} item${lines.length > 1 ? 's' : ''}${types.length > 1 ? ', ' + types.length + ' types' : ', ' + types[0]})`);
     }
     const CO_ITEM_CATS = new Set(['Meat & Seafood', 'Fresh Produce & Ice', 'Groceries & Dry Goods', 'Liquors & Beverages', 'Kitchen & Cleaning Supplies', 'Room & Linen Supplies', 'Packaging & Disposables']);
     let _coOther = false, _coItemsShown = false;
@@ -10359,9 +10521,10 @@ const eynsPush = (() => {
         if (t) t.textContent = kind === 'bill' ? 'Pay a Bill' : 'Record a Daily Purchase';
         if (sb) sb.textContent = kind === 'bill' ? 'Pay a bill you recorded (supplier invoice, utility statement), or pay something with no bill on file: SSS, PhilHealth, Pag-IBIG, taxes, contractors.' : 'Food, drinks, supplies and fare bought for the hotel or restaurant. List the items, then confirm the slip and choose the type.';
         try { coApplyKind(); coCatChanged(); coStepsRefresh(); renderQuickBuys(); } catch (e) {}
-        mode = 'purchase';                        // both tabs use the same form
+        mode = kind === 'bill' ? 'purchase' : 'simple';   // Pay a Bill keeps its own form; the daily purchase has one simple screen
       }
       if (mode === 'purchase') setTimeout(() => { try { ensureBlankLine('co-lines'); renderChips('co-lines'); } catch (e) {} }, 0);
+      if (mode === 'simple') setTimeout(() => { try { spInit(); } catch (e) {} }, 0);
       document.querySelectorAll('.dmode-btn').forEach(btn => {
         btn.classList.remove('bg-white', 'text-emerald-950', 'shadow-xs');
         btn.classList.add('text-slate-600');
@@ -12034,13 +12197,17 @@ const eynsPush = (() => {
       const paid = info ? (Number(info.amount_paid) || 0) : sum;
       const st = info && info.status ? String(info.status) : '';
       const voided = /^void/i.test(st);
+      let its = Array.isArray(d.items) ? d.items : null;
+      if (!its && d.items_json) { try { its = JSON.parse(d.items_json); } catch (e) { its = null; } }
+      its = (its || []).map(i => ({ name: String(i.name || ''), qty: Number(i.qty) || 0, price: Number(i.price) || 0 })).filter(i => i.name && i.qty > 0 && i.price >= 0);
+      if (its.length && Math.abs(its.reduce((a, i) => a + paRound(i.qty * i.price), 0) - amt) > 0.02) its = [];   // items that do not add up to the bill are ignored
       const rec = {
         id: String(d.txn_id), backEntry: true, docNo: String(d.doc_no || ''), osNumber: '', siNumber: '', date: String(d.date), time: '',
         source: 'Past A/R', backKind: String(d.kind || 'Restaurant'), subType: 'Past A/R entry', salesClassification: 'Past A/R',
         detail: String(d.account_name || ''), arAccount: String(d.account_name || ''), office: String(d.office || ''),
-        items: [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: amt }],
+        items: its.length ? its : [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: amt }], itemised: its.length > 0,
         grossAmount: amt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: amt,
-        paymentMethod: 'Charge / A/R', arPaid: paid, backPays: pays, soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''),
+        paymentMethod: 'Charge / A/R', arPaid: paid, backPays: pays, soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''), desc: String(d.description || ''),
         collectedDate: '', collectedMethod: '', voided, enteredBy: String(d.entered_by || ''), cashier: String(d.entered_by || '')
       };
       rec.arStatus = voided ? 'Voided' : (st && !/^(unpaid|partial)$/i.test(st)) ? st : (paid >= amt - 0.004 ? 'Paid' : paid > 0.004 ? 'Partial' : 'Unpaid');
@@ -12064,6 +12231,7 @@ const eynsPush = (() => {
     function openPastAr() {
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
       if (!canStaffEntry()) { showToast('Only the owner, manager or cashier can type in past A/R.', 'warning'); return; }
+      if (paEditId) paCancelEdit();
       const sel = document.getElementById('pa-client');
       const keep = sel.value;
       sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
@@ -12071,7 +12239,9 @@ const eynsPush = (() => {
       paClientChanged();
       openModal('pastar-modal');
       const dt = document.getElementById('pa-date'); dt.max = getTodayDateStr();
-      paNote(); paRenderList();
+      try { document.getElementById('pa-items-dl').innerHTML = paItemSuggestions().map(n => `<option value="${escHtml(n)}"></option>`).join(''); } catch (e) {}
+      if (!document.querySelector('#pa-items .pa-item')) paAddItem();
+      paItemsChanged(); paRenderList();
     }
     function paClientChanged() { refreshOfficeList(document.getElementById('pa-client').value); }
     function paAddPay(pre) {
@@ -12089,6 +12259,107 @@ const eynsPush = (() => {
       </div>`).join('');
       paNote();
     }
+    // Suggestions for the item box: the menu, the hotel and event services, and every custom item typed before.
+    const PA_SERVICES = ['Room accommodation (per night)', 'Extra bed', 'Extra person', 'Function hall rental', 'Venue rental', 'Catering package', 'Meeting package', 'Snacks (AM / PM)', 'Corkage fee', 'Delivery fee', 'Service charge', 'Tables and chairs', 'Sound system', 'Decoration', 'Laundry', 'Other charge'];
+    function paItemSuggestions() {
+      const set = new Map(), add = n => { n = String(n || '').trim(); if (n && !set.has(pk(n))) set.set(pk(n), n); };
+      (MENU_ITEMS || []).forEach(m => add(m.name)); PA_SERVICES.forEach(add);
+      (appState.rooms || []).forEach(r => { if (r && r.type) add(r.type); });
+      backList().forEach(t => (t.items || []).forEach(i => { if (t.itemised) add(i.name); }));
+      return [...set.values()].sort((a, b) => a.localeCompare(b));
+    }
+    let paEditId = '';
+    function paToggleNewClient(force) { const b = document.getElementById('pa-newcli'); if (!b) return; const on = force === undefined ? b.classList.contains('hidden') : force; b.classList.toggle('hidden', !on); if (on) document.getElementById('pa-nc-name').focus(); }
+    function paSaveNewClient() {
+      const g = id => document.getElementById(id).value.trim();
+      const name = g('pa-nc-name').replace(/\s+/g, ' '); if (!name) { showToast('Type the client name.', 'warning'); return; }
+      const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const near = (appState.clientAccounts || []).find(c => norm(c.name) === norm(name) || (norm(name).length > 5 && (norm(c.name).includes(norm(name)) || norm(name).includes(norm(c.name)))));
+      if (near) { showToast(`"${near.name}" is already in the Client's List. Pick it from the list.`, 'warning'); document.getElementById('pa-client').value = near.name; paClientChanged(); return; }
+      if (!tapLock('pa-newcli', 1200)) return;
+      const acc = { id: nextClientId(), name, type: g('pa-nc-type'), contactPerson: g('pa-nc-contact'), phone: g('pa-nc-phone'), terms: g('pa-nc-terms') || '15 Days', active: true };
+      appState.clientAccounts.push(acc); saveAppState();
+      pushToGoogleSheets('Client_Save', { name: acc.name, type: acc.type, contactPerson: acc.contactPerson, phone: acc.phone, terms: acc.terms });
+      try { renderClientAccountDropdowns(); renderClientAccountsDirectory(); } catch (e) {}
+      const sel = document.getElementById('pa-client');
+      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
+      sel.value = acc.name; paClientChanged(); paToggleNewClient(false);
+      ['pa-nc-name', 'pa-nc-terms', 'pa-nc-contact', 'pa-nc-phone'].forEach(id => { document.getElementById(id).value = ''; });
+      showToast(`Client "${acc.name}" added.`);
+    }
+    // Fix a past entry that was typed wrongly (owner or manager). The number and the client stay; payments already received are kept.
+    function paEdit(id) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change a past entry.', 'warning'); return; }
+      const t = backList().find(x => x.id === id); if (!t || t.voided) return;
+      paEditId = id;
+      const set = (i, v) => { document.getElementById(i).value = v; };
+      const sel = document.getElementById('pa-client'); if (![...sel.options].some(o => o.value === t.arAccount)) sel.add(new Option(t.arAccount, t.arAccount));
+      set('pa-client', t.arAccount); paClientChanged(); sel.disabled = true; set('pa-office', t.office || ''); set('pa-kind', t.backKind || 'Restaurant');
+      set('pa-date', t.date); set('pa-doc', t.docNo || t.id); document.getElementById('pa-doc').disabled = true;
+      set('pa-soa', t.soaRef || ''); set('pa-soadate', t.soaDate || ''); set('pa-desc', t.itemised ? '' : (t.items[0] && t.items[0].name !== 'Past A/R charge' ? t.items[0].name : ''));
+      const box = document.getElementById('pa-items'); box.innerHTML = '';
+      if (t.itemised) t.items.forEach(i => { box.insertAdjacentHTML('beforeend', paItemRow()); const r = box.lastElementChild; r.querySelector('.pa-in-name').value = i.name; r.querySelector('.pa-in-qty').value = i.qty; r.querySelector('.pa-in-price').value = i.price; });
+      else paAddItem();
+      paItemsChanged(); if (!t.itemised) set('pa-amount', t.netAmount);
+      paPays = []; paRenderPays();
+      document.getElementById('pa-pays-box').classList.add('hidden'); document.getElementById('pa-cancel-edit').classList.remove('hidden');
+      const bn = document.getElementById('pa-edit-banner'); bn.classList.remove('hidden');
+      bn.textContent = `Changing ${t.id} for ${t.arAccount}.${(t.backPays || []).length ? ` ${formatPHP(t.arPaid)} already received stays as it is.` : ''}`;
+      document.getElementById('pa-save').textContent = 'Save changes';
+      document.getElementById('pa-date').scrollIntoView({ block: 'center' });
+    }
+    function paCancelEdit() {
+      paEditId = ''; document.getElementById('pa-client').disabled = false; document.getElementById('pa-doc').disabled = false;
+      ['pa-doc', 'pa-amount', 'pa-desc', 'pa-soa', 'pa-soadate', 'pa-date', 'pa-office'].forEach(x => { document.getElementById(x).value = ''; });
+      document.getElementById('pa-pays-box').classList.remove('hidden'); document.getElementById('pa-cancel-edit').classList.add('hidden'); document.getElementById('pa-edit-banner').classList.add('hidden');
+      document.getElementById('pa-save').textContent = 'Save this entry'; paResetItems(); paAddItem();
+    }
+    function applyBackEdit(rec, d) {
+      const its = (Array.isArray(d.items) ? d.items : []).filter(i => i && i.name);
+      Object.assign(rec, { date: String(d.date), office: String(d.office || ''), backKind: String(d.kind || rec.backKind || 'Restaurant'), soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''), grossAmount: paRound(d.amount), netAmount: paRound(d.amount) });
+      rec.items = its.length ? its.map(i => ({ name: String(i.name), qty: Number(i.qty) || 0, price: Number(i.price) || 0 })) : [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: paRound(d.amount) }]; rec.itemised = its.length > 0;
+      rec.arStatus = rec.voided ? 'Voided' : (Number(rec.arPaid) || 0) >= rec.netAmount - 0.004 ? 'Paid' : (Number(rec.arPaid) || 0) > 0.004 ? 'Partial' : 'Unpaid';
+    }
+    function paSaveEdit(items, amount) {
+      const t = backList().find(x => x.id === paEditId); if (!t) { paCancelEdit(); return; }
+      if (!isOwnerRole()) { showToast('Only the owner or manager can change a past entry.', 'warning'); return; }
+      const g = id => document.getElementById(id).value, date = g('pa-date'), today = getTodayDateStr();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date printed on the bill.', 'warning'); return; }
+      if (date > today) { showToast('The date cannot be after today.', 'warning'); return; }
+      if (!(amount > 0)) { showToast('Type the amount charged.', 'warning'); return; }
+      if (amount < (Number(t.arPaid) || 0) - 0.004) { showToast(`${formatPHP(t.arPaid)} was already received on this bill. The amount cannot be lower than that.`, 'warning'); return; }
+      const early = (t.backPays || []).find(p => p.date && p.date < date); if (early) { showToast(`A payment was received on ${early.date}, before this bill date.`, 'warning'); return; }
+      if (!tapLock('pastedit', 1200)) return;
+      const payload = { txn_id: t.id, date, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
+        items: items.map(i => ({ name: i.name, qty: paRound(i.qty), price: paRound(i.price) })), amount, soa_ref: g('pa-soa').trim(), soa_date: g('pa-soadate'), edited_by: appState.cashier };
+      applyBackEdit(t, payload); saveAppState(); pushToGoogleSheets('AR_Backentry_Edit', payload);
+      const id = t.id; paCancelEdit(); paRefreshViews(); showToast(`${id} changed: ${formatPHP(amount)}.`);
+    }
+    // The items printed on the old bill, one row each: name, how many, price each. They show on every statement like a normal bill.
+    function paItemRow() {
+      const inp = 'px-1.5 py-1.5 rounded-lg border border-stone-300 bg-white';
+      return `<div class="pa-item grid grid-cols-12 gap-1.5 items-center">
+        <input class="pa-in-name col-span-12 sm:col-span-5 ${inp}" list="pa-items-dl" placeholder="Item (e.g., Lunch buffet)" oninput="paItemsChanged()" />
+        <input class="pa-in-qty col-span-3 sm:col-span-2 ${inp} font-mono" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Qty" oninput="paItemsChanged()" />
+        <input class="pa-in-price col-span-4 sm:col-span-2 ${inp} font-mono" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Price each" oninput="paItemsChanged()" />
+        <span class="pa-in-total col-span-4 sm:col-span-2 text-right font-mono text-[11px] whitespace-nowrap">₱0.00</span>
+        <button type="button" class="col-span-1 text-rose-600 font-bold text-center" onclick="this.closest('.pa-item').remove();paItemsChanged()" title="Remove item">✕</button></div>`;
+    }
+    function paAddItem() { const b = document.getElementById('pa-items'); if (!b) return; b.insertAdjacentHTML('beforeend', paItemRow()); const l = b.lastElementChild.querySelector('.pa-in-name'); if (l) l.focus(); }
+    function paReadItems() {
+      return [...document.querySelectorAll('#pa-items .pa-item')].map(r => {
+        const g = c => r.querySelector(c).value.trim(), qty = parseFloat(g('.pa-in-qty')) || 0, price = parseFloat(g('.pa-in-price')) || 0;
+        const t = r.querySelector('.pa-in-total'); if (t) t.textContent = formatPHP(paRound(qty * price));
+        return { name: g('.pa-in-name'), qty, price, total: paRound(qty * price) };
+      }).filter(i => i.name || i.qty || i.price);
+    }
+    function paItemsChanged() {
+      const L = paReadItems(), tot = paRound(L.reduce((a, i) => a + i.total, 0)), a = document.getElementById('pa-amount'), n = document.getElementById('pa-amt-auto');
+      if (L.length) { a.value = tot > 0 ? tot.toFixed(2) : ''; a.readOnly = true; a.classList.add('bg-stone-100'); if (n) n.textContent = '(from the items)'; }
+      else { a.readOnly = false; a.classList.remove('bg-stone-100'); if (n) n.textContent = '(no items: type the total)'; }
+      paNote();
+    }
+    function paResetItems() { const b = document.getElementById('pa-items'); if (b) b.innerHTML = ''; paItemsChanged(); }
     function paNote() {
       const n = document.getElementById('pa-note'); if (!n) return;
       const amt = paRound(document.getElementById('pa-amount').value), got = paRound(paPays.reduce((x, p) => x + (Number(p.amount) || 0), 0));
@@ -12108,19 +12379,35 @@ const eynsPush = (() => {
       }
       return null;
     }
+    // The POS hands out its own OS numbers one by one. A paper number typed here must never be given out again by the POS.
+    const osNumsOf = v => paTokens(v).map(x => { const m = /^OS-(\d+)$/.exec(x); return m ? parseInt(m[1], 10) : 0; }).filter(Boolean);
+    function osHeldNumberClash(docNo) { return !!appState.osHeld && osNumsOf(docNo).includes(Number(appState.nextOsNumber)); }
+    function osSkipTyped() {
+      const used = new Set(); backList().forEach(t => osNumsOf(t.id).concat(osNumsOf(t.docNo)).forEach(n => used.add(n)));
+      if (appState.osHeld) return;
+      let n = Number(appState.nextOsNumber) || 1001, guard = 0; while (used.has(n) && guard++ < 5000) n++;
+      appState.nextOsNumber = n;
+    }
     function paSave(ev) {
       if (ev) ev.preventDefault();
       if (!canStaffEntry()) { showToast('Only the owner, manager or cashier can type in past A/R.', 'warning'); return; }
       const g = id => document.getElementById(id).value;
-      const client = g('pa-client'), date = g('pa-date'), amount = paRound(g('pa-amount')), today = getTodayDateStr();
+      const items = paReadItems();
+      for (const it of items) { if (!it.name) { showToast('Every item needs a name.', 'warning'); return; } if (!(it.qty > 0)) { showToast(`Type how many for ${it.name}.`, 'warning'); return; } if (!(it.price > 0)) { showToast(`Type the price each for ${it.name}.`, 'warning'); return; } }
+      const client = g('pa-client'), date = g('pa-date'), amount = items.length ? paRound(items.reduce((a, i) => a + i.total, 0)) : paRound(g('pa-amount')), today = getTodayDateStr();
+      if (paEditId) return paSaveEdit(items, amount);
       if (!client) { showToast('Pick the client.', 'warning'); return; }
       if (!(appState.clientAccounts || []).some(c => c.name === client)) { showToast('This client is not in the Client\'s List. Add the client there first.', 'warning'); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date printed on the bill.', 'warning'); return; }
       if (date > today) { showToast('This is for past bills. The date cannot be after today.', 'warning'); return; }
       if (!(amount > 0)) { showToast('Type the amount charged.', 'warning'); return; }
-      const docNo = g('pa-doc').trim().replace(/\s+/g, ' ').toUpperCase();
+      let docNo = g('pa-doc').trim().replace(/\s+/g, ' ').toUpperCase();
+      if (/^\d{1,9}$/.test(docNo)) docNo = 'OS-' + docNo;           // "1042" means OS-1042
+      if (!docNo) { showToast('Type the OS number printed on the paper slip. Past bills keep their own paper number.', 'warning'); document.getElementById('pa-doc').focus(); return; }
+      document.getElementById('pa-doc').value = docNo;
+      if (osHeldNumberClash(docNo)) { showToast(`${docNo} is the number the POS is holding for the sale in progress. Finish that sale first, then save this entry.`, 'warning'); return; }
       const clash = paDocClash(docNo);
-      if (clash) { showToast(`${clash.hit} is already in the system (${clash.t.id}, ${clash.t.date}, ${formatPHP(clash.t.netAmount)}). Nothing was saved.`, 'error'); return; }
+      if (clash) { showToast(clash.t.voided ? `${clash.hit} was removed earlier, so the number cannot be used again. Use another number (for example ${clash.hit}-B). Nothing was saved.` : `${clash.hit} is already in the system (${clash.t.id}, ${clash.t.date}, ${formatPHP(clash.t.netAmount)}). To correct it, use Edit in the list. Nothing was saved.`, 'error'); return; }
       const pays = [];
       for (let i = 0; i < paPays.length; i++) {
         const p = paPays[i], a = paRound(p.amount);
@@ -12134,19 +12421,20 @@ const eynsPush = (() => {
       const got = paRound(pays.reduce((x, p) => x + p.amount, 0));
       if (got > amount + 0.004) { showToast('The payments are more than the bill. Check the amounts.', 'warning'); return; }
       if (!tapLock('pastar', 1200)) return;
-      const id = docNo || localId('BK');
+      const id = docNo;
       const stamp = Date.now().toString(36).toUpperCase();
       const payload = {
-        txn_id: id, doc_no: docNo, date, account_name: client, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim(),
+        txn_id: id, doc_no: docNo, date, account_name: client, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
+        items: items.map(i => ({ name: i.name, qty: paRound(i.qty), price: paRound(i.price) })),
         amount, soa_ref: g('pa-soa').trim(), soa_date: g('pa-soadate'), entered_by: appState.cashier,
         payments: pays.map((p, i) => ({ payment_id: `PAY-PAST-${id}-${stamp}${i + 1}`, date: p.date, amount: p.amount, method: p.method, ref: p.ref }))
       };
       const rec = makeBackRec(payload, payload.payments.map(p => ({ id: p.payment_id, date: p.date, amount: p.amount, method: p.method, ref: p.ref })));
-      backList().push(rec);
+      backList().push(rec); osSkipTyped();
       saveAppState();
       pushToGoogleSheets('AR_Backentry', payload);
       ['pa-doc', 'pa-amount', 'pa-desc'].forEach(x => { document.getElementById(x).value = ''; });
-      paPays = []; paRenderPays();
+      paPays = []; paRenderPays(); paResetItems(); paAddItem();
       paRefreshViews();
       showToast(`${id} saved: ${formatPHP(amount)} for ${client}${got > 0 ? `, ${formatPHP(got)} already received` : ''}.`);
       document.getElementById('pa-doc').focus();
@@ -12177,10 +12465,11 @@ const eynsPush = (() => {
           <div class="flex items-center gap-2">
             <div class="min-w-0 flex-1">
               <p class="font-bold text-slate-800 truncate">${escHtml(t.id)} <span class="font-normal text-slate-500">· ${escHtml(t.detail)}</span></p>
-              <p class="text-[10px] text-slate-500">${escHtml(t.date)}${t.office ? ' · ' + escHtml(t.office) : ''}${t.soaRef ? ' · SOA ' + escHtml(t.soaRef) : ''}${(t.items[0] && t.items[0].name && t.items[0].name !== 'Past A/R charge') ? ' · ' + escHtml(t.items[0].name) : ''}</p>
+              <p class="text-[10px] text-slate-500">${escHtml(t.date)}${t.office ? ' · ' + escHtml(t.office) : ''}${t.soaRef ? ' · SOA ' + escHtml(t.soaRef) : ''}${t.itemised ? ' · ' + t.items.length + ' item' + (t.items.length > 1 ? 's' : '') : ((t.items[0] && t.items[0].name && t.items[0].name !== 'Past A/R charge') ? ' · ' + escHtml(t.items[0].name) : '')}</p>
               <p class="text-[10px] mt-0.5">${r > 0.004 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${formatPHP(r)} unpaid</span>` : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Paid</span>'}${(t.backPays || []).length ? ` <span class="text-slate-500">${t.backPays.length} payment${t.backPays.length > 1 ? 's' : ''}, ${formatPHP(t.arPaid)} received</span>` : ''}</p>
             </div>
             <span class="font-mono font-extrabold text-slate-900">${formatPHP(t.netAmount)}</span>
+            ${isOwnerRole() ? `<button type="button" onclick="paEdit('${sid}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-white font-bold" title="Correct the date, items or amount">Edit</button>` : ''}
             ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money that was already received">+ Paid</button>` : ''}
             <button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>
           </div>${form}</div>`;
