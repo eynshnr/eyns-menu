@@ -1944,7 +1944,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-148</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-149</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -10782,7 +10782,7 @@ const eynsPush = (() => {
       if (reason.length < 3) { showToast('A reason is required.', 'warning'); return; }
       if (!tapLock('shorten', 3000)) return;
       const perNight = room.rate + (g.extraBeds || 0) * 400;
-      let remaining = cur - newN, refundPaid = 0, reduced = 0;
+      let remaining = cur - newN, refundPaid = 0, reduced = 0, refundMethod = '';
       const sales = g.roomSales || [];
       for (let i = sales.length - 1; i >= 0 && remaining > 0; i--) {
         const sl = sales[i]; const cut = Math.min(sl.nights, remaining); if (cut <= 0) continue;
@@ -10806,18 +10806,22 @@ const eynsPush = (() => {
           }
         }
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - cutAmt); reduced += cutAmt;
-        if (sl.paid) { g.paidRoom = Math.max(0, (g.paidRoom || 0) - cutNet); refundPaid += cutNet; }
+        if (sl.paid) { g.paidRoom = Math.max(0, (g.paidRoom || 0) - cutNet); refundPaid += cutNet; if (!refundMethod) refundMethod = (tx && tx.paymentMethod && tx.paymentMethod !== 'Mixed') ? tx.paymentMethod : 'Cash'; }
         remaining -= cut;
       }
       g.nights = newN;
       g.overstayWaived = { by: appState.cashier || '', reason: `Stay shortened by the owner: ${reason}`, date: getTodayDateStr(), auto: true };   // the owner decided the guest leaves now, so no overstay
       if (refundPaid > 0.004) {
-        const refundNow = window.confirm(`The guest had already paid ${formatPHP(refundPaid)} for the removed night(s).\\n\\nOK = refund it now (recorded as a cash out)\\nCancel = keep it as credit on the room folio`);
+        // The paid sale was already cut above, so the money must NOT be taken out of the cash box a second time.
+        // It is first put on the folio as money held (puts it back in the day's totals), then either used as credit or given back.
+        const refundNow = window.confirm(`The guest had already paid ${formatPHP(refundPaid)} (${refundMethod}) for the removed night(s).\n\nOK = give it back to the guest now\nCancel = keep it as credit on the room folio`);
+        const col = holdRoomPayment(room, refundPaid, refundMethod, `Paid nights removed, stay shortened Room ${room.number} (${reason})`);
         if (refundNow) {
-          const entry = { id: localId('MO'), date: getTodayDateStr(), time: getCurrentTimeStr(), recipient: g.name, amount: refundPaid, notes: `Refund, shortened stay Room ${room.number} (${reason})`, cashier: appState.cashier };
-          appState.mgmtCashOuts.push(entry); pushToGoogleSheets('Mgmt_Cash_Out', entry); renderCashOutTable();
-        } else {
-          g.deposit = (g.deposit || 0) + refundPaid; // the money is already in the cash box; it now counts toward the rest of the bill
+          g.deposit = Math.max(0, scR2((g.deposit || 0) - refundPaid)); if (!(g.deposit > 0.004)) { g.deposit = 0; g.depositUsed = 0; g.depositMethod = ''; }
+          col.status = 'Voided (refunded)'; pushToGoogleSheets('Collections_Update', { collection_id: col.id, status: col.status });
+          const ref = { id: 'CV-' + col.id, date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: col.clientName, type: 'Collection Refund', basis: 'Refund', amount: -refundPaid, contractTotal: 0, method: refundMethod, targetDate: getTodayDateStr(), notes: `Refund of ${col.id}: shortened stay (${reason})`, status: 'Refunded', cashier: appState.cashier };
+          appState.collections.push(ref); pushToGoogleSheets('Collections_Log', ref);
+          showToast(`Give ${formatPHP(refundPaid)} back to the guest (${refundMethod === 'Cash' ? 'cash from the box' : refundMethod === 'GCash' ? 'by bank payment' : refundMethod}).`, 'warning');
         }
       }
       saveAppState();
@@ -10891,6 +10895,11 @@ const eynsPush = (() => {
       const grandTotal = roomRevenue + legacyFood + overstayFee;
       const netTotal = grandTotal - discountNew;
       const foodSettledNet = foodSettled - discountOld;
+      { const takes = Math.max(0, netTotal) + Math.max(0, foodSettledNet), excessDep = scR2(depositLeft - takes);
+        if (excessDep > 0.5) {
+          showToast(`This guest paid ${formatPHP(depositLeft)} in advance but the bill only uses ${formatPHP(takes)}. ${formatPHP(excessDep)} is still held. Use "Void / refund" under the advance payment in the folio (owner or manager) to give it back, then check out.`, 'warning');
+          return;
+        } }
       if (grandTotal <= 0 && foodSettled <= 0) {
         // Everything was sold and paid already. Nothing to bill or collect; just release the room.
         let coverSi = '';
