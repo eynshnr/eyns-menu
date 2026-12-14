@@ -1944,7 +1944,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-149</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-150</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3411,7 +3411,7 @@ const eynsPush = (() => {
         }
 
         if (Array.isArray(payload.rooms) && payload.rooms.length > 0) {
-          appState.rooms = payload.rooms;
+          mergePulledRooms(payload.rooms, syncStartedAt);
         }
 
         const arStatusMap = {};
@@ -3699,7 +3699,7 @@ const eynsPush = (() => {
           }));
         }
         try { restoreUnmappedFields(_before); } catch (e) { console.error(e); }
-        reapplyUnsaved(syncStartedAt); roomsBaseSet();
+        reapplyUnsaved(syncStartedAt); roomsBaseSet(_roomsKeepBase); _roomsKeepBase = null;
         ensureClientAccountsFromTransactions();
         isSheetConnected = true; markOnline();
         if (!readOutbox().length) markSaved();
@@ -4240,7 +4240,7 @@ const eynsPush = (() => {
           const arr = appState[lists[it.sheet]] = appState[lists[it.sheet]] || [];
           if (!arr.some(x => String(x.id) === String(d.id))) arr.push(it.sheet === 'Supplier_Bills' ? { ...d, date: d.invoiceDate, voided: false } : d);
         } else if (it.sheet === 'Parked_Tabs_Sync' && Array.isArray(d.tabs)) appState.parkedTabs = d.tabs;
-        else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) appState.rooms = d.rooms;
+        else if (it.sheet === 'Rooms_Master' && Array.isArray(d.rooms)) { if (listsOnly || !_roomsKeepBase) appState.rooms = d.rooms; }   // during a refresh, mergePulledRooms already kept this screen's rooms
         else if (it.sheet === 'Reservation_Save' && d.id) { appState.reservations = appState.reservations || []; const ri = appState.reservations.findIndex(x => x.id === d.id); if (ri >= 0) appState.reservations[ri] = d; else appState.reservations.push(d); }
         else if (it.sheet === 'Day_Cash' && d.date) { const e = appState.dayCash[d.date] = appState.dayCash[d.date] || {}; if (d.opening !== undefined) { if (d.opening === null) delete e.opening; else e.opening = d.opening; } if (d.actual !== undefined) { if (d.actual === null) delete e.actual; else e.actual = d.actual; } if (d.denoms !== undefined) { if (!d.denoms) delete e.denoms; else e.denoms = d.denoms; } }
         else if (it.sheet === 'Purchase_Void') { const c = (appState.cashOuts || []).find(x => x.id === d.cashout_id); if (c) { c.voided = true; c.voidReason = d.reason || ''; } }
@@ -4499,7 +4499,28 @@ const eynsPush = (() => {
     // and wiped a room that another tablet had just checked a guest into (the paid OS stayed, the room went back to empty).
     const roomSig = r => JSON.stringify([r && r.status || '', r && r.guest || null]);
     let roomsBase = null;
-    function roomsBaseSet() { roomsBase = {}; (appState.rooms || []).forEach(r => { roomsBase[r.number] = roomSig(r); }); }
+    function roomsBaseSet(keep) { const old = roomsBase || {}; roomsBase = {}; (appState.rooms || []).forEach(r => { roomsBase[r.number] = (keep && keep.has(String(r.number)) && old[r.number] !== undefined) ? old[r.number] : roomSig(r); }); }
+    // A refresh from the sheet must never swap out a room this screen is in the middle of changing (a check-in, a payment, a check-out).
+    // Rooms changed here and not yet saved, or saved a moment ago, keep this screen's version. The others are updated IN PLACE, so a room
+    // the screen is already working on stays the same object and its change is not lost.
+    let _roomsKeepBase = null;
+    function mergePulledRooms(incoming, sinceMs) {
+      const mine = {}; (appState.rooms || []).forEach(r => { mine[String(r.number)] = r; });
+      const owned = new Set();
+      (appState.rooms || []).forEach(r => { if (roomsBase && roomsBase[r.number] !== undefined && roomsBase[r.number] !== roomSig(r)) owned.add(String(r.number)); });
+      readOutbox().concat(_recentSent.filter(x => x.at >= sinceMs)).forEach(it => {
+        if (it.sheet !== 'Rooms_Master' || !it.data) return;
+        if (Array.isArray(it.data.only)) it.data.only.forEach(n => owned.add(String(n)));
+        else if (Array.isArray(it.data.rooms)) it.data.rooms.forEach(r => owned.add(String(r.number)));
+      });
+      _roomsKeepBase = owned;
+      appState.rooms = incoming.map(nr => {
+        const key = String(nr.number), cur = mine[key];
+        if (!cur) return nr;
+        if (owned.has(key)) return cur;
+        Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, nr); return cur;
+      });
+    }
     async function pushToGoogleSheets(sheetName, payloadObj) {
       if (sheetName === 'Rooms_Master' && payloadObj && Array.isArray(payloadObj.rooms)) {
         if (!roomsBase) roomsBaseSet();
