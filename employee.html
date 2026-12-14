@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>EYNS Employee Management</title>
 <link rel="manifest" href="employee.webmanifest" />
-<meta name="theme-color" content="#064e3b" />
+<meta name="theme-color" content="#1F6444" />
 <link rel="icon" type="image/png" href="icon-hr-192.png" />
 <link rel="apple-touch-icon" href="icon-hr-192.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#0f172a; --mute:#64748b; --line:#d6ddd8; --pine:#064e3b; --pine2:#065f46; --mint:#ecf5ef; --gold:#f59e0b; --rose:#be123c; --bg:#f6f7f5; --card:#fff; --pink:#fbe9ea; --yel:#fff8c5; --grn:#e3f1e6; }
+  /* Same look as the POS and the Events builder: forest green, muted gold, pale green-grey page, white top bar. */
+  :root { --ink:#1A2621; --mute:#64736B; --line:#E0E4DA; --pine:#12302A; --pine2:#1F6444; --mint:#ecf5ef; --gold:#D4A545; --rose:#be123c; --bg:#F4F5F0; --card:#fff; --pink:#fbe9ea; --yel:#fff8c5; --grn:#e3f1e6; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); font-size:13px; }
+  body { margin:0; font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); font-size:13px; }
   button { font:inherit; cursor:pointer; }
   input, select, textarea { font:inherit; color:inherit; }
   .hidden { display:none !important; }
@@ -88,18 +91,26 @@
   #emp-table select { min-width:128px; }
   #emp-table th { position:sticky; top:0; z-index:2; }
   #emp-table th:nth-child(2) { z-index:4; }
+  @media (max-width: 900px) { .apps { display:none; } }
   @media (max-width: 1100px) { .top h1 { font-size:14px; white-space:nowrap; } .top { padding:8px 10px; gap:8px; flex-wrap:nowrap; } .tabs { margin-left:2px; } .tab { padding:6px 8px; font-size:12px; white-space:nowrap; } #who { display:none; } .top .sub#top-sub { display:none; } .wrap { padding:10px; } }
-  .top { background:var(--pine); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:30; }
-  .top h1 { font-size:16px; margin:0; font-weight:800; }
-  .top .sub { color:#a7f3d0; font-size:11px; }
-  .tabs { display:flex; gap:4px; margin-left:12px; }
-  .tab { background:transparent; border:0; color:#d1fae5; padding:7px 12px; border-radius:8px; font-weight:700; }
-  .tab.on { background:#fff; color:var(--pine); }
+  .top { background:#fff; color:var(--ink); border-bottom:3px solid; border-image:linear-gradient(90deg,#E6BF6E,#2E7D57,#1F6444) 1; box-shadow:0 1px 2px rgba(26,38,33,.06); padding:6px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:30; }
+  .top h1 { font-size:16px; margin:0; font-weight:800; letter-spacing:-.01em; }
+  .top .sub { color:var(--mute); font-size:11px; }
+  .top .logo { width:32px; height:32px; border-radius:8px; object-fit:contain; background:#fff; padding:2px; box-shadow:0 1px 4px rgba(26,38,33,.18); flex:none; }
+  .top .logo.fb { background:linear-gradient(135deg,#D4A545,#B58630); color:#12302A; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; padding:0; }
+  .tabs { display:flex; gap:2px; margin-left:12px; background:#F4F5F0; border:1px solid #E6E8DF; padding:2px; border-radius:12px; }
+  .tab { background:transparent; border:0; color:#22302A; padding:6px 12px; border-radius:9px; font-weight:700; }
+  .tab:hover { background:#E6E8DF; }
+  .tab.on { background:#D4A545; color:#12302A; }
+  body.no-clock .clk-ui { display:none !important; }
+  .apps { display:flex; gap:2px; background:#F4F5F0; border:1px solid #E6E8DF; padding:2px; border-radius:12px; }
+  .apps a, .apps span { padding:5px 10px; border-radius:9px; font-size:12px; font-weight:700; text-decoration:none; color:#22302A; white-space:nowrap; }
+  .apps a:hover { background:#E6E8DF; } .apps span { background:#1F6444; color:#fff; }
   .sp { flex:1; }
   .btn { border:1px solid var(--line); background:#fff; color:var(--ink); padding:7px 12px; border-radius:9px; font-weight:700; }
   .btn:hover { background:#f1f5f2; }
   .btn.pri { background:var(--pine2); border-color:var(--pine2); color:#fff; }
-  .btn.pri:hover { background:var(--pine); }
+  .btn.pri:hover { background:#2E7D57; border-color:#2E7D57; }
   .btn.gold { background:var(--gold); border-color:var(--gold); color:#2b1b00; }
   .btn.danger { color:var(--rose); }
   .btn:disabled { opacity:.5; cursor:not-allowed; }
@@ -186,12 +197,14 @@
 
 <div id="screen-app" class="hidden">
   <div class="top">
-    <div><h1>EYNS Employee Management</h1><div class="sub" id="top-sub">Weekly payroll</div></div>
+    <img class="logo" src="assets/logo.png" alt="" onerror="this.outerHTML='<div class=&quot;logo fb&quot;>E</div>'">
+    <div><h1>Eyns' Hotel &amp; Restaurant</h1><div class="sub" id="top-sub">Weekly payroll</div></div>
+    <nav class="apps" id="app-pills" aria-label="EYNS apps"><a href="pos.html">POS</a><a href="catering.html">Events</a><span>Staff</span></nav>
     <div class="tabs">
       <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
       <button class="tab" id="tab-ros" onclick="showTab('ros')">Schedule</button>
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
-      <button class="tab" id="tab-clk" onclick="showTab('clk')">ID clock</button>
+      <button class="tab clk-ui" id="tab-clk" onclick="showTab('clk')">ID clock</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
@@ -510,6 +523,9 @@ function showTab(t) {
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
 }
 // ============================================================ ID clock: taps on the entrance tablet, the pairing of tablets, and filling the time sheet from the taps
+// The ID clock is switched off until the entrance tablet and reader are bought. To turn it on again, set CLOCK_ON to true (and put timeclock.html back).
+const CLOCK_ON = false;
+if (!CLOCK_ON) document.body.classList.add('no-clock');
 let CLK = { date: '', devices: null, punches: null, err: '' };
 const clkT12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + (h < 12 ? ' AM' : ' PM'); };
 const CLK_OLD = 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.';
@@ -567,6 +583,7 @@ async function clkAddSave() {
 }
 /** Fills Time in and Time out of the open week from the taps. A time someone typed is never replaced; a time the clock filled earlier is refreshed (a later tap, a voided tap). */
 async function clkFill(manual) {
+  if (!CLOCK_ON) return 0;
   if (!cur || cur.status === 'Finalized') { if (manual) toast('This week is finalized.', true); return 0; }
   const o = await apiGet('punches', { from: cur.start, to: addDays(cur.end, 1) }, manual === true);
   if (!(o && o.ok)) { if (manual) toast(o && o.error === 'Unknown request.' ? CLK_OLD : ((o && o.error) || 'Could not read the ID clock.'), true); return 0; }
@@ -745,7 +762,7 @@ let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
-  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th>ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
   updateEmpBar();
@@ -774,7 +791,7 @@ function empRow(e, i) {
   const c = k => `<td class="more"><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
     <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
@@ -1408,7 +1425,7 @@ function renderTimes(soft) {
   }).join('');
   const c = calc(x); const lateMin = wk.reduce((a, d) => a + d.lateMin, 0), lateHrs = wk.reduce((a, d) => a + d.lateHrs, 0), grace = wk.some(d => d.graced), underMin = wk.reduce((a, d) => a + d.earlyMin, 0), underHrs = wk.reduce((a, d) => a + d.underHrs, 0);
   const full = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="tmNav(-1)" ${TM === 0 ? 'disabled' : ''}>Previous</button><b style="font-size:16px">${esc(l.empName)}</b><span class="note">${esc(fmtRange(cur.start, cur.end))}</span><button class="btn" onclick="tmNav(1)" ${TM === cur.lines.length - 1 ? 'disabled' : ''}>Next</button><span class="sp"></span><button class="btn pri" onclick="closeTimes()">Done</button></div>
-    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span> ${!fin ? '<button class="btn" style="padding:2px 8px" title="Fill empty Time in and Time out from the taps on the ID clock" onclick="clkFill(true)">Fill from ID clock</button>' : ''}</p>
+    <p style="margin:8px 0 2px"><b>Time sheet: what actually happened this week.</b> <span class="note">Duty and shift come from the Schedule. Every day worked needs a Time in and a Time out. A day off or an approved absence does not.</span> ${!fin ? '<button class="btn clk-ui" style="padding:2px 8px" title="Fill empty Time in and Time out from the taps on the ID clock" onclick="clkFill(true)">Fill from ID clock</button>' : ''}</p>
     <div id="tm-flags">${!fin && missingTimes(x).length ? `<div class="warn"><b>${missingTimes(x).length} day(s) still need Time in and Time out:</b> ${missingTimes(x).map(j => dow(days[j])).join(', ')}. The week cannot be finalized until they are filled in. If the person did not work, press <b>Change in Schedule</b> on that day.</div>` : ''}${!fin && otPending(x).length ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>Overtime is waiting for the admin's approval</b> (${otPending(x).map(j => dow(days[j])).join(', ')}).</span><button class="btn" onclick="openOtApproval(TM)">Approve OT</button></div>` : ''}</div>
     <details class="help"><summary>How late and overtime are counted</summary><div>The duty and shift on each day come from the <b>Schedule</b> (the usual weekly schedule plus approved changes), so they cannot be changed here. To mark someone absent, change a shift, or add an extra day, press <b>Change in Schedule</b> on that day. The usual weekly schedule itself is set in the <b>Employees</b> tab. Every day worked needs a Time in and a Time out; only a day off or an approved absence can be left empty. Overtime is counted in whole hours. After the shift it counts only from 3 hours after the shift ends (3 hrs 45 min = 3 hrs). On an <b>event</b> day, coming in before the shift counts per whole hour with no minimum (an event shift of 6am, in at 12am = 6 hrs; in at 4:30am = 1 hr), and it also needs the admin's approval. On any other duty, coming in early is not overtime. It is always paid at the person's regular day rate ÷ 9 × 1.25 per hour, also on event and styling days. Each overtime day must be approved by the admin with their PIN (press <b>Approve OT</b>); a declined day is not paid. Late and undertime (leaving before the shift ends) are deducted per hour at the hourly rate of that day's duty (day rate ÷ 9). Any part of an hour counts as a full hour, so 25 minutes late, or leaving 25 minutes early, is 1 hour. Once a week, the first late of up to 15 minutes is forgiven. An approved early leave is recorded as a change of shift in the Schedule, so nothing is deducted.</div></details>
     <div style="overflow:auto"><table class="t"><tr><th>Day</th><th>Duty and shift</th><th>Time in</th><th>Time out</th><th>Result</th><th></th></tr>${rows}</table></div>
