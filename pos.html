@@ -138,7 +138,7 @@
             <select id="roy-method" onchange="royaltyMethodChanged()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-semibold focus:outline-none">
               <option value="Cash">Cash</option><option value="GCash">Bank Payment</option><option value="Card">Card</option><option value="Charge / A/R">Charge / Client Account A/R</option>
             </select></div>
-          <div id="roy-ar-box" class="col-span-2 hidden"><label class="block font-bold text-amber-800 mb-1">Client account (A/R) *</label><select id="roy-ar-select" onchange="refreshOfficeList(this.value)" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/50 font-bold focus:outline-none"></select><div class="mt-1.5"><input type="text" id="roy-office-input" list="office-list" maxlength="60" placeholder="Office / department (optional), e.g. Mayor's Office" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div></div>
+          <div id="roy-ar-box" class="col-span-2 hidden"><label class="block font-bold text-amber-800 mb-1">Client account (A/R) *</label><select id="roy-ar-select" onchange="refreshOfficeList(this.value)" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/50 font-bold focus:outline-none"></select><div class="mt-1.5 space-y-1.5"><div id="pp-roy" class="pp-box" data-select="roy-ar-select" data-office="roy-office-input"></div><input type="text" id="roy-office-input" list="office-list" maxlength="60" placeholder="Department (comes with the point person)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div></div>
           <label class="col-span-2 flex items-center gap-2 font-bold text-slate-700 bg-stone-50 border border-stone-200 px-2.5 py-2 rounded-lg cursor-pointer"><input type="checkbox" id="roy-si" checked class="w-4 h-4 accent-emerald-800" /> Issue Service Invoice (untick for Order Slip only)</label>
         </div>
         <div id="roy-calc" class="bg-stone-50 border border-stone-200 rounded-xl p-3 font-mono text-[11px] space-y-1"></div>
@@ -567,7 +567,8 @@
                 <button type="button" onclick="openClientAccountsModal()" class="text-[10px] font-bold text-emerald-800 hover:underline">+ Manage / Add Client</button>
               </div>
               <select id="ar-account-select" onchange="refreshOfficeList(this.value)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/60 font-bold text-slate-900 focus:outline-none focus:border-emerald-700"></select>
-              <input type="text" id="ar-office-input" list="office-list" maxlength="60" placeholder="Office / department (optional), e.g. Mayor's Office" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" />
+              <div id="pp-checkout" class="pp-box" data-select="ar-account-select" data-office="ar-office-input"></div>
+              <input type="text" id="ar-office-input" list="office-list" maxlength="60" placeholder="Department (comes with the point person)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" />
             </div>
 
             <!-- Employee Charge Input -->
@@ -1777,7 +1778,7 @@
                 + New
               </button>
             </div>
-            <div class="mt-1.5"><input type="text" id="folio-office-input" list="office-list" maxlength="60" placeholder="Office / department (optional), e.g. Mayor's Office" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div>
+            <div class="mt-1.5 space-y-1.5"><div id="pp-folio" class="pp-box" data-select="folio-ar-select" data-office="folio-office-input"></div><input type="text" id="folio-office-input" list="office-list" maxlength="60" placeholder="Department (comes with the point person)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700" /></div>
           </div>
         </div>
           </div>
@@ -1899,7 +1900,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-134</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-141</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2221,6 +2222,7 @@
       </div>
 
       <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
+        <div id="ca-notlisted" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-900"><b>Listed clients only.</b> You can pick any client already on the list. To add a new client or a point person, ask the owner or manager.</div>
         <!-- Add New Client Account Form -->
         <form id="new-client-form" onsubmit="submitNewClientAccount(event)" class="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3">
           <h4 id="ca-form-title" class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Create New Client Account</h4>
@@ -2264,9 +2266,10 @@
         <!-- Client Directory & Consolidated Balances -->
         <div class="border border-stone-200 rounded-2xl overflow-hidden">
           <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 flex items-center justify-between">
-            <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Registered Client Accounts & Consolidated Balances</span>
+            <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Listed Clients & Consolidated Balances</span>
             <span id="ca-modal-total-open" class="font-mono font-extrabold text-amber-800">Total Open A/R: ₱0.00</span>
           </div>
+          <div class="px-4 py-2 border-b border-stone-200 bg-white"><input id="ca-search" type="search" oninput="renderClientAccountsDirectory()" placeholder="Find a client, point person or department…" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs focus:outline-none focus:border-emerald-700" /></div>
           <div class="overflow-x-auto max-h-60">
             <table class="w-full text-left border-collapse">
               <thead>
@@ -2308,10 +2311,14 @@
             </div>
             <div id="ca-si-list" class="hidden w-full basis-full"></div>
           </div>
+          <div id="cs-people" class="hidden rounded-xl border border-stone-200 bg-white overflow-hidden"></div>
+          <div id="cs-bar" class="hidden space-y-1.5"></div>
+          <div id="cs-selbar" class="hidden rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs"></div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-stone-100 text-[10px] uppercase text-slate-600 border-b border-stone-200">
+                  <th class="py-2 px-2 w-8"><input type="checkbox" id="cs-all" onchange="csTickAll(this.checked)" title="Tick every slip shown" /></th>
                   <th class="py-2 px-2.5">Doc #</th>
                   <th class="py-2 px-2.5">Date</th>
                   <th class="py-2 px-2.5">Items / Details</th>
@@ -2320,7 +2327,7 @@
                 </tr>
               </thead>
               <tbody id="ca-stmt-tbody" class="divide-y divide-stone-100">
-                <tr><td colspan="5" class="py-4 text-center text-slate-400">No client selected.</td></tr>
+                <tr><td colspan="6" class="py-4 text-center text-slate-400">No client selected.</td></tr>
               </tbody>
             </table>
           </div>
@@ -2357,8 +2364,14 @@
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs flex-1">
         <div class="flex flex-wrap items-end gap-2">
+          <div><label class="block font-bold text-slate-700 mb-1">Point person</label>
+            <select id="bm-person-filter" onchange="bmRender()" class="px-2.5 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none max-w-[12rem]"></select></div>
           <div><label class="block font-bold text-slate-700 mb-1">Office / department</label>
             <select id="bm-office-filter" onchange="bmRender()" class="px-2.5 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select></div>
+          <div><label class="block font-bold text-slate-700 mb-1">Sort by</label>
+            <select id="bm-sort" onchange="bmRender()" class="px-2.5 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"><option value="date-asc">Date, oldest first</option><option value="date-desc">Date, newest first</option><option value="id">OS / doc number</option><option value="amount-desc">Amount, biggest first</option><option value="person">Point person</option></select></div>
+          <div><label class="block font-bold text-slate-700 mb-1">Find</label>
+            <input id="bm-q" type="search" oninput="bmRender()" placeholder="OS no., item…" class="w-32 px-2.5 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></div>
           <div class="flex gap-1">
             <button type="button" onclick="bmPeriod('3m')" class="px-2.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 font-bold">Last 3 months</button>
             <button type="button" onclick="bmPeriod('1m')" class="px-2.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 font-bold">This month</button>
@@ -2667,7 +2680,8 @@
               </div>
               <button type="button" onclick="paSaveNewClient()" class="w-full py-2 rounded-lg bg-emerald-900 text-white font-bold">Add client and use it</button>
             </div>
-            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Office / department</span>
+            <div id="pp-pa" class="pp-box col-span-2" data-select="pa-client" data-office="pa-office"></div>
+            <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Department <span class="font-normal text-slate-400">(comes with the point person)</span></span>
               <input id="pa-office" list="office-list" type="text" placeholder="optional" class="w-full px-2 py-2 rounded-lg border border-stone-300" /></label>
             <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Bill is for</span>
               <select id="pa-kind" class="w-full px-2 py-2 rounded-lg border border-stone-300 bg-white"><option>Restaurant</option><option>Hotel</option><option>Event / Catering</option><option>Rental</option></select></label>
@@ -2718,12 +2732,12 @@
         <p class="text-[11px] text-emerald-300">Type an OS or SI number, a name, a client, an office, a dish or an amount.</p>
       </div>
       <div class="p-4 space-y-3 text-xs">
-        <input type="search" id="find-q" oninput="renderFind()" placeholder="e.g. OS-0412, SI-0230, Mayor's Office, 1250" class="w-full px-3 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-emerald-700" />
+        <input type="search" id="find-q" oninput="renderFind()" placeholder="e.g. OS-0412, SI-0230, Mayor's Office, point person, 1250" class="w-full px-3 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-emerald-700" />
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">From</span><input type="date" id="find-from" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300" /></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">To</span><input type="date" id="find-to" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300" /></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Kind</span>
-            <select id="find-kind" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Restaurant</option><option>Hotel</option><option>Royalty</option><option>Collection Settlement</option></select></label>
+            <select id="find-kind" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Restaurant</option><option>Hotel</option><option>Royalty</option><option>Collection Settlement</option><option value="Past A/R">Past A/R (typed-in OS)</option></select></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Paid by</span>
             <select id="find-pay" onchange="renderFind()" class="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="">All</option><option>Cash</option><option value="GCash">Bank Payment</option><option>Card</option><option>Charge / A/R</option><option>Room Charge</option><option>Employee Charge</option></select></label>
           <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span>
@@ -2781,10 +2795,26 @@
   </div>
 
   <div id="sv-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-3 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 id="sv-title" class="text-base font-extrabold">Service Invoice</h3><p id="sv-sub" class="text-[11px] text-emerald-200"></p></div><button onclick="closeModal('sv-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800">&times;</button></div>
       <div id="sv-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
       <div id="sv-foot" class="p-3 border-t border-stone-200 flex gap-2 shrink-0 bg-stone-50"></div>
+    </div>
+  </div>
+
+  <div id="mv-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[76] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 id="mv-title" class="text-base font-extrabold">Move OS to another client</h3><p id="mv-sub" class="text-[11px] text-emerald-200"></p></div><button onclick="closeModal('mv-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div id="mv-list" class="space-y-1 max-h-40 overflow-y-auto"></div>
+        <div id="mv-skipped" class="hidden rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-900"></div>
+        <label class="block"><span class="block font-bold text-slate-700 mb-1">Move to (listed clients only)</span><select id="mv-client" onchange="refreshOfficeList(this.value)" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-bold focus:outline-none"></select></label>
+        <div id="pp-mv" class="pp-box" data-select="mv-client" data-office="mv-office"></div>
+        <label class="block"><span class="block font-bold text-slate-700 mb-1">Department <span class="font-normal text-slate-400">(comes with the point person)</span></span><input id="mv-office" list="office-list" maxlength="60" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></label>
+        <label class="block"><span class="block font-bold text-slate-700 mb-1">Why is it being moved? <span class="text-rose-600">(required)</span></span><input id="mv-reason" maxlength="120" placeholder="e.g. cashier picked the wrong client" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none" /></label>
+        <p class="text-[10px] text-slate-500">The slip keeps its number, date, items and amount. Only the client, point person and department change. It needs the owner's approval, and it is written in the audit log.</p>
+      </div>
+      <div class="p-3 border-t border-stone-200 flex gap-2 shrink-0 bg-stone-50"><button onclick="closeModal('mv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="mvSubmit()" class="flex-[2] py-2.5 rounded-xl bg-emerald-900 text-white font-bold">Move to this client</button></div>
     </div>
   </div>
 
@@ -3118,6 +3148,7 @@ const eynsPush = (() => {
     if (!appState.dayCash || typeof appState.dayCash !== 'object' || Array.isArray(appState.dayCash)) appState.dayCash = {};
     if (!appState.monthly || typeof appState.monthly !== 'object' || Array.isArray(appState.monthly)) appState.monthly = {};
     if (!Array.isArray(appState.reservations)) appState.reservations = [];
+    if (!Array.isArray(appState.clientContactsOff)) appState.clientContactsOff = [];
     if (!Array.isArray(appState.clientContacts)) appState.clientContacts = [];     // point persons / departments per client (shared with the catering page)
     if (!Array.isArray(appState.billings)) appState.billings = [];                       // saved client billing statements (BS-0001...)
     if (!appState.billingItems || typeof appState.billingItems !== 'object' || Array.isArray(appState.billingItems)) appState.billingItems = {};   // charge id -> { state: 'Billed'|'Held', billingId, note }
@@ -3370,7 +3401,7 @@ const eynsPush = (() => {
               netAmount: Number(t.net_amount) || 0,
               depositPaid: Number(t.deposit_applied) || 0,
               foodSettled: Number(t.food_settled) || 0,
-              poAmount: Number(t.po_amount) || 0, royaltyPct: Number(t.royalty_pct) || 0, royaltyFee: Number(t.royalty_fee) || 0, vatAmount: Number(t.vat_amount) || 0, passThrough: Number(t.pass_through) || 0, poRef: String(t.po_ref || ''), office: String(t.department || '').trim(),
+              poAmount: Number(t.po_amount) || 0, royaltyPct: Number(t.royalty_pct) || 0, royaltyFee: Number(t.royalty_fee) || 0, vatAmount: Number(t.vat_amount) || 0, passThrough: Number(t.pass_through) || 0, poRef: String(t.po_ref || ''), office: String(t.department || '').trim(), contact: String(t.point_person || '').trim(),
               vatExPrice: (Number(t.po_amount) || 0) ? Math.round((Number(t.po_amount) / 1.12) * 100) / 100 : 0,
               keyDeposit: Number(t.key_deposit) || 0, keyRefunded: Number(t.key_refunded) || 0,
               eventRoom: String(t.source) === 'Collection Settlement' ? (Number(t.room_revenue) || 0) : 0,   // part of an event bill that is hotel rooms
@@ -3565,8 +3596,9 @@ const eynsPush = (() => {
         }
 
         if (Array.isArray(payload.clientContacts)) {
-          appState.clientContacts = payload.clientContacts.filter(k => String(k.active === undefined || k.active === '' ? 'TRUE' : k.active).toUpperCase() !== 'FALSE' && String(k.department || '').trim())
-            .map(k => ({ clientId: String(k.client_id || ''), name: String(k.name || ''), dept: String(k.department || '').trim() }));
+          appState.clientContactsOff = payload.clientContacts.filter(k => String(k.active === undefined || k.active === '' ? 'TRUE' : k.active).toUpperCase() === 'FALSE' && String(k.name || '').trim()).map(k => ({ clientId: String(k.client_id || ''), name: String(k.name || ''), dept: String(k.department || '').trim() }));
+          appState.clientContacts = payload.clientContacts.filter(k => String(k.active === undefined || k.active === '' ? 'TRUE' : k.active).toUpperCase() !== 'FALSE' && String(k.name || '').trim())
+            .map(k => ({ clientId: String(k.client_id || ''), name: String(k.name || ''), dept: String(k.department || '').trim(), id: String(k.contact_id || '') }));
         }
         if (Array.isArray(payload.billings)) {
           appState.billings = payload.billings.filter(b => b.billing_id).map(b => ({
@@ -3586,7 +3618,7 @@ const eynsPush = (() => {
           appState.backAr = payload.arBacklog.filter(r => r.txn_id).map(r => {
             const id = String(r.txn_id);
             const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
-            return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), kind: String(r.kind || ''),
+            return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), contact: String(r.point_person || ''), kind: String(r.kind || ''),
               description: String(r.description || ''), items_json: String(r.items_json || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
           });
           try { osSkipTyped(); } catch (e) {}
@@ -4157,7 +4189,11 @@ const eynsPush = (() => {
         else if (it.sheet === 'AR_Backentry_Edit' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) applyBackEdit(bk, d); }
         else if (it.sheet === 'AR_Payment' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk && !(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
         else if (it.sheet === 'Void_Charge' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) { bk.voided = true; bk.arStatus = 'Voided'; } }
-        else if (it.sheet === 'Charge_Tag' && d.txn_id) { const tg = findTx(d.txn_id); if (tg) tg.office = String(d.office || ''); }
+        else if (it.sheet === 'Charge_Move' && Array.isArray(d.txn_ids)) mvApplyLocal(d);
+        else if (it.sheet === 'Client_Merge' && d.from_name) { arPool().forEach(t => { if (String(t.arAccount || '') === d.from_name) t.arAccount = d.to_name; if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === d.from_name) t.detail = d.to_name; }); siReg().forEach(x => { if (x.client === d.from_name) x.client = d.to_name; }); appState.clientAccounts = (appState.clientAccounts || []).filter(c => !(c.unlisted && c.name === d.from_name)); }
+        else if (it.sheet === 'Client_Save' && d.name && !d.client_id) { if (!(appState.clientAccounts || []).some(c => normName(c.name) === normName(d.name) && !c.unlisted)) { appState.clientAccounts = (appState.clientAccounts || []).filter(c => !(c.unlisted && normName(c.name) === normName(d.name))); appState.clientAccounts.push({ id: nextClientId(), name: String(d.name), type: d.type || 'Corporate / Business', contactPerson: d.contactPerson || '', phone: d.phone || '', terms: d.terms || '15 Days', active: true }); } }
+        else if (it.sheet === 'Contact_Save' && d.name && (d.client_name || d.client_id)) { const ac = d.client_name ? accOf(d.client_name) : (appState.clientAccounts || []).find(c => c.id === d.client_id); if (ac && !ac.unlisted) { appState.clientContacts = appState.clientContacts || []; const i = appState.clientContacts.findIndex(k => k.clientId === ac.id && normName(k.name) === normName(d.name) && normName(k.dept) === normName(d.department)); if (d.active === false) { if (i >= 0) appState.clientContacts.splice(i, 1); } else if (i < 0) appState.clientContacts.push({ clientId: ac.id, name: String(d.name), dept: String(d.department || ''), id: String(d.contact_id || '') }); } }
+        else if (it.sheet === 'Charge_Tag' && d.txn_id) { const tg = findTx(d.txn_id); if (tg) { tg.office = String(d.office || ''); if (d.contact !== undefined) tg.contact = String(d.contact || ''); } }
         else if (it.sheet === 'Transaction_Update' && d.action === 'VOID') {
           const tx = (appState.transactions || []).find(t => t.id === d.txn_id);
           if (tx) { tx.voided = true; tx.arStatus = 'Voided'; }
@@ -4246,6 +4282,8 @@ const eynsPush = (() => {
         [t.siNumber, t.laterSi && t.laterSi.number].forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id, typed: typed || !!(t.laterSi && t.laterSi.number === x && t.laterSiTyped) }); });
         if (t.siNumber && t.source !== 'A/R Collection') last = t.siNumber;
       });
+      // an invoice number written on a typed-in past entry ("OS-1234 / SI-0567") is taken too
+      backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id + ' (past entry)', typed: true }); }));
       return { reg, last };
     }
     /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
@@ -4444,7 +4482,9 @@ const eynsPush = (() => {
       const toStr = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       const addDays = (str, n) => { const d = new Date(str + 'T00:00:00'); d.setDate(d.getDate() + n); return toStr(d); };
       const realToday = getTodayDateStr(); let today = realToday;
-      const txAll = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && t.date);
+      // Typed-in past A/R counts as a sale on the day it was consumed, just like a charge sale made today (it never touches the cash box).
+      const pastAsSale = backList().filter(t => !t.voided && t.date).map(t => Object.assign({}, t, { source: /^Hotel/i.test(t.backKind || '') ? 'Hotel' : /^Event/i.test(t.backKind || '') ? 'Collection Settlement' : 'Restaurant', subType: (t.backKind || 'Restaurant') + ' (past entry)' }));
+      const txAll = (appState.transactions || []).filter(t => !t.voided && t.source !== 'A/R Collection' && t.date).concat(pastAsSale);
       let start;
       if (/^\d{4}-\d{2}$/.test(sel)) { start = sel + '-01'; const dEnd = new Date(Number(sel.slice(0, 4)), Number(sel.slice(5)), 0); const endStr = toStr(dEnd); today = endStr < realToday ? endStr : realToday; }
       else if (sel === 'all') start = txAll.reduce((m, t) => (!m || t.date < m ? t.date : m), today);
@@ -4504,7 +4544,7 @@ const eynsPush = (() => {
       // ---- Dishes ----
       const nameToCat = {}; (MENU_ITEMS || []).forEach(m => { nameToCat[m.id] = m.category; nameToCat[m.name] = m.category; });
       const agg = {};
-      tx.filter(t => t.source !== 'Hotel' && t.source !== 'Collection Settlement').forEach(t => (t.items || []).forEach(i => {
+      tx.filter(t => t.source !== 'Hotel' && t.source !== 'Collection Settlement' && (!t.backEntry || t.itemised)).forEach(t => (t.items || []).forEach(i => {
         const key = i.id || i.name; if (!key) return;
         const a = agg[key] || (agg[key] = { name: i.name || key, qty: 0, rev: 0, cat: nameToCat[key] || nameToCat[i.name] || '' });
         a.qty += i.unit === 'g' ? 1 : (Number(i.qty) || 0); a.rev += (Number(i.qty) || 0) * (Number(i.price) || 0);
@@ -4806,7 +4846,7 @@ const eynsPush = (() => {
       const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || clock2min(b.time) - clock2min(a.time);
       // Hotel
       { const r = rng('hotel');
-        const tx = (appState.transactions || []).filter(t => (t.source === 'Hotel' || t.source === 'Collection Settlement') && t.date >= r.start && t.date <= r.end).map(t => ({ date: t.date, time: t.time, doc: t.id, who: t.detail, kind: t.subType || 'Hotel', amount: t.netAmount, status: t.voided ? 'Voided' : (t.arStatus === 'Charged to Room' || t.arStatus === 'Unpaid' ? 'Charged (A/R)' : 'Paid'), by: t.cashier, voided: t.voided }));
+        const tx = (appState.transactions || []).filter(t => (t.source === 'Hotel' || t.source === 'Collection Settlement') && t.date >= r.start && t.date <= r.end).map(t => ({ date: t.date, time: t.time, doc: t.id, who: t.detail, kind: t.subType || 'Hotel', amount: t.netAmount, status: t.voided ? 'Voided' : (t.arStatus === 'Charged to Room' || t.arStatus === 'Unpaid' ? 'Charged (A/R)' : 'Paid'), by: t.cashier, voided: t.voided })).concat(backList().filter(t => /^(Hotel|Event)/i.test(t.backKind || '') && t.date >= r.start && t.date <= r.end).map(t => ({ date: t.date, time: '', doc: t.id, who: t.detail, kind: (t.backKind || 'Hotel') + ' (past entry)', amount: t.netAmount, status: t.voided ? 'Voided' : (arRemaining(t) > 0.004 ? 'Charged (A/R)' : 'Paid'), by: t.enteredBy, voided: t.voided })));
         const cols = (appState.collections || []).filter(c => c.date >= r.start && c.date <= r.end && (c.type === 'Hotel Room Deposit' || /\(Room\s/.test(String(c.clientName || '')))).map(c => ({ date: c.date, time: c.time, doc: c.id, who: c.clientName || c.detail || c.name || '', kind: /Key Deposit Refund/i.test(c.type || '') ? 'Key deposit refund' : /Key Deposit/i.test(c.type || '') ? 'Key deposit (held)' : 'Deposit / Reservation', amount: c.amount, status: c.status || 'Held', by: c.cashier, voided: /void/i.test(c.status || '') }));
         const rows = tx.concat(cols).filter(x => !r.q || pk([x.doc, x.who, x.kind, x.status, x.by].join(' ')).includes(r.q)).sort(byNewest);
         put('hotel', ['Date / Time', 'Document', 'Room / Guest', 'Type', 'Status', 'Cashier'].map(x => `<th class="${th}">${x}</th>`).join('') + `<th class="${th} text-right">Amount</th>`,
@@ -5414,6 +5454,7 @@ const eynsPush = (() => {
       { const a = document.getElementById('split-cash'), b = document.getElementById('split-handed'); if (a) a.value = ''; if (b) b.value = ''; const m1 = document.getElementById('split-m1'), m2 = document.getElementById('split-m2'), si = document.getElementById('split-si'); if (m1) m1.value = 'Cash'; if (m2) m2.value = 'GCash'; if (si) si.value = 'all'; }
       const arSel = document.getElementById('ar-account-select');
       if (arSel && arSel.options.length > 0) arSel.selectedIndex = 0;
+      try { ppSync(); } catch (e) {}
       const empInput = document.getElementById('emp-charge-name');
       if (empInput) empInput.value = '';
       updateLoadedTabBanner();
@@ -6024,6 +6065,7 @@ const eynsPush = (() => {
     }
     function setPaymentMethod(method) {
       currentOrder.paymentMethod = method;
+      try { ppSync(); } catch (e) {}
       autoClassify();
       document.querySelectorAll('.pm-btn').forEach(btn => {
         btn.classList.remove('bg-emerald-900', 'text-white', 'border-emerald-900');
@@ -6324,6 +6366,7 @@ const eynsPush = (() => {
           openClientAccountsModal();
           return;
         }
+        if (!evtCtx && (!listedClientOk(arAccount) || !ppNeed('pp-checkout', arAccount))) return;
       } else if (currentOrder.paymentMethod === 'Employee Charge') {
         arAccount = staffPickerValue('emp-charge-sel', 'emp-charge-name');
         if (!arAccount) {
@@ -6367,6 +6410,7 @@ const eynsPush = (() => {
         refNumber,
         arAccount,
         office: currentOrder.paymentMethod === 'Charge / A/R' ? (evtCtx ? '' : chargeOfficeValue('ar-office-input')) : '',
+        contact: currentOrder.paymentMethod === 'Charge / A/R' ? (evtCtx ? '' : ppGet('pp-checkout', true)) : '',
         arStatus: currentOrder.paymentMethod === 'Charge / A/R' ? 'Unpaid' : 'Paid',
         cashier: appState.cashier
       };
@@ -6484,7 +6528,8 @@ const eynsPush = (() => {
           if (rawName && !existingNames.has(rawName.toLowerCase())) {
             existingNames.add(rawName.toLowerCase());
             appState.clientAccounts.push({
-              id: nextClientId(),
+              id: 'UNLISTED-' + rawName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 24),   // not a real client id: the name only exists on old charges
+              unlisted: true,
               name: rawName,
               type: 'Corporate / Business',
               contactPerson: '',
@@ -6573,6 +6618,12 @@ const eynsPush = (() => {
       try { coApplyKind(); } catch (e) {}
     }
     let editingSupplierId = null;
+    /** A/R may only be charged to a client that is on the list and not hidden. */
+    function listedClientOk(name, allowHidden) { const a = accOf(name); if (!a || a.unlisted) { showToast(`"${name}" is not on the Client's List. Ask the owner or manager to list it first.`, 'warning'); return false; } if (a.active === false && !allowHidden) { showToast(`${a.name} is hidden. Ask the owner or manager to unhide it first.`, 'warning'); return false; } return true; }
+    /** When a client has point persons on the list, the charge must say which one approved it. */
+    function ppNeed(boxId, client) { if (contactsFor(client).length && !ppGet(boxId)) { showToast('Pick the point person who approved this charge (the client has some listed).', 'warning'); const el = document.getElementById(boxId + '-sel'); if (el) el.focus(); return false; } return true; }
+    const canListClients = () => currentRole === 'owner' || currentRole === 'manager';   // only they put a client or a point person on the list
+    const NOT_LISTED_MSG = 'Only the owner or manager can add a client or a point person. Ask them to list it first.';
     const isOwnerRole = () => currentRole === 'owner' || currentRole === 'manager';   // owner-level access (the manager has it too)
     const isTrueOwner = () => currentRole === 'owner';
     // Past A/R and the Supplier's List are open to the owner, the manager and the cashier.
@@ -7508,7 +7559,7 @@ const eynsPush = (() => {
 
     function renderClientAccountDropdowns() {
       ensureClientAccountsFromTransactions();
-      const accounts = (appState.clientAccounts || []).filter(c => c.active !== false);
+      const accounts = (appState.clientAccounts || []).filter(c => c.active !== false && !c.unlisted);
       const optionsHtml = accounts.length === 0
         ? `<option value="">-- No Client Accounts (Click + New) --</option>`
         : `<option value="">-- Select Client Account --</option>` +
@@ -7528,9 +7579,11 @@ const eynsPush = (() => {
         folioSelect.innerHTML = optionsHtml;
         if (prevFolio) folioSelect.value = prevFolio;
       }
+      try { ppSync(); } catch (e) {}
     }
 
     function openClientAccountsModal(preselectClient = '') {
+      { const f = document.getElementById('new-client-form'), n = document.getElementById('ca-notlisted'); if (f) f.classList.toggle('hidden', !canListClients()); if (n) n.classList.toggle('hidden', canListClients()); }
       renderClientAccountsDirectory();
       if (preselectClient) {
         inspectClientStatement(preselectClient);
@@ -7544,6 +7597,7 @@ const eynsPush = (() => {
 
     function submitNewClientAccount(event) {
       event.preventDefault();
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
       const name = document.getElementById('ca-new-name').value.trim().replace(/\s+/g, ' ');
       const type = document.getElementById('ca-new-type').value;
       const contactPerson = document.getElementById('ca-new-contact-person').value.trim();
@@ -7558,6 +7612,13 @@ const eynsPush = (() => {
         return;
       }
 
+      if (!editingClientId) {
+        const near = nearListedClient(name);
+        if (near && !window.__nearOk) {
+          showConfirmDialog('Looks like a listed client', `"${name}" looks like "${near.name}", which is already on the list. Add "${name}" as a separate client anyway?`, () => { window.__nearOk = true; try { submitNewClientAccount(event); } finally { window.__nearOk = false; } });
+          return;
+        }
+      }
       if (editingClientId) {
         const acc = appState.clientAccounts.find(c => c.id === editingClientId);
         if (acc) {
@@ -7569,6 +7630,7 @@ const eynsPush = (() => {
               if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === oldName) t.detail = name;
             });
             siReg().forEach(x => { if (x.client === oldName) x.client = name; });
+            (appState.billings || []).forEach(b => { if (b.client === oldName) b.client = name; });
             if (selectedClientAccountName === oldName) selectedClientAccountName = name;
           }
           saveAppState();
@@ -7593,6 +7655,40 @@ const eynsPush = (() => {
       if (posSel) posSel.value = name;
       const folioSel = document.getElementById('folio-ar-select');
       if (folioSel) folioSel.value = name;
+    }
+
+    // A name that only exists on old charges. The owner or manager lists it properly, or says it is the same as a client already listed.
+    function normName(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+    function nearListedClient(name, skipId) {
+      const n = normName(name); if (!n) return null;
+      return (appState.clientAccounts || []).find(c => !c.unlisted && c.id !== skipId && (normName(c.name) === n || (n.length > 5 && normName(c.name).length > 5 && (normName(c.name).includes(n) || n.includes(normName(c.name)))))) || null;
+    }
+    function listUnlistedClient(name) {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      const near = nearListedClient(name);
+      const go = () => {
+        appState.clientAccounts = (appState.clientAccounts || []).filter(c => !(c.unlisted && c.name === name));
+        appState.clientAccounts.push({ id: nextClientId(), name, type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days', active: true });
+        saveAppState(); pushToGoogleSheets('Client_Save', { name, type: 'Corporate / Business', contactPerson: '', phone: '', terms: '15 Days' });
+        renderClientAccountDropdowns(); renderClientAccountsDirectory(); showToast(`"${name}" is now on the list. Set its type and terms with Edit.`);
+      };
+      if (near) showConfirmDialog('Looks like a listed client', `"${name}" looks like "${near.name}", which is already listed. Add it as a separate client anyway? (Choose Cancel, then "Same as a listed client…" to move its charges instead.)`, go); else go();
+    }
+    async function mergeUnlistedClient(name) {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      const listed = (appState.clientAccounts || []).filter(c => !c.unlisted).sort((a, b) => a.name.localeCompare(b.name));
+      if (!listed.length) { showToast('No listed client to move these charges to.', 'warning'); return; }
+      const near = nearListedClient(name);
+      const ans = window.prompt(`Which listed client is "${name}" the same as?\nType its number:\n` + listed.map((c, i) => `${i + 1}. ${c.name}`).join('\n'), near ? String(listed.indexOf(near) + 1) : '');
+      const to = listed[(parseInt(ans, 10) || 0) - 1]; if (!to) return;
+      if (!(await ownerCodeGate(`Move the charges of "${name}" to ${to.name}`, true))) return;
+      arPool().forEach(t => { if (String(t.arAccount || '') === name) t.arAccount = to.name; if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === name) t.detail = to.name; });
+      siReg().forEach(x => { if (x.client === name) x.client = to.name; });
+      (appState.billings || []).forEach(b => { if (b.client === name) b.client = to.name; });
+      appState.clientAccounts = (appState.clientAccounts || []).filter(c => !(c.unlisted && c.name === name));
+      saveAppState(); pushToGoogleSheets('Client_Merge', { from_name: name, to_client_id: to.id, to_name: to.name });
+      selectedClientAccountName = to.name; renderClientAccountDropdowns(); renderClientAccountsDirectory(); inspectClientStatement(to.name);
+      showToast(`Charges of "${name}" moved to ${to.name}.`);
     }
 
     function startClientEdit(id) {
@@ -7665,19 +7761,24 @@ const eynsPush = (() => {
       if (!tbody) return;
 
       let grandOpen = 0;
+      const cq = (document.getElementById('ca-search') || { value: '' }).value.toLowerCase().trim();
+      let shownN = 0;
       tbody.innerHTML = (appState.clientAccounts || []).map(acc => {
         const stats = getClientConsolidatedSummary(acc.name);
         grandOpen += stats.openBalance;
+        const people = contactsFor(acc.name);
+        if (cq && ![acc.name, acc.id, acc.type, acc.contactPerson, acc.phone].concat(people.map(p => p.name + ' ' + p.dept)).join(' ').toLowerCase().includes(cq)) return '';
+        shownN++;
         const safeName = acc.name.replace(/'/g, "\\'");
         const isSelected = selectedClientAccountName.toLowerCase() === acc.name.toLowerCase();
         return `
           <tr class="${isSelected ? 'bg-amber-50' : 'hover:bg-stone-50'} ${acc.active === false ? 'opacity-50' : ''}">
             <td class="py-2.5 px-3">
-              <p class="font-bold text-slate-900">${acc.name}${acc.active === false ? ' <span class="text-[10px] font-semibold text-slate-500">(hidden)</span>' : ''}</p>
-              <span class="text-[10px] text-slate-500">${acc.id} • ${acc.type}</span>
+              <p class="font-bold text-slate-900">${escHtml(acc.name)}${acc.active === false ? ' <span class="text-[10px] font-semibold text-slate-500">(hidden)</span>' : ''}${acc.unlisted ? ' <span class="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">NOT ON THE LIST</span>' : ''}</p>
+              <span class="text-[10px] text-slate-500">${acc.unlisted ? 'Only found on old charges. It cannot be picked until it is listed.' : acc.id + ' • ' + acc.type}</span>
             </td>
             <td class="py-2.5 px-3 text-[11px] text-slate-600">
-              ${acc.contactPerson || '—'}${acc.phone ? ` (${acc.phone})` : ''}<br/>
+              ${people.length ? people.slice(0, 3).map(p => `<span class="block"><b>${escHtml(p.name)}</b>${p.dept ? ' · ' + escHtml(p.dept) : ''}</span>`).join('') + (people.length > 3 ? `<span class="block text-[10px] text-slate-400">+${people.length - 3} more point persons</span>` : '') : `<span class="block text-slate-400">${escHtml(acc.contactPerson || 'No point person listed')}</span>`}${acc.phone ? `<span class="block text-[10px] text-slate-500">${escHtml(acc.phone)}</span>` : ''}
               <span class="text-[10px] text-emerald-800 font-semibold">Terms: ${acc.terms || '15 Days'}</span>
             </td>
             <td class="py-2.5 px-3 text-right font-mono font-extrabold ${stats.openBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}">
@@ -7688,13 +7789,15 @@ const eynsPush = (() => {
               <button type="button" onclick="inspectClientStatement('${safeName}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[11px] transition">
                 Statement
               </button>
-              <button type="button" onclick="startClientEdit('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">Edit</button>
-              <button type="button" onclick="toggleClientHidden('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">${acc.active === false ? 'Unhide' : 'Hide'}</button>
-              ${stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === acc.name.toLowerCase()) ? `<button type="button" onclick="deleteClientAccount('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]">Delete</button>` : ''}
+              ${acc.unlisted ? (canListClients() ? `<button type="button" onclick="listUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-amber-500 text-emerald-950 font-bold text-[11px]">Add to list</button><button type="button" onclick="mergeUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[11px]">Same as a listed client…</button>` : '<span class="ml-1 text-[10px] text-slate-500">Ask the owner or manager</span>') : ''}
+              ${canListClients() && !acc.unlisted ? `<button type="button" onclick="startClientEdit('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">Edit</button>
+              <button type="button" onclick="toggleClientHidden('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">${acc.active === false ? 'Unhide' : 'Hide'}</button>` : ''}
+              ${canListClients() && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === acc.name.toLowerCase()) ? `<button type="button" onclick="deleteClientAccount('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]">Delete</button>` : ''}
             </td>
           </tr>
         `;
-      }).join('');
+      }).join('') || '';
+      if (!shownN) tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">${cq ? 'No listed client matches. Only listed clients can be used; ask the owner or manager to add a new one.' : 'No clients listed yet.'}</td></tr>`;
 
       if (totalOpenBadge) totalOpenBadge.textContent = `Total Open A/R: ${formatPHP(grandOpen)}`;
     }
@@ -7711,19 +7814,85 @@ const eynsPush = (() => {
       if (stats.txs.length > 0) actionsEl.classList.remove('hidden');
       else actionsEl.classList.add('hidden');
 
-      const tbody = document.getElementById('ca-stmt-tbody');
-      if (stats.txs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-slate-400">No A/R charges recorded under "${clientName}" yet.</td></tr>`;
-        return;
-      }
+      csSetup(clientName, stats);
+    }
 
-      tbody.innerHTML = stats.txs.slice().reverse().map(t => {
-        const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail;
+    // ---- the statement list: filter it, sort it, tick the OS slips you want, then print / invoice / bill only those ----
+    let csF = { person: '', dept: '', q: '', status: 'all', from: '', to: '', sort: 'date-desc' }, csSel = new Set(), csClientKey = '';
+    const slipNone = '__none';
+    function slipFilter(list, F) {
+      const q = String(F.q || '').toLowerCase().trim();
+      return list.filter(t => {
+        const c = String(t.contact || '').toLowerCase(), o = String(t.office || '').toLowerCase();
+        if (F.person === slipNone ? c : (F.person && c !== F.person.toLowerCase())) return false;
+        if (F.dept === slipNone ? o : (F.dept && o !== F.dept.toLowerCase())) return false;
+        if (F.from && t.date < F.from) return false;
+        if (F.to && t.date > F.to) return false;
+        if (q) { const hay = [t.id, t.docNo, t.soaRef, t.contact, t.office, t.detail, (t.items || []).map(i => i.name).join(' '), (t.laterSi && t.laterSi.number) || t.siNumber || '', String(t.netAmount || '')].join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
+        return true;
+      });
+    }
+    function slipSort(list, how) {
+      const byDate = (a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || ''))) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+      const a = list.slice();
+      if (how === 'date-asc') return a.sort(byDate);
+      if (how === 'id') return a.sort((x, y) => String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
+      if (how === 'amount-desc') return a.sort((x, y) => (Number(y.netAmount) || 0) - (Number(x.netAmount) || 0));
+      if (how === 'person') return a.sort((x, y) => String(x.contact || '~').localeCompare(String(y.contact || '~')) || String(x.office || '~').localeCompare(String(y.office || '~')) || byDate(x, y));
+      return a.sort((x, y) => byDate(y, x));
+    }
+    /** The filter bar: point person first, then department, then dates, search and sort. P = unique prefix for the ids, FN = what to call when something changes. */
+    function slipBarHtml(P, F, list, FN, extra) {
+      const people = [...new Set(list.map(t => t.contact).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const depts = [...new Set(list.map(t => t.office).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const cls = 'px-2 py-1.5 rounded-lg border border-stone-300 bg-white focus:outline-none';
+      const sel = (id, label, val, opts) => `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">${label}</span><select id="${P}-${id}" onchange="${FN}()" class="${cls} max-w-[11rem]">${opts}</select></label>`;
+      const opt = (v, t, cur) => `<option value="${escHtml(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${escHtml(t)}</option>`;
+      return `<div class="flex flex-wrap items-end gap-1.5 text-xs">
+        ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
+        ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
+        ${extra || ''}
+        <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">From</span><input id="${P}-from" type="date" value="${escHtml(F.from)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+        <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">To</span><input id="${P}-to" type="date" value="${escHtml(F.to)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+        <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Sort by</span><select id="${P}-sort" onchange="${FN}()" class="${cls}">${opt('date-desc', 'Date, newest first', F.sort)}${opt('date-asc', 'Date, oldest first', F.sort)}${opt('id', 'OS / doc number', F.sort)}${opt('amount-desc', 'Amount, biggest first', F.sort)}${opt('person', 'Point person', F.sort)}</select></label>
+        <label class="block flex-1 min-w-[8rem]"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Find</span><input id="${P}-q" type="search" value="${escHtml(F.q)}" oninput="${FN}()" placeholder="OS no., item, SOA…" class="${cls} w-full" /></label></div>`;
+    }
+    function slipReadBar(P, F) {
+      const v = id => { const e = document.getElementById(P + '-' + id); return e ? e.value : ''; };
+      F.person = v('person'); F.dept = v('dept'); F.from = v('from'); F.to = v('to'); F.sort = v('sort') || 'date-desc'; F.q = v('q'); const st = document.getElementById(P + '-status'); if (st) F.status = st.value;
+    }
+    function csSetup(clientName, stats) {
+      const key = String(clientName || '').toLowerCase().trim();
+      if (key !== csClientKey) { csClientKey = key; csF = { person: '', dept: '', q: '', status: 'all', from: '', to: '', sort: 'date-desc' }; csSel = new Set(); }
+      const bar = document.getElementById('cs-bar');
+      if (!stats.txs.length) { bar.classList.add('hidden'); bar.innerHTML = ''; document.getElementById('cs-people').classList.add('hidden'); document.getElementById('cs-selbar').classList.add('hidden'); document.getElementById('ca-stmt-tbody').innerHTML = `<tr><td colspan="6" class="py-5 text-center text-slate-400">No A/R charges recorded under "${escHtml(clientName)}" yet.</td></tr>`; return; }
+      const stSel = `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span><select id="cs-status" onchange="csChanged()" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="all" ${csF.status === 'all' ? 'selected' : ''}>All slips</option><option value="open" ${csF.status === 'open' ? 'selected' : ''}>Unpaid only</option><option value="paid" ${csF.status === 'paid' ? 'selected' : ''}>Paid only</option></select></label>`;
+      bar.classList.remove('hidden'); bar.innerHTML = slipBarHtml('cs', csF, stats.txs, 'csChanged', stSel) + '<p id="cs-count" class="text-[10px] text-slate-500"></p>';
+      csPeopleRender(clientName, stats);
+      csRender();
+    }
+    function csChanged() { slipReadBar('cs', csF); csRender(); }
+    function csList() {
+      const stats = getClientConsolidatedSummary(selectedClientAccountName);
+      let l = stats.txs; if (csF.status === 'open') l = l.filter(t => arRemaining(t) > 0.004); else if (csF.status === 'paid') l = l.filter(t => arRemaining(t) <= 0.004);
+      return { all: stats.txs, shown: slipSort(slipFilter(l, csF), csF.sort) };
+    }
+    function csTick(id, on) { if (on) csSel.add(id); else csSel.delete(id); csRender(true); }
+    function csTickAll(on) { csList().shown.forEach(t => { if (on) csSel.add(t.id); else csSel.delete(t.id); }); csRender(); }
+    function csClear() { csSel = new Set(); csRender(); }
+    function csRender(keepBar) {
+      if (!selectedClientAccountName) return;
+      const { all, shown } = csList(); const tbody = document.getElementById('ca-stmt-tbody');
+      const allIds = new Set(all.map(t => t.id)); csSel = new Set([...csSel].filter(id => allIds.has(id)));
+      tbody.innerHTML = shown.length ? shown.map(t => {
+        const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail, q = String(t.id).replace(/'/g, "\\'");
+        const si = (t.laterSi && t.laterSi.number) || t.siNumber;
         return `
-          <tr class="hover:bg-stone-50">
-            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${t.id}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${((t.laterSi && t.laterSi.number) || t.siNumber) ? ' • ' + escHtml((t.laterSi && t.laterSi.number) || t.siNumber) : ''}${t.office ? ' • ' + escHtml(t.office) : ''}${t.backEntry ? ' • Past entry' + (t.soaRef ? ' • SOA ' + escHtml(t.soaRef) : '') : ''}</span></td>
-            <td class="py-2 px-2.5 font-mono text-slate-500">${t.date}</td>
-            <td class="py-2 px-2.5 text-slate-700">${itemsText}</td>
+          <tr class="${csSel.has(t.id) ? 'bg-sky-50' : 'hover:bg-stone-50'}">
+            <td class="py-2 px-2 text-center"><input type="checkbox" ${csSel.has(t.id) ? 'checked' : ''} onchange="csTick('${q}', this.checked)" /></td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
+            <td class="py-2 px-2.5 font-mono text-slate-500">${escHtml(t.date)}</td>
+            <td class="py-2 px-2.5 text-slate-700">${escHtml(itemsText)}</td>
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
             <td class="py-2 px-2.5 text-center">
               ${
@@ -7738,7 +7907,122 @@ const eynsPush = (() => {
             </td>
           </tr>
         `;
-      }).join('');
+      }).join('') : `<tr><td colspan="6" class="py-5 text-center text-slate-400">No slips match. Clear the filters above to see all ${all.length}.</td></tr>`;
+      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).`;
+      const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
+      const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
+      if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
+      const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
+      sb.classList.remove('hidden');
+      sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
+        <button type="button" onclick="printConsolidatedClientSOA(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-print mr-1"></i>Print SOA of these</button>
+        <button type="button" onclick="openSiIssue(csIds())" class="px-2.5 py-1.5 rounded-lg bg-sky-800 text-white font-bold"><i class="fa-solid fa-file-signature mr-1"></i>Service Invoice for these</button>
+        <button type="button" onclick="openBillingModal('', csIds())" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-emerald-950 font-bold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Prepare billing for these</button>
+        ${canListClients() ? `<button type="button" onclick="openMoveOs(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-right-left mr-1"></i>Move to another client</button>` : ''}
+        <button type="button" onclick="csClear()" class="px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
+    }
+    function csIds() { return [...csSel]; }
+
+    // ---- MOVE recorded OS slips to another LISTED client (wrong client picked, or a name that was never listed) ----
+    let mvIds = [], mvFrom = '';
+    function mvBlock(t) {
+      if (!t || t.voided) return 'was removed';
+      if (t.paymentMethod !== 'Charge / A/R') return 'is not an A/R charge';
+      if ((Number(t.arPaid) || 0) > 0.004 || (t.backPays || []).length) return 'already has payments (reverse them first)';
+      const si = siActiveFor(t.id); if (si) return `is on Service Invoice ${si.id} (cancel the invoice first)`;
+      if (chargeState(t) === 'billed') { const b = chargeBilling(t); return `is on billing ${b ? b.id : ''} (release the billing first)`; }
+      if (evtOfTx(t)) return 'belongs to an event (change the client in the Events Builder)';
+      return '';
+    }
+    function openMoveOs(ids) {
+      if (!canListClients()) { showToast('Only the owner or manager can move an OS to another client.', 'warning'); return; }
+      mvIds = [];
+      ids = (ids || []).filter(Boolean); if (!ids.length) { showToast('Tick the OS slips to move first.', 'warning'); return; }
+      const ok = [], bad = [];
+      ids.forEach(id => { const t = findTx(id), why = mvBlock(t); if (why) bad.push(`${id} ${why}`); else ok.push(id); });
+      if (!ok.length) { showToast(bad[0] + '.', 'warning'); return; }
+      mvIds = ok; mvFrom = String((findTx(ok[0]) || {}).arAccount || selectedClientAccountName || '');
+      document.getElementById('mv-title').textContent = ok.length === 1 ? `Move ${ok[0]} to another client` : `Move ${ok.length} OS slips to another client`;
+      document.getElementById('mv-sub').textContent = `Now under ${mvFrom}`;
+      document.getElementById('mv-list').innerHTML = ok.map(id => { const t = findTx(id); return `<div class="flex items-center justify-between gap-2 border border-stone-200 rounded-lg px-2.5 py-1.5"><span><b class="font-mono">${escHtml(id)}</b> <span class="text-[10px] text-slate-500">${escHtml(t.date)}${(t.contact || t.office) ? ' · ' + escHtml([t.contact, t.office].filter(Boolean).join(' · ')) : ''}</span></span><span class="font-mono font-bold">${formatPHP(t.netAmount)}</span></div>`; }).join('');
+      const sk = document.getElementById('mv-skipped'); sk.classList.toggle('hidden', !bad.length); sk.innerHTML = bad.length ? '<b>Left out:</b> ' + bad.map(escHtml).join('; ') : '';
+      const sel = document.getElementById('mv-client'), cur = mvFrom.toLowerCase();
+      sel.innerHTML = '<option value="">Pick the client…</option>' + (appState.clientAccounts || []).filter(c => !c.unlisted && c.active !== false && c.name.toLowerCase() !== cur).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}</option>`).join('');
+      document.getElementById('mv-office').value = ''; document.getElementById('mv-reason').value = '';
+      ppRender('pp-mv', '');
+      openModal('mv-modal');
+    }
+    async function mvSubmit() {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      if (!mvIds.length) return;
+      const to = document.getElementById('mv-client').value; if (!to) { showToast('Pick the client to move to.', 'warning'); return; }
+      if (!listedClientOk(to)) return;
+      if (!ppNeed('pp-mv', to)) return;
+      const reason = document.getElementById('mv-reason').value.trim(); if (reason.length < 3) { showToast('Write why it is being moved.', 'warning'); return; }
+      const bad = mvIds.map(id => ({ id, why: mvBlock(findTx(id)) })).filter(x => x.why)[0]; if (bad) { showToast(`${bad.id} ${bad.why}.`, 'warning'); return; }
+      if (!tapLock('mvmove', 2500)) return;
+      if (!(await ownerCodeGate(`Move ${mvIds.length} OS slip(s) from ${mvFrom} to ${to}`, true))) return;
+      const acc = accOf(to), office = document.getElementById('mv-office').value.trim().replace(/\s+/g, ' '), contact = ppGet('pp-mv', true);
+      mvApplyLocal({ txn_ids: mvIds, from_name: mvFrom, to_name: to, office, contact });
+      saveAppState(); pushToGoogleSheets('Charge_Move', { txn_ids: mvIds.slice(), from_name: mvFrom, to_client_id: acc.id, to_name: to, office, contact, reason, by: appState.cashier || '' });
+      closeModal('mv-modal'); showToast(`${mvIds.length} OS slip(s) moved from ${mvFrom} to ${to}.`);
+      csSel = new Set(); selectedClientAccountName = to; csClientKey = '';
+      renderClientAccountDropdowns(); renderClientAccountsDirectory(); inspectClientStatement(to); try { renderSalesSummary(); } catch (e) {}
+    }
+    function mvApplyLocal(d) {
+      (d.txn_ids || []).forEach(id => { const t = findTx(id); if (!t) return; const from = String(t.arAccount || ''); t.arAccount = d.to_name; if (String(t.detail || '') === from || t.paymentMethod === 'Charge / A/R') t.detail = d.to_name; t.office = d.office || ''; t.contact = d.contact || ''; if (appState.billingItems && appState.billingItems[id]) delete appState.billingItems[id]; });
+    }
+    // One line per point person of this company: what is still open under them, with a button to print their SOA or tick their slips.
+    let csGroups = [];
+    function csPeopleRender(clientName, stats) {
+      const box = document.getElementById('cs-people'); if (!box) return;
+      const map = new Map(), key = (c, o) => String(c || '').toLowerCase() + '|' + String(o || '').toLowerCase();
+      contactsFor(clientName).forEach(p => map.set(key(p.name, p.dept), { name: p.name, dept: p.dept, id: p.id || '', ids: [], open: [], owed: 0 }));
+      stats.txs.forEach(t => {
+        const k = key(t.contact, t.office); if (!map.has(k)) map.set(k, { name: t.contact || '', dept: t.office || '', ids: [], open: [], owed: 0 });
+        const g = map.get(k); g.ids.push(t.id); if (arRemaining(t) > 0.004) { g.open.push(t.id); g.owed += arRemaining(t); }
+      });
+      csGroups = [...map.values()].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || a.name.localeCompare(b.name) || a.dept.localeCompare(b.dept));
+      if (csGroups.length <= 1 && !csGroups.some(g => g.name)) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      box.innerHTML = `<p class="px-3 py-2 bg-stone-50 border-b border-stone-200 text-[10px] font-bold uppercase text-slate-600">By point person · ${escHtml(clientName)}</p>` + csGroups.map((g, i) => `
+        <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-stone-100 text-xs">
+          <div class="flex-1 min-w-[150px]"><p class="font-bold text-slate-900">${g.name ? escHtml(g.name) : '<span class="text-slate-500">No point person recorded</span>'}</p><p class="text-[10px] text-slate-500">${escHtml(g.dept || (g.name ? 'No department' : ''))}</p></div>
+          <div class="text-right"><p class="font-mono font-bold ${g.owed > 0 ? 'text-amber-800' : 'text-emerald-700'}">${formatPHP(g.owed)}</p><p class="text-[10px] text-slate-400">${g.open.length} open / ${g.ids.length} slip(s)</p></div>
+          <button type="button" ${g.ids.length ? '' : 'disabled'} onclick="csGroupShow(${i})" class="px-2 py-1 rounded-lg bg-white border border-stone-300 font-bold text-slate-700 ${g.ids.length ? '' : 'opacity-40'}">Tick open slips</button>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csGroupSoa(${i})" class="px-2 py-1 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}">Print SOA</button>
+          ${g.id && canListClients() ? `<button type="button" onclick="csGroupRetire(${i})" title="Take this person off the list (for someone who left). Old charges keep the name." class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold">Remove</button>` : ''}
+        </div>`).join('');
+    }
+    function csGroupShow(i) {
+      const g = csGroups[i]; if (!g) return;
+      csF.person = g.name || slipNone; csF.dept = g.dept || ''; csF.status = g.open.length ? 'open' : 'all';
+      csSel = new Set(g.open);
+      const stats = getClientConsolidatedSummary(selectedClientAccountName); csSetupBar(stats); csRender();
+    }
+    function csGroupRetire(i) {
+      const g = csGroups[i]; if (!g || !g.id) return;
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      const acc = accOf(selectedClientAccountName); if (!acc) return;
+      showConfirmDialog(`Remove ${g.name} from the list?`, `${g.name}${g.dept ? ' (' + g.dept + ')' : ''} can no longer be picked as a point person for ${acc.name}. Old charges and statements keep the name.${g.open.length ? ` They still have ${g.open.length} open slip(s); those stay on the account.` : ''}`, () => {
+        appState.clientContacts = (appState.clientContacts || []).filter(k => !(k.clientId === acc.id && String(k.name).toLowerCase() === g.name.toLowerCase() && String(k.dept || '').toLowerCase() === g.dept.toLowerCase()));
+        appState.clientContactsOff = (appState.clientContactsOff || []).concat([{ clientId: acc.id, name: g.name, dept: g.dept }]);
+        saveAppState(); pushToGoogleSheets('Contact_Save', { contact_id: g.id, client_id: acc.id, client_name: acc.name, name: g.name, department: g.dept, active: false });
+        try { document.querySelectorAll('.pp-box').forEach(b => { if (PP[b.id] && PP[b.id].client === acc.name) ppRender(b.id, acc.name); }); } catch (e) {}
+        inspectClientStatement(acc.name); showToast(`${g.name} removed from the list.`);
+      });
+    }
+    function csGroupSoa(i) { const g = csGroups[i]; if (g && g.open.length) printConsolidatedClientSOA(g.open.slice()); }
+    function csSetupBar(stats) {
+      const stSel = `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span><select id="cs-status" onchange="csChanged()" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="all" ${csF.status === 'all' ? 'selected' : ''}>All slips</option><option value="open" ${csF.status === 'open' ? 'selected' : ''}>Unpaid only</option><option value="paid" ${csF.status === 'paid' ? 'selected' : ''}>Paid only</option></select></label>`;
+      document.getElementById('cs-bar').innerHTML = slipBarHtml('cs', csF, stats.txs, 'csChanged', stSel) + '<p id="cs-count" class="text-[10px] text-slate-500"></p>';
+    }
+    /** Statement numbers for the whole account, or only for the ticked slips. */
+    function statsOnly(clientName, onlyIds) {
+      const st = getClientConsolidatedSummary(clientName);
+      if (!onlyIds || !onlyIds.length) return st;
+      const set = new Set(onlyIds), txs = st.txs.filter(t => set.has(t.id)), unpaidTxs = txs.filter(t => arRemaining(t) > 0.004);
+      return { txs, unpaidTxs, totalBilled: txs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0), openBalance: unpaidTxs.reduce((s, t) => s + arRemaining(t), 0), creditTotal: txs.reduce((s, t) => s + arCredit(t), 0), subset: true };
     }
 
 
@@ -7771,11 +8055,22 @@ const eynsPush = (() => {
       const has = siActiveFor(t.id); const no = (has && has.id) || t.siNumber || (t.laterSi && t.laterSi.number);
       return no ? 'has:' + no : 'free';
     }
-    let _siClient = '', _siSel = {}, _siAmt = '', _siOverride = false, _siReason = '';
-    function openSiIssue() {
+    let _siClient = '', _siSel = {}, _siAmt = '', _siOverride = false, _siReason = '', _siF = { person: '', dept: '', q: '', from: '', to: '', sort: 'date-asc' }, _siBuilt = false;
+    /** ids = slips already ticked on the statement (optional). */
+    function openSiIssue(ids) {
       if (!selectedClientAccountName) { showToast('Pick a client first.', 'warning'); return; }
-      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = '';
+      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = ''; _siBuilt = false;
+      _siF = { person: '', dept: '', q: '', from: '', to: '', sort: 'date-asc' };
+      let skipped = 0;
+      if (Array.isArray(ids)) ids.forEach(id => { const t = findTx(id); if (t && siSlipState(t) === 'free') _siSel[id] = 1; else skipped++; });
       renderSiIssue(); openModal('sv-modal');
+      if (skipped) showToast(`${skipped} ticked slip(s) left out: already paid or already on an invoice.`, 'warning');
+    }
+    function siFilterChanged() { slipReadBar('sv', _siF); renderSiIssue(); }
+    function siTickAll(on) {
+      const shown = slipSort(slipFilter(siSlips(), _siF), _siF.sort);
+      shown.forEach(t => { const st = siSlipState(t); if (st === 'free' || (st.startsWith('has:') && _siOverride)) { if (on) _siSel[t.id] = 1; else delete _siSel[t.id]; } });
+      _siAmt = ''; renderSiIssue();
     }
     function siSlips() { return getClientConsolidatedSummary(_siClient).txs.filter(t => { const st = siSlipState(t); return st === 'free' || st.startsWith('has:'); }); }
     function siPick(id, on) { const t = findTx(id); if (!t) return; if (on) _siSel[id] = 1; else delete _siSel[id]; _siAmt = ''; renderSiIssue(); }
@@ -7788,20 +8083,32 @@ const eynsPush = (() => {
     function renderSiIssue() {
       const slips = siSlips(); const T = siTotals(); const P = formatPHP;
       document.getElementById('sv-title').textContent = 'Service Invoice for ' + _siClient;
-      document.getElementById('sv-sub').textContent = 'One invoice for one or more unpaid slips. The slips stay the real sales.';
+      document.getElementById('sv-sub').textContent = 'Pick the point person, then tick only the OS slips this invoice covers. The slips stay the real sales.';
+      if (!_siBuilt) {
+        document.getElementById('sv-body').innerHTML = `<div id="sv-bar"></div><div id="sv-head" class="flex flex-wrap items-center justify-between gap-2"></div><div id="sv-list" class="space-y-1.5 max-h-72 overflow-y-auto"></div><div id="sv-extra" class="space-y-3"></div>`;
+        document.getElementById('sv-bar').innerHTML = slipBarHtml('sv', _siF, slips, 'siFilterChanged'); _siBuilt = true;
+      }
       const hasAny = slips.some(t => siSlipState(t).startsWith('has:'));
-      const rows = slips.length ? slips.map(t => {
-        const st = siSlipState(t), has = st.startsWith('has:'), lock = has && !_siOverride;
-        return `<label class="flex items-center gap-2 border rounded-lg px-2.5 py-2 ${lock ? 'bg-stone-100 text-slate-400' : 'bg-white cursor-pointer'} ${_siSel[t.id] ? 'border-sky-500 bg-sky-50' : 'border-stone-200'}"><input type="checkbox" ${_siSel[t.id] ? 'checked' : ''} ${lock ? 'disabled' : ''} onchange="siPick('${String(t.id).replace(/'/g, "\\'")}', this.checked)"><span class="font-mono font-bold">${escHtml(t.id)}</span><span class="text-[10px]">${escHtml(t.date)}</span><span class="flex-1 text-right font-mono font-bold">${P(receivedNow(t))}</span>${has ? `<span class="text-[10px] font-bold text-amber-700">has ${escHtml(st.slice(4))}</span>` : ''}</label>`;
-      }).join('') : '<p class="text-slate-500 py-3 text-center">This client has no unpaid slips without an invoice.</p>';
+      const shown = slipSort(slipFilter(slips, _siF), _siF.sort);
+      const canTick = t => { const st = siSlipState(t); return st === 'free' || (st.startsWith('has:') && _siOverride); };
+      const tickable = shown.filter(canTick), allOn = tickable.length > 0 && tickable.every(t => _siSel[t.id]);
+      document.getElementById('sv-head').innerHTML = `<label class="flex items-center gap-1.5 font-bold text-slate-700"><input type="checkbox" ${allOn ? 'checked' : ''} ${tickable.length ? '' : 'disabled'} onchange="siTickAll(this.checked)"> Tick all shown</label>
+        <span class="text-[10px] text-slate-500">Showing ${shown.length} of ${slips.length} slip(s) · <b class="text-sky-800">${T.ids.length} ticked${T.ids.length ? ' · ' + P(T.osTotal) : ''}</b>${T.ids.some(id => !shown.some(t => t.id === id)) ? ' (some ticked ones are hidden by the filter)' : ''}</span>`;
+      const rows = shown.length ? shown.map(t => {
+        const st = siSlipState(t), has = st.startsWith('has:'), lock = has && !_siOverride, q = String(t.id).replace(/'/g, "\\'");
+        const items = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || '';
+        return `<label class="flex items-center gap-2 border rounded-lg px-2.5 py-2 ${lock ? 'bg-stone-100 text-slate-400' : 'bg-white cursor-pointer'} ${_siSel[t.id] ? 'border-sky-500 bg-sky-50' : 'border-stone-200'}"><input type="checkbox" ${_siSel[t.id] ? 'checked' : ''} ${lock ? 'disabled' : ''} onchange="siPick('${q}', this.checked)">
+          <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2 flex-wrap"><span class="font-mono font-bold">${escHtml(t.id)}</span><span class="text-[10px]">${escHtml(t.date)}</span>${(t.contact || t.office) ? `<span class="text-[10px] font-semibold ${lock ? '' : 'text-emerald-800'}">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}${has ? `<span class="text-[10px] font-bold text-amber-700">has ${escHtml(st.slice(4))}</span>` : ''}</span><span class="block text-[10px] truncate">${escHtml(items)}</span></span>
+          <span class="font-mono font-bold whitespace-nowrap">${P(receivedNow(t))}</span></label>`;
+      }).join('') : (slips.length ? '<p class="text-slate-500 py-3 text-center">No slip matches this filter. Clear it to see all.</p>' : '<p class="text-slate-500 py-3 text-center">This client has no unpaid slips without an invoice.</p>');
+      document.getElementById('sv-list').innerHTML = rows;
       const money = T.ids.length ? `<div class="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-1.5">
           <div class="flex justify-between"><span>Slips selected (${T.ids.length})</span><span class="font-mono font-bold">${P(T.osTotal)}</span></div>
           <div class="flex justify-between items-center"><span class="font-bold">Amount printed on the invoice ₱</span><input id="sv-amount" type="number" min="0.01" step="0.01" value="${_siAmt === '' ? T.osTotal : _siAmt}" oninput="_siAmt=this.value;siMoneyOnly()" class="w-36 border border-stone-300 rounded-lg px-2 py-1 text-right font-mono font-bold"></div>
           <div id="sv-money">${siMoneyHtml(T)}</div></div>` : '';
-      document.getElementById('sv-body').innerHTML = `<div class="space-y-1.5 max-h-64 overflow-y-auto">${rows}</div>`
-        + (hasAny && isOwnerRole() ? `<label class="flex items-start gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded-lg p-2"><input type="checkbox" ${_siOverride ? 'checked' : ''} onchange="siSetOverride(this.checked)" class="mt-0.5"><span><b>Replace a lost invoice.</b> Only with the client's affidavit of loss. The old invoice is cancelled and the slips get the new number.</span></label>` : '')
+      document.getElementById('sv-extra').innerHTML = (hasAny && isOwnerRole() ? `<label class="flex items-start gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded-lg p-2"><input type="checkbox" ${_siOverride ? 'checked' : ''} onchange="siSetOverride(this.checked)" class="mt-0.5"><span><b>Replace a lost invoice.</b> Only with the client's affidavit of loss. The old invoice is cancelled and the slips get the new number.</span></label>` : '')
         + (_siOverride ? `<input id="sv-reason" value="${escHtml(_siReason)}" oninput="_siReason=this.value" placeholder="Affidavit of loss: who signed it and the date" class="w-full border border-stone-300 rounded-lg px-3 py-2">` : '') + money;
-      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice</button>`;
+      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice for ${T.ids.length || 'the'} slip${T.ids.length === 1 ? '' : 's'}</button>`;
     }
     function siMoneyHtml(T) {
       const P = formatPHP;
@@ -7965,7 +8272,7 @@ const eynsPush = (() => {
       const slips = (x.osIds || []).map(id => findTx(id)).filter(Boolean);
       const td = 'padding:3px 6px;border-bottom:1px solid #e2e8f0';
       const html = `<div class="text-xs text-slate-900 space-y-3"><div class="flex justify-between items-end border-b-2 border-slate-900 pb-2"><div><h1 class="text-lg font-extrabold">EYNS' HOTEL &amp; RESTAURANT</h1><p class="text-[11px] text-slate-600">Statement of Service Invoice ${escHtml(x.id)}</p></div><div class="text-right font-mono text-[11px]"><p>Issued ${escHtml(x.date)}</p><p>Printed ${getTodayDateStr()}</p></div></div>
-        <div class="bg-slate-50 p-2.5 rounded border border-slate-300"><p class="text-[10px] font-bold text-slate-500">Billed to</p><p class="text-sm font-extrabold">${escHtml(acc.name)}</p></div>
+        <div class="bg-slate-50 p-2.5 rounded border border-slate-300"><p class="text-[10px] font-bold text-slate-500">Billed to</p><p class="text-sm font-extrabold">${escHtml(acc.name)}</p>${(() => { const who = [...new Set(slips.map(t => [t.contact, t.office].filter(Boolean).join(' · ')).filter(Boolean))]; return who.length ? `<p class="text-[11px] text-slate-600">Attn: ${who.map(escHtml).join('; ')}</p>` : ''; })()}</div>
         <table class="w-full" style="border-collapse:collapse"><tr style="background:#f1f5f9"><th style="${td};text-align:left">Order Slip</th><th style="${td};text-align:left">Date</th><th style="${td};text-align:right">Amount</th></tr>${slips.map(t => `<tr><td style="${td}" class="font-mono">${escHtml(t.id)}</td><td style="${td}">${escHtml(t.date)}</td><td style="${td};text-align:right" class="font-mono">${P(receivedNow(t))}</td></tr>`).join('')}</table>
         <div class="flex justify-end"><div class="w-80 space-y-1 border-t-2 border-slate-800 pt-2">
           <div class="flex justify-between"><span>Order Slips total</span><span class="font-mono">${P(x.osTotal)}</span></div>
@@ -8076,6 +8383,73 @@ const eynsPush = (() => {
     function refreshOfficeList(clientName) {
       const dl = document.getElementById('office-list');
       if (dl) dl.innerHTML = officesFor(clientName).map(o => `<option value="${escHtml(o)}"></option>`).join('');
+      try { ppSync(); } catch (e) {}
+    }
+
+    // ---- POINT PERSON FIRST: company -> the person who approves for the department -> the department follows the person ----
+    // One list per client: people set up on the catering page (Client_Contacts), typed here before, and the ones already on its charges.
+    const PP = {};
+    function accOf(name) { const key = String(name || '').toLowerCase().trim(); return key ? (appState.clientAccounts || []).find(c => String(c.name || '').toLowerCase().trim() === key) : null; }
+    function contactsFor(clientName) {
+      const acc = accOf(clientName), out = [], seen = new Set();
+      const add = (name, dept) => { name = String(name || '').trim().replace(/\s+/g, ' '); dept = String(dept || '').trim().replace(/\s+/g, ' '); if (!name) return; const k = name.toLowerCase() + '|' + dept.toLowerCase(); if (seen.has(k)) return; seen.add(k); out.push({ name, dept }); };
+      if (acc) (appState.clientContacts || []).forEach(k => { if (k.clientId === acc.id) { add(k.name, k.dept); const o = out.find(x => x.name.toLowerCase() === String(k.name).trim().toLowerCase() && x.dept.toLowerCase() === String(k.dept || '').trim().toLowerCase()); if (o) o.id = k.id || ''; } });
+      const key = String(clientName || '').toLowerCase().trim();
+      const gone = new Set((appState.clientContactsOff || []).filter(k => acc && k.clientId === acc.id).map(k => String(k.name).trim().toLowerCase()));   // people who were removed from the list do not come back through old charges
+      arPool().forEach(t => { if (t.contact && !gone.has(String(t.contact).trim().toLowerCase()) && String(t.arAccount || t.detail || '').toLowerCase().trim() === key) add(t.contact, t.office); });
+      return out.sort((a, b) => a.name.localeCompare(b.name) || a.dept.localeCompare(b.dept));
+    }
+    function ppRender(boxId, client, pick) {
+      const box = document.getElementById(boxId); if (!box) return;
+      const list = contactsFor(client);
+      PP[boxId] = { client: client || '', list, name: '', canList: canListClients() };
+      const cls = 'w-full text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white focus:outline-none focus:border-emerald-700';
+      box.innerHTML = `<span class="block text-[10px] font-bold text-amber-800 mb-0.5">Point person <span class="font-normal text-slate-500">(who approved this, from the department)</span></span>
+        <select id="${boxId}-sel" onchange="ppPick('${boxId}')" class="${cls}"><option value="">${client ? (list.length ? 'Pick the point person…' : 'No one listed yet — add the point person') : 'Pick the client first'}</option>`
+        + list.map((p, i) => `<option value="${i}">${escHtml(p.name)}${p.dept ? ' · ' + escHtml(p.dept) : ''}</option>`).join('')
+        + (client ? (canListClients() ? '<option value="__new">+ Someone not on the list…</option>' : '<option value="" disabled>Not listed? Ask the owner or manager to add them</option>') : '') + `</select>
+        <div id="${boxId}-new" class="hidden mt-1 grid grid-cols-2 gap-1"><input id="${boxId}-nn" type="text" maxlength="60" placeholder="Point person's name" class="${cls}" /><input id="${boxId}-nd" type="text" maxlength="60" list="office-list" placeholder="Department" class="${cls}" />
+          <button type="button" onclick="ppAddNew('${boxId}')" class="col-span-2 py-1.5 rounded-xl bg-emerald-900 text-white font-bold text-xs">Add to this client's list and use</button></div>`;
+      { const acc = accOf(client); const info = (() => { if (!acc || acc.unlisted) return ''; const sm = getClientConsolidatedSummary(acc.name); if (sm.openBalance <= 0.004) return ''; const days = soaTermsDays(acc.terms), today = getTodayDateStr(); const oldest = sm.unpaidTxs.map(t => t.date).sort()[0]; const late = oldest ? Math.round((new Date(today) - new Date(addDaysStr(String(oldest).slice(0, 10), days))) / 86400000) : 0;
+        return `<p class="mt-1 text-[10px] ${late > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'}">Owes ${formatPHP(sm.openBalance)} (${sm.unpaidTxs.length} open)${late > 0 ? ` · oldest is ${late} day${late > 1 ? 's' : ''} past its ${escHtml(acc.terms || '15 Days')} terms` : ''}</p>`; })();
+        if (info) box.insertAdjacentHTML('beforeend', info); }
+      if (pick) { const i = list.findIndex(p => p.name.toLowerCase() === String(pick.name || '').toLowerCase() && p.dept.toLowerCase() === String(pick.dept || '').toLowerCase()); const sel = document.getElementById(boxId + '-sel'); if (i >= 0) { sel.value = String(i); PP[boxId].name = list[i].name; } else if (pick.name) { sel.add(new Option(pick.name + (pick.dept ? ' · ' + pick.dept : ''), '__old'), sel.options[sel.options.length - 1]); sel.value = '__old'; PP[boxId].name = pick.name; } }
+    }
+    function ppPick(boxId) {
+      const st = PP[boxId], sel = document.getElementById(boxId + '-sel'), box = document.getElementById(boxId); if (!st || !sel) return;
+      const off = document.getElementById(box.dataset.office), nw = document.getElementById(boxId + '-new');
+      nw.classList.toggle('hidden', sel.value !== '__new');
+      if (sel.value === '__new') { st.name = ''; document.getElementById(boxId + '-nn').focus(); return; }
+      if (sel.value === '' ) { st.name = ''; return; }
+      if (sel.value === '__old') return;
+      const p = st.list[Number(sel.value)]; if (!p) return;
+      st.name = p.name; if (off) off.value = p.dept;
+    }
+    function ppAddNew(boxId) {
+      const st = PP[boxId], box = document.getElementById(boxId); if (!st) return;
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      const name = document.getElementById(boxId + '-nn').value.trim().replace(/\s+/g, ' '), dept = document.getElementById(boxId + '-nd').value.trim().replace(/\s+/g, ' ');
+      if (!name) { showToast("Type the point person's name.", 'warning'); return; }
+      const acc = accOf(st.client); if (!acc) { showToast('Pick the client first.', 'warning'); return; }
+      if (acc.unlisted) { showToast(`List "${acc.name}" first (Client's List, Add to list), then add its point persons.`, 'warning'); return; }
+      if (!Array.isArray(appState.clientContacts)) appState.clientContacts = [];
+      if (!appState.clientContacts.some(k => k.clientId === acc.id && String(k.name).toLowerCase() === name.toLowerCase() && String(k.dept).toLowerCase() === dept.toLowerCase())) {
+        appState.clientContacts.push({ clientId: acc.id, name, dept }); saveAppState();
+        pushToGoogleSheets('Contact_Save', { client_id: acc.id, client_name: acc.name, name, department: dept });
+        appState.clientContactsOff = (appState.clientContactsOff || []).filter(k => !(k.clientId === acc.id && String(k.name).toLowerCase() === name.toLowerCase()));
+      }
+      ppRender(boxId, st.client, { name, dept });
+      const off = document.getElementById(box.dataset.office); if (off) off.value = dept;
+      showToast(`${name}${dept ? ' (' + dept + ')' : ''} is on ${acc.name}'s list.`);
+    }
+    /** The chosen point person of this box. take = also clear it (a charge was made), otherwise it stays for the next bill. */
+    function ppGet(boxId, take) { const st = PP[boxId]; const v = st ? st.name : ''; if (take && st) { st.name = ''; const sel = document.getElementById(boxId + '-sel'); if (sel) sel.value = ''; } return v; }
+    function ppSet(boxId, name, dept) { const box = document.getElementById(boxId); if (!box) return; const sel = document.getElementById(box.dataset.select); ppRender(boxId, sel ? sel.value : '', name ? { name, dept } : null); }
+    function ppSync() {
+      document.querySelectorAll('.pp-box').forEach(box => {
+        const sel = document.getElementById(box.dataset.select), c = sel ? sel.value : '';
+        if (!PP[box.id] || PP[box.id].client !== c || PP[box.id].canList !== canListClients()) ppRender(box.id, c);
+      });
     }
     function chargeKind(t) {
       if (t.backEntry) return t.backKind || 'Restaurant';
@@ -8128,11 +8502,12 @@ const eynsPush = (() => {
       });
     }
     function saveBillingChange(d) { applyBillingLocal(d); saveAppState(); pushToGoogleSheets('Billing_Save', d); }
-    function tagCharge(tx, office) {
+    function tagCharge(tx, office, contact) {
       office = String(office || '').trim().replace(/\s+/g, ' ');
-      if ((tx.office || '') === office) return;
-      tx.office = office; saveAppState();
-      pushToGoogleSheets('Charge_Tag', { txn_id: tx.id, office });
+      const hasC = contact !== undefined; contact = String(contact || '').trim().replace(/\s+/g, ' ');
+      if ((tx.office || '') === office && (!hasC || (tx.contact || '') === contact)) return;
+      tx.office = office; if (hasC) tx.contact = contact; saveAppState();
+      pushToGoogleSheets('Charge_Tag', hasC ? { txn_id: tx.id, office, contact } : { txn_id: tx.id, office });
     }
 
     function dateStrMonthsAgo(n) {
@@ -8143,7 +8518,7 @@ const eynsPush = (() => {
     }
     let bmClient = '';
     let bmSel = new Set();
-    function openBillingModal(client) {
+    function openBillingModal(client, ids) {
       client = client || selectedClientAccountName;
       if (!client) { showToast('Pick a client first.', 'warning'); return; }
       bmClient = client; bmSel = new Set();
@@ -8157,7 +8532,12 @@ const eynsPush = (() => {
       const sel = document.getElementById('bm-office-filter');
       sel.innerHTML = '<option value="">All offices</option>' + offs.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('') + '<option value="__none">No office yet</option>';
       sel.value = '';
-      bmPeriod('3m');
+      const psel = document.getElementById('bm-person-filter');
+      const people = [...new Set(getClientConsolidatedSummary(client).unpaidTxs.map(t => t.contact).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      psel.innerHTML = '<option value="">All point persons</option>' + people.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('') + '<option value="__none">No point person yet</option>'; psel.value = '';
+      document.getElementById('bm-sort').value = 'date-asc'; document.getElementById('bm-q').value = '';
+      if (Array.isArray(ids) && ids.length) { bmSel = new Set(ids); bmPeriod('all'); }   // slips ticked on the statement: show every date so none is hidden
+      else bmPeriod('3m');
       openModal('billing-modal');
     }
     function bmPeriod(kind) {
@@ -8169,7 +8549,10 @@ const eynsPush = (() => {
     function bmCandidates() {
       const from = document.getElementById('bm-from').value, to = document.getElementById('bm-to').value;
       const off = document.getElementById('bm-office-filter').value, showHeld = document.getElementById('bm-show-held').checked;
-      return getClientConsolidatedSummary(bmClient).unpaidTxs.filter(t => {
+      const per = document.getElementById('bm-person-filter').value, qq = document.getElementById('bm-q').value.toLowerCase().trim();
+      const list = getClientConsolidatedSummary(bmClient).unpaidTxs.filter(t => {
+        if (per === '__none' ? t.contact : (per && String(t.contact || '').toLowerCase() !== per.toLowerCase())) return false;
+        if (qq && ![t.id, t.docNo, t.soaRef, t.contact, t.office, t.detail, (t.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase().includes(qq)) return false;
         const st = chargeState(t);
         if (st === 'billed') return false;
         if (st === 'held' && !showHeld) return false;
@@ -8178,7 +8561,8 @@ const eynsPush = (() => {
         if (off === '__none') return !t.office;
         if (off) return String(t.office || '').toLowerCase() === off.toLowerCase();
         return true;
-      }).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+      });
+      return slipSort(list, document.getElementById('bm-sort').value || 'date-asc');
     }
     function bmRender() {
       const list = bmCandidates();
@@ -8193,7 +8577,7 @@ const eynsPush = (() => {
           <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}</td>
           <td class="py-1.5 px-2.5 text-slate-600 whitespace-nowrap">${escHtml(chargeKind(t))}</td>
           <td class="py-1.5 px-2.5"><input type="text" list="office-list" data-id="${escHtml(t.id)}" value="${escHtml(t.office || '')}" placeholder="—" onchange="bmTagOne(this)" class="w-32 px-2 py-1 rounded-lg border border-stone-300 bg-white focus:outline-none" /></td>
-          <td class="py-1.5 px-2.5 text-slate-700 max-w-[260px] truncate" title="${escHtml(items)}">${escHtml(items)}${t.poRef ? ` <span class="text-slate-400">• PO ${escHtml(t.poRef)}</span>` : ''}</td>
+          <td class="py-1.5 px-2.5 text-slate-700 max-w-[260px] truncate" title="${escHtml(items)}">${t.contact ? `<b class="text-emerald-800">${escHtml(t.contact)}</b> · ` : ''}${escHtml(items)}${t.poRef ? ` <span class="text-slate-400">• PO ${escHtml(t.poRef)}</span>` : ''}</td>
           <td class="py-1.5 px-2.5 text-right font-mono font-bold">${formatPHP(arRemaining(t))}</td>
           <td class="py-1.5 px-2.5 text-center">${st === 'held' ? `<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold text-[10px]" title="${escHtml((appState.billingItems[t.id] || {}).note || '')}">On hold</span>` : '<span class="text-slate-400 text-[10px]">Open</span>'}</td>
         </tr>`;
@@ -8301,7 +8685,7 @@ const eynsPush = (() => {
       const paid = st.total - st.left, m = formatPHP;
       const html = soaDoc({
         title: 'BILLING STATEMENT', refs: [['Billing no.', escHtml(b.id)], ['Date', escHtml(b.date)], ['Terms', escHtml(acc.terms || '15 Days')]],
-        party: [escHtml(b.client)].concat(b.office ? [escHtml(b.office)] : []).concat(acc.contactPerson ? ['Attn: ' + escHtml(acc.contactPerson)] : []),
+        party: [escHtml(b.client)].concat(b.office ? [escHtml(b.office)] : []).concat((() => { const ps = [...new Set(st.txs.map(t => t.contact).filter(Boolean))]; return ps.length ? ['Attn: ' + ps.map(escHtml).join(', ')] : acc.contactPerson ? ['Attn: ' + escHtml(acc.contactPerson)] : []; })()),
         detailsLabel: 'Covers', details: [['Period', b.from || b.to ? `${escHtml(b.from || '…')} to ${escHtml(b.to || '…')}` : 'Selected charges']].concat(b.poRef ? [['PO / Ref', escHtml(b.poRef)]] : []).concat([['Charges', String(st.txs.length)]]),
         sections: [{ title: 'Charges in this billing', sub: '', cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Type' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Balance', r: 1 }],
           rows: st.txs.map(t => [escHtml(t.date), '<b>' + escHtml(t.id) + '</b>', escHtml(chargeKind(t)) + (t.office ? `<span class="block text-[10px] text-slate-500">${escHtml(t.office)}</span>` : ''),
@@ -8374,23 +8758,25 @@ const eynsPush = (() => {
       showPrintPreviewModal(`SOA — ${t.id}`, html, 'max-w-[680px]');
     }
 
-    function printConsolidatedClientSOA() {
+    function printConsolidatedClientSOA(onlyIds) {
       if (!selectedClientAccountName) return;
+      onlyIds = Array.isArray(onlyIds) ? onlyIds : null;
       const acc = (appState.clientAccounts || []).find(c => c.name === selectedClientAccountName) || { name: selectedClientAccountName, type: 'Client Account', terms: '15 Days' };
-      const stats = getClientConsolidatedSummary(selectedClientAccountName), m = formatPHP;
+      const stats = statsOnly(selectedClientAccountName, onlyIds), m = formatPHP;
       const rows = stats.txs.map(t => ['<span style="white-space:nowrap">' + escHtml(t.date) + '</span>', '<b style="white-space:nowrap">' + escHtml(t.id) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || ''), m(t.netAmount), m(Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0)), '<b>' + m(arRemaining(t)) + '</b>']);
-      const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim());
+      const keepIds = new Set(stats.txs.map(t => t.id));
+      const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim() && (!onlyIds || (x.osIds || []).some(id => keepIds.has(id))));
       const siSec = sis.length ? { title: 'Service Invoices on this account', sub: '', cols: [{ t: 'Invoice' }, { t: 'Slips' }, { t: 'Invoice amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Left to pay', r: 1 }], rows: sis.map(x => { const S = siSummary(x); return ['<b>' + escHtml(x.id) + '</b>', escHtml((x.osIds || []).join(', ')), m(x.amount), m(S.paid), m(S.left)]; }) } : null;
       const html = soaDoc({
         title: 'STATEMENT OF ACCOUNT', refs: [['Statement date', escHtml(getTodayDateStr())], ['Terms', escHtml(acc.terms || '15 Days')]],
-        party: [escHtml(acc.name), escHtml(acc.type || '') + (acc.contactPerson ? ' • Attn: ' + escHtml(acc.contactPerson) : '') + (acc.phone ? ' • ' + escHtml(acc.phone) : '')],
-        detailsLabel: 'Account', details: [['Charges listed', String(stats.txs.length)], ['Still unpaid', String(stats.unpaidTxs.length)]],
+        party: [escHtml(acc.name), escHtml(acc.type || '') + ((() => { const who = onlyIds ? [...new Set(stats.txs.map(t => [t.contact, t.office].filter(Boolean).join(' · ')).filter(Boolean))] : []; return who.length ? ' • Attn: ' + who.map(escHtml).join('; ') : (acc.contactPerson ? ' • Attn: ' + escHtml(acc.contactPerson) : ''); })()) + (acc.phone ? ' • ' + escHtml(acc.phone) : '')],
+        detailsLabel: 'Account', details: [['Charges listed', String(stats.txs.length)], ['Still unpaid', String(stats.unpaidTxs.length)]].concat(onlyIds ? [['Covers', 'Selected slips only']] : []),
         sections: [{ title: 'Charges to this account', sub: '', cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Balance', r: 1 }], rows, empty: 'No charges on this account.' }].concat(siSec ? [siSec] : []),
         summary: [['Total charges', m(stats.totalBilled)], ['Less payments', (stats.totalBilled - stats.openBalance > 0.004 ? '-' : '') + m(Math.max(0, stats.totalBilled - stats.openBalance))], ['TOTAL BALANCE DUE', m(stats.openBalance), 'total']],
-        notes: ['Please settle within the terms stated above. Kindly quote the document number when paying.']
+        notes: ['Please settle within the terms stated above. Kindly quote the document number when paying.'].concat(onlyIds ? ['This statement lists only the slips named above, not the whole account.'] : [])
       });
       closeModal('client-accounts-modal');
-      showPrintPreviewModal(`Statement of Account — ${acc.name}`, html, 'max-w-[680px]');
+      showPrintPreviewModal(`Statement of Account — ${acc.name}${onlyIds ? ' (selected slips)' : ''}`, html, 'max-w-[680px]');
     }
 
 
@@ -10068,6 +10454,7 @@ const eynsPush = (() => {
         openClientAccountsModal();
         return;
       }
+      if (pm === 'Charge / A/R' && (!listedClientOk(arAccount) || !ppNeed('pp-folio', arAccount))) return;
 
       const openTabs = (appState.parkedTabs || []).filter(t => String(t.roomNumber || '') === String(room.number));
       if (openTabs.length) {
@@ -10176,6 +10563,7 @@ const eynsPush = (() => {
         refNumber: '',
         arAccount,
         office: pm === 'Charge / A/R' ? chargeOfficeValue('folio-office-input') : '',
+        contact: pm === 'Charge / A/R' ? ppGet('pp-folio', true) : '',
         arStatus: pm === 'Charge / A/R' ? 'Unpaid' : 'Paid',
         cashier: appState.cashier
       };
@@ -11467,7 +11855,7 @@ const eynsPush = (() => {
       const ar = document.getElementById('roy-method').value === 'Charge / A/R';
       document.getElementById('roy-ar-box').classList.toggle('hidden', !ar);
       if (ar) { const sel = document.getElementById('roy-ar-select'); const prev = sel.value; const acc = (appState.clientAccounts || []).filter(c => c.active !== false);
-        sel.innerHTML = `<option value="">-- Select Client Account --</option>` + acc.map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}</option>`).join(''); if (prev) sel.value = prev; }
+        sel.innerHTML = `<option value="">-- Select Client Account --</option>` + acc.map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}</option>`).join(''); if (prev) sel.value = prev; ppSync(); }
     }
     function royaltyRecalc() {
       const x = royaltyCompute(document.getElementById('roy-amt').value, document.getElementById('roy-pct').value), P = n => formatPHP(n);
@@ -11484,6 +11872,7 @@ const eynsPush = (() => {
       const method = document.getElementById('roy-method').value, wantSi = document.getElementById('roy-si').checked;
       const arAccount = method === 'Charge / A/R' ? (document.getElementById('roy-ar-select').value || '').trim() : '';
       if (!client) { showToast('Type the client name.', 'warning'); return; }
+      if (method === 'Charge / A/R' && (!arAccount || !listedClientOk(arAccount) || !ppNeed('pp-roy', arAccount))) { if (!arAccount) showToast('Pick the client account for this charge.', 'warning'); return; }
       if (!(P > 0)) { showToast('Type the agreed price on the PO.', 'warning'); return; }
       if (!(pct >= 0 && pct <= 100) || isNaN(pct)) { showToast('Type the agreed royalty fee in percent.', 'warning'); return; }
       if (method === 'Charge / A/R' && !arAccount) { showToast('Pick the client account for A/R.', 'warning'); return; }
@@ -11501,7 +11890,7 @@ const eynsPush = (() => {
         items: [{ name: `Royalty fee ${pct}% and VAT${po ? ', PO ' + po : ''}`, qty: 1, price: x.sale }],
         grossAmount: x.sale, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: x.sale,
         poAmount: x.P, royaltyPct: pct, royaltyFee: x.fee, vatAmount: x.vat, vatExPrice: x.vatEx, passThrough: x.pass, poRef: po,
-        paymentMethod: method, refNumber: '', arAccount, office: method === 'Charge / A/R' ? chargeOfficeValue('roy-office-input') : '', arStatus: method === 'Charge / A/R' ? 'Unpaid' : 'Paid',
+        paymentMethod: method, refNumber: '', arAccount, office: method === 'Charge / A/R' ? chargeOfficeValue('roy-office-input') : '', contact: method === 'Charge / A/R' ? ppGet('pp-roy', true) : '', arStatus: method === 'Charge / A/R' ? 'Unpaid' : 'Paid',
         cashTendered: method === 'Cash' ? x.P : 0, cashChange: 0, cashier: appState.cashier
       };
       appState.transactions.push(tx);
@@ -12368,8 +12757,8 @@ const eynsPush = (() => {
       if (its.length && Math.abs(its.reduce((a, i) => a + paRound(i.qty * i.price), 0) - amt) > 0.02) its = [];   // items that do not add up to the bill are ignored
       const rec = {
         id: String(d.txn_id), backEntry: true, docNo: String(d.doc_no || ''), osNumber: '', siNumber: '', date: String(d.date), time: '',
-        source: 'Past A/R', backKind: String(d.kind || 'Restaurant'), subType: 'Past A/R entry', salesClassification: 'Past A/R',
-        detail: String(d.account_name || ''), arAccount: String(d.account_name || ''), office: String(d.office || ''),
+        source: 'Past A/R', backKind: String(d.kind || 'Restaurant'), subType: 'Past A/R entry', salesClassification: /(^|[\/,;\s])SI/i.test(String(d.doc_no || d.txn_id || '')) ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',   // charged slips with no invoice written are OS-only, like any A/R order slip
+        detail: String(d.account_name || ''), arAccount: String(d.account_name || ''), office: String(d.office || ''), contact: String(d.contact || ''),
         items: its.length ? its : [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: amt }], itemised: its.length > 0,
         grossAmount: amt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: amt,
         paymentMethod: 'Charge / A/R', arPaid: paid, backPays: pays, soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''), desc: String(d.description || ''),
@@ -12399,12 +12788,13 @@ const eynsPush = (() => {
       if (paEditId) paCancelEdit();
       const sel = document.getElementById('pa-client');
       const keep = sel.value;
-      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
+      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).filter(c => !c.unlisted).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
       if (keep) sel.value = keep;
-      paClientChanged();
+      paClientChanged(); ppSync();
       openModal('pastar-modal');
       const dt = document.getElementById('pa-date'); dt.max = getTodayDateStr();
       try { document.getElementById('pa-items-dl').innerHTML = paItemSuggestions().map(n => `<option value="${escHtml(n)}"></option>`).join(''); } catch (e) {}
+      { const nb = document.getElementById('pa-newcli-btn'); if (nb) nb.classList.toggle('hidden', !canListClients()); }
       if (!document.querySelector('#pa-items .pa-item')) paAddItem();
       paItemsChanged(); paRenderList();
     }
@@ -12434,8 +12824,9 @@ const eynsPush = (() => {
       return [...set.values()].sort((a, b) => a.localeCompare(b));
     }
     let paEditId = '';
-    function paToggleNewClient(force) { const b = document.getElementById('pa-newcli'); if (!b) return; const on = force === undefined ? b.classList.contains('hidden') : force; b.classList.toggle('hidden', !on); if (on) document.getElementById('pa-nc-name').focus(); }
+    function paToggleNewClient(force) { const b = document.getElementById('pa-newcli'); if (!b) return; if (force !== false && !canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; } const on = force === undefined ? b.classList.contains('hidden') : force; b.classList.toggle('hidden', !on); if (on) document.getElementById('pa-nc-name').focus(); }
     function paSaveNewClient() {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
       const g = id => document.getElementById(id).value.trim();
       const name = g('pa-nc-name').replace(/\s+/g, ' '); if (!name) { showToast('Type the client name.', 'warning'); return; }
       const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -12447,7 +12838,7 @@ const eynsPush = (() => {
       pushToGoogleSheets('Client_Save', { name: acc.name, type: acc.type, contactPerson: acc.contactPerson, phone: acc.phone, terms: acc.terms });
       try { renderClientAccountDropdowns(); renderClientAccountsDirectory(); } catch (e) {}
       const sel = document.getElementById('pa-client');
-      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
+      sel.innerHTML = '<option value="">Pick the client...</option>' + (appState.clientAccounts || []).filter(c => !c.unlisted).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${escHtml(c.name)}">${escHtml(c.name)}${c.active === false ? ' (hidden)' : ''}</option>`).join('');
       sel.value = acc.name; paClientChanged(); paToggleNewClient(false);
       ['pa-nc-name', 'pa-nc-terms', 'pa-nc-contact', 'pa-nc-phone'].forEach(id => { document.getElementById(id).value = ''; });
       showToast(`Client "${acc.name}" added.`);
@@ -12459,7 +12850,7 @@ const eynsPush = (() => {
       paEditId = id;
       const set = (i, v) => { document.getElementById(i).value = v; };
       const sel = document.getElementById('pa-client'); if (![...sel.options].some(o => o.value === t.arAccount)) sel.add(new Option(t.arAccount, t.arAccount));
-      set('pa-client', t.arAccount); paClientChanged(); sel.disabled = true; set('pa-office', t.office || ''); set('pa-kind', t.backKind || 'Restaurant');
+      set('pa-client', t.arAccount); paClientChanged(); sel.disabled = true; set('pa-office', t.office || ''); ppSet('pp-pa', t.contact || '', t.office || ''); set('pa-kind', t.backKind || 'Restaurant');
       set('pa-date', t.date); set('pa-doc', t.docNo || t.id); document.getElementById('pa-doc').disabled = true;
       set('pa-soa', t.soaRef || ''); set('pa-soadate', t.soaDate || ''); set('pa-desc', t.itemised ? '' : (t.items[0] && t.items[0].name !== 'Past A/R charge' ? t.items[0].name : ''));
       const box = document.getElementById('pa-items'); box.innerHTML = '';
@@ -12475,13 +12866,13 @@ const eynsPush = (() => {
     }
     function paCancelEdit() {
       paEditId = ''; document.getElementById('pa-client').disabled = false; document.getElementById('pa-doc').disabled = false;
-      ['pa-doc', 'pa-amount', 'pa-desc', 'pa-soa', 'pa-soadate', 'pa-date', 'pa-office'].forEach(x => { document.getElementById(x).value = ''; });
+      ['pa-doc', 'pa-amount', 'pa-desc', 'pa-soa', 'pa-soadate', 'pa-date', 'pa-office'].forEach(x => { document.getElementById(x).value = ''; }); ppSet('pp-pa', '', '');
       document.getElementById('pa-pays-box').classList.remove('hidden'); document.getElementById('pa-cancel-edit').classList.add('hidden'); document.getElementById('pa-edit-banner').classList.add('hidden');
       document.getElementById('pa-save').textContent = 'Save this entry'; paResetItems(); paAddItem();
     }
     function applyBackEdit(rec, d) {
       const its = (Array.isArray(d.items) ? d.items : []).filter(i => i && i.name);
-      Object.assign(rec, { date: String(d.date), office: String(d.office || ''), backKind: String(d.kind || rec.backKind || 'Restaurant'), soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''), grossAmount: paRound(d.amount), netAmount: paRound(d.amount) });
+      Object.assign(rec, { date: String(d.date), office: String(d.office || ''), contact: String(d.contact || ''), backKind: String(d.kind || rec.backKind || 'Restaurant'), soaRef: String(d.soa_ref || ''), soaDate: String(d.soa_date || ''), grossAmount: paRound(d.amount), netAmount: paRound(d.amount) });
       rec.items = its.length ? its.map(i => ({ name: String(i.name), qty: Number(i.qty) || 0, price: Number(i.price) || 0 })) : [{ name: String(d.description || 'Past A/R charge'), qty: 1, price: paRound(d.amount) }]; rec.itemised = its.length > 0;
       rec.arStatus = rec.voided ? 'Voided' : (Number(rec.arPaid) || 0) >= rec.netAmount - 0.004 ? 'Paid' : (Number(rec.arPaid) || 0) > 0.004 ? 'Partial' : 'Unpaid';
     }
@@ -12495,7 +12886,7 @@ const eynsPush = (() => {
       if (amount < (Number(t.arPaid) || 0) - 0.004) { showToast(`${formatPHP(t.arPaid)} was already received on this bill. The amount cannot be lower than that.`, 'warning'); return; }
       const early = (t.backPays || []).find(p => p.date && p.date < date); if (early) { showToast(`A payment was received on ${early.date}, before this bill date.`, 'warning'); return; }
       if (!tapLock('pastedit', 1200)) return;
-      const payload = { txn_id: t.id, date, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
+      const payload = { txn_id: t.id, date, office: g('pa-office').trim().replace(/\s+/g, ' '), contact: ppGet('pp-pa'), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
         items: items.map(i => ({ name: i.name, qty: paRound(i.qty), price: paRound(i.price) })), amount, soa_ref: g('pa-soa').trim(), soa_date: g('pa-soadate'), edited_by: appState.cashier };
       applyBackEdit(t, payload); saveAppState(); pushToGoogleSheets('AR_Backentry_Edit', payload);
       const id = t.id; paCancelEdit(); paRefreshViews(); showToast(`${id} changed: ${formatPHP(amount)}.`);
@@ -12562,7 +12953,8 @@ const eynsPush = (() => {
       const client = g('pa-client'), date = g('pa-date'), amount = items.length ? paRound(items.reduce((a, i) => a + i.total, 0)) : paRound(g('pa-amount')), today = getTodayDateStr();
       if (paEditId) return paSaveEdit(items, amount);
       if (!client) { showToast('Pick the client.', 'warning'); return; }
-      if (!(appState.clientAccounts || []).some(c => c.name === client)) { showToast('This client is not in the Client\'s List. Add the client there first.', 'warning'); return; }
+      if (!listedClientOk(client, true)) return;
+      if (!ppNeed('pp-pa', client)) return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date printed on the bill.', 'warning'); return; }
       if (date > today) { showToast('This is for past bills. The date cannot be after today.', 'warning'); return; }
       if (!(amount > 0)) { showToast('Type the amount charged.', 'warning'); return; }
@@ -12589,7 +12981,7 @@ const eynsPush = (() => {
       const id = docNo;
       const stamp = Date.now().toString(36).toUpperCase();
       const payload = {
-        txn_id: id, doc_no: docNo, date, account_name: client, office: g('pa-office').trim().replace(/\s+/g, ' '), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
+        txn_id: id, doc_no: docNo, date, account_name: client, office: g('pa-office').trim().replace(/\s+/g, ' '), contact: ppGet('pp-pa'), kind: g('pa-kind'), description: g('pa-desc').trim() || items.map(i => `${i.name} x${paRound(i.qty)}`).join(', ').slice(0, 300),
         items: items.map(i => ({ name: i.name, qty: paRound(i.qty), price: paRound(i.price) })),
         amount, soa_ref: g('pa-soa').trim(), soa_date: g('pa-soadate'), entered_by: appState.cashier,
         payments: pays.map((p, i) => ({ payment_id: `PAY-PAST-${id}-${stamp}${i + 1}`, date: p.date, amount: p.amount, method: p.method, ref: p.ref }))
@@ -12636,7 +13028,7 @@ const eynsPush = (() => {
             <span class="font-mono font-extrabold text-slate-900">${formatPHP(t.netAmount)}</span>
             ${isOwnerRole() ? `<button type="button" onclick="paEdit('${sid}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-white font-bold" title="Correct the date, items or amount">Edit</button>` : ''}
             ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money that was already received">+ Paid</button>` : ''}
-            <button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>
+            ${isOwnerRole() ? `<button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>` : ''}
           </div>${form}</div>`;
       }).join('');
     }
@@ -12657,6 +13049,7 @@ const eynsPush = (() => {
       showToast(`${formatPHP(a)} received on ${id} recorded.`);
     }
     function paRemove(id) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can remove a past entry.', 'warning'); return; }
       const t = backList().find(x => x.id === id); if (!t) return;
       showConfirmDialog(`Remove ${id}?`, `${t.detail}, ${formatPHP(t.netAmount)} dated ${t.date}. ${(t.backPays || []).length ? 'Its payments are taken off too. ' : ''}It disappears from the client's balance. The sheet keeps a record that it was removed.`, () => {
         if (!tapLock('pastrm', 1500)) return;
@@ -12681,17 +13074,17 @@ const eynsPush = (() => {
       const hits = arPool().filter(t => {
         if (from && String(t.date) < from) return false;
         if (to && String(t.date) > to) return false;
-        if (kind && t.source !== kind) return false;
+        if (kind === 'Past A/R' ? !t.backEntry : (kind && t.source !== kind && !(t.backEntry && t.backKind === kind))) return false;
         if (pay && t.paymentMethod !== pay) return false;
         if (st === 'live' && t.voided) return false;
         if (st === 'void' && !t.voided) return false;
         if (st === 'unpaid' && !(t.paymentMethod === 'Charge / A/R' && !t.voided && arRemaining(t) > 0.004)) return false;
         if (!q) return true;
-        const hay = [t.id, t.osNumber, t.siNumber, t.docNo, t.soaRef, t.laterSi && t.laterSi.number, t.detail, t.arAccount, t.office, t.paymentMethod, t.source, t.subType, t.voidReason, t.roomNumber,
+        const hay = [t.id, t.osNumber, t.siNumber, t.docNo, t.soaRef, t.laterSi && t.laterSi.number, t.detail, t.arAccount, t.office, t.paymentMethod, t.source, t.subType, t.voidReason, t.roomNumber, t.contact, t.backKind, t.desc, t.enteredBy, t.backEntry ? 'past entry typed in' : '', (t.backPays || []).map(x => x.ref).join(' '),
           (t.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase();
         if (hay.includes(q)) return true;
         // a bare number like "412" finds OS-0412 / SI-0412
-        if (/^\d{1,6}$/.test(q) && [t.osNumber, t.siNumber, t.laterSi && t.laterSi.number, t.id].some(x => (String(x || '').match(/\d+/g) || []).some(d => parseInt(d, 10) === parseInt(q, 10)))) return true;
+        if (/^\d{1,6}$/.test(q) && [t.osNumber, t.siNumber, t.laterSi && t.laterSi.number, t.id, t.docNo, t.soaRef].some(x => (String(x || '').match(/\d+/g) || []).some(d => parseInt(d, 10) === parseInt(q, 10)))) return true;
         if (isFinite(num) && num > 0 && [t.netAmount, t.grossAmount].some(a => Math.abs((Number(a) || 0) - num) < 0.005)) return true;
         return false;
       });
@@ -12714,6 +13107,7 @@ const eynsPush = (() => {
         if (t.siNumber && !String(t.id).includes(t.siNumber)) tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${esc2(t.siNumber)}</span>`);
         if (t.laterSi && t.laterSi.number) tags.push(`<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">${esc2(t.laterSi.number)} issued later</span>`);
         if (t.office) tags.push(`<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${esc2(t.office)}</span>`);
+        if (t.contact) tags.push(`<span class="px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">${esc2(t.contact)}</span>`);
         if (t.backEntry) tags.push(`<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">Past entry${t.soaRef ? ' · SOA ' + esc2(t.soaRef) : ''}</span>`);
         return `<div class="flex items-center gap-2 px-3 py-2 ${t.voided ? 'bg-rose-50/40' : ''}">
           <div class="min-w-0 flex-1">
@@ -12722,8 +13116,14 @@ const eynsPush = (() => {
             ${tags.length ? `<div class="flex flex-wrap gap-1 mt-0.5 text-[10px]">${tags.join('')}</div>` : ''}
           </div>
           <span class="font-mono font-extrabold text-slate-900 ${t.voided ? 'line-through' : ''}">${formatPHP(t.netAmount)}</span>
-          ${t.backEntry ? `<button onclick="closeModal('find-modal');printTransactionSOA('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Statement for this past entry"><i class="fa-solid fa-file-lines"></i></button>` : `<button onclick="reprintTransaction('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Reprint"><i class="fa-solid fa-print"></i></button>`}
-          ${t.voided || t.source === 'Royalty' || t.backEntry ? '' : `<button onclick="closeModal('find-modal');openEditTransactionModal('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Edit / Void / Invoice later"><i class="fa-solid fa-pen-to-square"></i></button>`}
+          <div class="flex flex-wrap justify-end gap-1 max-w-[9.5rem] text-[11px]">
+          ${t.backEntry ? `<button onclick="closeModal('find-modal');printTransactionSOA('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Statement for this past entry">Statement</button>` : `<button onclick="reprintTransaction('${safeId}')" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Reprint">Print</button>`}
+          ${!t.voided && t.paymentMethod === 'Charge / A/R' && arRemaining(t) > 0.004 && t.source !== 'Royalty' ? `<button onclick="closeModal('find-modal');collectArAccount('${safeId}')" class="px-2 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-800 text-emerald-900 hover:text-white font-bold" title="Receive payment">Pay</button>` : ''}
+          ${!t.voided && t.paymentMethod === 'Charge / A/R' && canListClients() ? `<button onclick="closeModal('find-modal');openMoveOs(['${safeId}'])" class="px-2 py-1.5 rounded-lg bg-violet-100 hover:bg-violet-700 text-violet-900 hover:text-white font-bold" title="Move to another client">Move</button>` : ''}
+          ${t.backEntry && !t.voided && isOwnerRole() ? `<button onclick="closeModal('find-modal');openPastAr();paEdit('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Correct the date, items or amount">Edit</button>` : ''}
+          ${t.backEntry && !t.voided && isOwnerRole() ? `<button onclick="closeModal('find-modal');paRemove('${safeId}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this past entry">Remove</button>` : ''}
+          ${t.voided || t.source === 'Royalty' || t.backEntry ? '' : `<button onclick="closeModal('find-modal');openEditTransactionModal('${safeId}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 font-bold" title="Edit / Void / Invoice later">Edit</button>`}
+          </div>
         </div>`;
       }).join('');
     }
