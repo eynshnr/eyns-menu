@@ -191,6 +191,41 @@
       </div>
     </form>
   </div>
+  <div id="pm-modal" class="hidden fixed inset-0 z-[270] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <form id="pm-form" class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3" autocomplete="off">
+      <h3 id="pm-title" class="text-lg font-extrabold text-emerald-950">How was it paid?</h3>
+      <p id="pm-text" class="text-sm font-bold text-slate-700"></p>
+      <label class="block text-xs font-bold text-slate-700">How was it paid
+        <select id="pm-method" class="mt-1 w-full px-3 py-2.5 rounded-xl border-2 border-emerald-900/30 bg-white font-bold text-sm">
+          <option value="Cash">Cash (goes in the drawer)</option>
+          <option value="GCash">Bank Payment (not in the drawer)</option>
+          <option value="Check">Check (not in the drawer)</option>
+        </select></label>
+      <label id="pm-ref-wrap" class="hidden block text-xs font-bold text-slate-700"><span id="pm-ref-lbl">Reference</span>
+        <input id="pm-ref" placeholder="" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm font-semibold"></label>
+      <p id="pm-msg" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800"></p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" id="pm-cancel" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Record payment</button>
+      </div>
+    </form>
+  </div>
+  <div id="hsc-modal" class="hidden fixed inset-0 z-[270] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3" style="max-height:calc(100dvh - 2rem);overflow-y:auto">
+      <h3 class="text-lg font-extrabold text-emerald-950">Senior / PWD card</h3>
+      <p id="hsc-sub" class="text-xs text-slate-600"></p>
+      <label class="block text-xs font-bold text-slate-700">Cardholders staying in this room
+        <select id="hsc-n" onchange="hscCount(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-bold"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <div id="hsc-people" class="space-y-2"></div>
+      <p id="hsc-note" class="text-[11px] text-slate-600 leading-snug"></p>
+      <p id="hsc-msg" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800"></p>
+      <div class="flex flex-wrap justify-end gap-2 pt-1">
+        <button type="button" id="hsc-remove" onclick="hscRemove()" class="mr-auto px-3 py-2 rounded-xl bg-rose-50 text-rose-800 text-xs font-bold">Remove card</button>
+        <button type="button" onclick="closeModal('hsc-modal')" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold">Cancel</button>
+        <button type="button" onclick="hscSave()" class="px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs font-extrabold">Save card</button>
+      </div>
+    </div>
+  </div>
   <div id="outbox-bar" class="fixed bottom-3 left-3 z-[250] flex items-center gap-2 no-print">
     <div id="outbox-pill" class="px-3 py-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
     <button type="button" onclick="downloadBackup()" class="px-2.5 py-1.5 rounded-full bg-stone-800 text-white text-[11px] font-bold shadow-lg" title="Save a copy of everything not yet sent, plus today's records, to a file">Backup</button>
@@ -564,7 +599,7 @@
             <div id="ar-account-box" class="hidden space-y-1.5">
               <div class="flex items-center justify-between">
                 <label class="text-[10px] font-bold uppercase text-amber-800">Client A/R Account *</label>
-                <button type="button" onclick="openClientAccountsModal()" class="text-[10px] font-bold text-emerald-800 hover:underline">+ Manage / Add Client</button>
+                <button type="button" onclick="openClientAccountsModal('','new')" class="text-[10px] font-bold text-emerald-800 hover:underline">+ Manage / Add Client</button>
               </div>
               <select id="ar-account-select" onchange="refreshOfficeList(this.value)" class="w-full text-xs px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/60 font-bold text-slate-900 focus:outline-none focus:border-emerald-700"></select>
               <div id="pp-checkout" class="pp-box" data-select="ar-account-select" data-office="ar-office-input"></div>
@@ -1576,7 +1611,7 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Adults / Pax *</label>
-            <input type="number" id="ci-pax" min="1" max="10" value="2" required class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
+            <input type="number" id="ci-pax" min="1" max="10" value="2" required oninput="updateCheckInEstimate()" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:border-emerald-700 focus:outline-none" />
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Extra Bed (₱400/nt)</label>
@@ -1635,6 +1670,10 @@
           <p class="col-span-2 text-[11px] text-sky-900/80 leading-snug">Optional: leave at 0 for guests you do not ask. If taken, it is held for the key, is not a sale, and is not used for the bill. It is given back at check-out when the key is returned.</p>
         </div>
 
+        <div id="ci-sc-box" class="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2">
+          <p id="ci-sc-text" class="text-xs font-semibold text-slate-700">No Senior / PWD card for this stay.</p>
+          <button type="button" onclick="hscOpen('checkin')" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-extrabold">Senior / PWD card</button>
+        </div>
         <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex justify-between items-center">
           <span class="font-semibold text-amber-950">Room total for the stay:</span>
           <span id="ci-est-total" class="font-mono text-base font-extrabold text-amber-900">₱1,400.00</span>
@@ -1668,6 +1707,10 @@
         <div class="grid grid-cols-1 md:grid-cols-[1.1fr_1fr] gap-4 items-start">
           <div class="space-y-3 order-2 md:order-1 min-w-0">
 
+        <div id="folio-sc-box" class="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+          <p id="folio-sc-text" class="text-[11px] font-semibold text-amber-950">No Senior / PWD card on this stay.</p>
+          <button type="button" onclick="hscOpen('folio')" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-extrabold">Senior / PWD card</button>
+        </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-stone-50 p-3 rounded-xl border border-stone-200">
           <div>
             <span class="text-[10px] uppercase text-slate-500 font-bold">Check-In Date</span>
@@ -1774,7 +1817,7 @@
             <label class="block font-bold text-amber-800 mb-1">Select Client Account (A/R) *</label>
             <div class="flex gap-1.5">
               <select id="folio-ar-select" onchange="refreshOfficeList(this.value)" class="flex-1 px-3 py-2.5 rounded-xl border border-amber-400 bg-amber-50/50 text-xs font-bold text-slate-900 focus:outline-none"></select>
-              <button type="button" onclick="openClientAccountsModal()" class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-xs shrink-0" title="Add New Client Account">
+              <button type="button" onclick="openClientAccountsModal('','new')" class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-xs shrink-0" title="Add New Client Account">
                 + New
               </button>
             </div>
@@ -1900,7 +1943,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-141</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-145</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2258,26 +2301,27 @@
               <button type="submit" id="ca-form-submit" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold shadow-xs transition">
                 + Save Client Account
               </button>
-              <button type="button" id="ca-form-cancel" onclick="cancelClientEdit()" class="hidden py-2.5 px-3 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold transition">Cancel</button>
+              <button type="button" id="ca-form-cancel" onclick="cancelClientEdit()" class="py-2.5 px-3 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold transition">Cancel</button>
             </div>
           </div>
         </form>
 
         <!-- Client Directory & Consolidated Balances -->
-        <div class="border border-stone-200 rounded-2xl overflow-hidden">
+        <div id="ca-list-view" class="border border-stone-200 rounded-2xl overflow-hidden">
           <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 flex items-center justify-between">
             <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Listed Clients & Consolidated Balances</span>
-            <span id="ca-modal-total-open" class="font-mono font-extrabold text-amber-800">Total Open A/R: ₱0.00</span>
+            <span class="flex items-center gap-2"><span id="ca-modal-total-open" class="font-mono font-extrabold text-amber-800">Total Open A/R: ₱0.00</span><button type="button" id="ca-new-btn" onclick="caNewClient()" class="hidden px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[11px]">+ New client</button></span>
           </div>
+          <p class="px-4 py-1.5 bg-white border-b border-stone-100 text-[11px] text-slate-500">Tap a client to open it: its slips, point persons, billings and statements are inside.</p>
           <div class="px-4 py-2 border-b border-stone-200 bg-white"><input id="ca-search" type="search" oninput="renderClientAccountsDirectory()" placeholder="Find a client, point person or department…" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs focus:outline-none focus:border-emerald-700" /></div>
-          <div class="overflow-x-auto max-h-60">
+          <div class="overflow-x-auto max-h-[52vh]">
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200">
                   <th class="py-2 px-3">Account Name</th>
                   <th class="py-2 px-3">Contact & Terms</th>
                   <th class="py-2 px-3 text-right">Consolidated Unpaid</th>
-                  <th class="py-2 px-3 text-center">Actions</th>
+                  <th class="py-2 px-3 text-center"></th>
                 </tr>
               </thead>
               <tbody id="ca-directory-tbody" class="divide-y divide-stone-100"></tbody>
@@ -2286,7 +2330,10 @@
         </div>
 
         <!-- Selected Client Consolidated Statement Drilldown -->
-        <div id="ca-statement-box" class="border border-amber-200 bg-amber-50/30 rounded-2xl p-4 space-y-3">
+        <div id="ca-statement-box" class="hidden border border-amber-200 bg-amber-50/30 rounded-2xl p-4 space-y-3">
+          <div id="ca-client-head"></div>
+          <div id="ca-tabs" class="flex gap-1 border-b border-stone-200 pb-0 text-xs font-bold"></div>
+          <div id="ca-tab-slips" class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="text-[10px] font-bold uppercase text-amber-800">Consolidated Account Statement</span>
@@ -2309,9 +2356,7 @@
                 <i class="fa-solid fa-check-double mr-1"></i> Pay everything open
               </button>
             </div>
-            <div id="ca-si-list" class="hidden w-full basis-full"></div>
           </div>
-          <div id="cs-people" class="hidden rounded-xl border border-stone-200 bg-white overflow-hidden"></div>
           <div id="cs-bar" class="hidden space-y-1.5"></div>
           <div id="cs-selbar" class="hidden rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs"></div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
@@ -2331,6 +2376,21 @@
               </tbody>
             </table>
           </div>
+          </div>
+          <div id="ca-tab-people" class="hidden space-y-3">
+            <div id="cs-people" class="hidden rounded-xl border border-stone-200 bg-white overflow-hidden"></div>
+            <p id="cs-people-none" class="hidden rounded-xl border border-dashed border-stone-300 bg-white px-3 py-4 text-center text-slate-500 text-xs">No point persons yet for this client.</p>
+            <div id="ca-addperson" class="hidden rounded-xl border border-stone-200 bg-white p-3 space-y-2">
+              <p class="text-[10px] font-bold uppercase text-slate-600">Add a point person</p>
+              <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input id="ca-pp-name" type="text" placeholder="Name of the approved point person" class="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none focus:border-emerald-700" />
+                <input id="ca-pp-dept" type="text" placeholder="Department / office" class="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none focus:border-emerald-700" />
+                <button type="button" onclick="caAddPerson()" class="py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">+ Add</button>
+              </div>
+            </div>
+          </div>
+          <div id="ca-tab-bills" class="hidden space-y-3">
+          <div id="ca-si-list" class="hidden w-full basis-full"></div>
           <div id="ca-billings-box" class="hidden space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[10px] font-bold uppercase text-amber-800">Billings made for this client</span>
@@ -2344,6 +2404,7 @@
                 <tbody id="ca-billings-tbody" class="divide-y divide-stone-100"></tbody>
               </table>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -3637,7 +3698,7 @@ const eynsPush = (() => {
           }));
         }
         try { restoreUnmappedFields(_before); } catch (e) { console.error(e); }
-        reapplyUnsaved(syncStartedAt);
+        reapplyUnsaved(syncStartedAt); roomsBaseSet();
         ensureClientAccountsFromTransactions();
         isSheetConnected = true; markOnline();
         if (!readOutbox().length) markSaved();
@@ -4149,7 +4210,12 @@ const eynsPush = (() => {
     }
     function enqueue(sheetName, payloadObj) {
       let list = readOutbox();
-      if (SNAPSHOT_SHEETS.includes(sheetName)) list = list.filter(x => x.sheet !== sheetName);
+      if (SNAPSHOT_SHEETS.includes(sheetName)) {
+        // a newer snapshot replaces the waiting one; it must still carry the rooms the waiting one had changed
+        if (sheetName === 'Rooms_Master' && payloadObj && Array.isArray(payloadObj.only)) { const old = list.filter(x => x.sheet === sheetName && x.data && Array.isArray(x.data.only)).reduce((a, x) => a.concat(x.data.only), []); payloadObj.only = [...new Set(old.concat(payloadObj.only))]; }
+        else if (sheetName === 'Rooms_Master' && list.some(x => x.sheet === sheetName && x.data && !Array.isArray(x.data.only))) { /* an older full push is waiting: keep the new one full too */ if (payloadObj) delete payloadObj.only; }
+        list = list.filter(x => x.sheet !== sheetName);
+      }
       list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString(), qid: 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) });
       writeOutbox(list);
     }
@@ -4287,6 +4353,27 @@ const eynsPush = (() => {
       return { reg, last };
     }
     /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
+    // Asks HOW an A/R payment was received: cash (drawer), bank payment or check (not in the drawer). Returns { method, ref, label } or null.
+    function askArPayMethod(o) {
+      o = o || {};
+      return new Promise(resolve => {
+        const m = document.getElementById('pm-modal'), f = document.getElementById('pm-form'), sel = document.getElementById('pm-method'), ref = document.getElementById('pm-ref'), msg = document.getElementById('pm-msg');
+        document.getElementById('pm-title').textContent = o.title || 'How was it paid?';
+        document.getElementById('pm-text').textContent = o.text || '';
+        sel.value = 'Cash'; ref.value = ''; msg.className = 'hidden'; msg.textContent = '';
+        const sync = () => { const c = sel.value !== 'Cash'; document.getElementById('pm-ref-wrap').classList.toggle('hidden', !c); document.getElementById('pm-ref-lbl').textContent = sel.value === 'Check' ? 'Check number and bank' : 'Bank and reference number'; };
+        sel.onchange = sync; sync();
+        m.classList.remove('hidden'); setTimeout(() => sel.focus(), 60);
+        const done = v => { m.classList.add('hidden'); f.onsubmit = null; sel.onchange = null; document.getElementById('pm-cancel').onclick = null; resolve(v); };
+        document.getElementById('pm-cancel').onclick = () => done(null);
+        f.onsubmit = e => {
+          e.preventDefault();
+          const method = sel.value, r = ref.value.trim();
+          if (method !== 'Cash' && r.length < 4) { msg.textContent = method === 'Check' ? 'Type the check number and bank.' : 'Type the bank and reference number.'; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; return; }
+          done({ method, ref: method === 'Cash' ? '' : r, label: method === 'GCash' ? 'Bank Payment' : method });
+        };
+      });
+    }
     function askSiNumber(o) {
       o = o || {};
       return new Promise(resolve => {
@@ -4407,7 +4494,16 @@ const eynsPush = (() => {
       _tapLocks[key] = now;
       return true;
     }
+    // Rooms: a tablet sends only the rooms IT changed. Without this, a tablet that had not refreshed yet pushed its old picture of every room
+    // and wiped a room that another tablet had just checked a guest into (the paid OS stayed, the room went back to empty).
+    const roomSig = r => JSON.stringify([r && r.status || '', r && r.guest || null]);
+    let roomsBase = null;
+    function roomsBaseSet() { roomsBase = {}; (appState.rooms || []).forEach(r => { roomsBase[r.number] = roomSig(r); }); }
     async function pushToGoogleSheets(sheetName, payloadObj) {
+      if (sheetName === 'Rooms_Master' && payloadObj && Array.isArray(payloadObj.rooms)) {
+        if (!roomsBase) roomsBaseSet();
+        else { payloadObj.only = payloadObj.rooms.filter(r => roomsBase[r.number] !== roomSig(r)).map(r => String(r.number)); payloadObj.rooms.forEach(r => { roomsBase[r.number] = roomSig(r); }); }
+      }
       if (sheetName === 'POS_Transactions' && payloadObj && payloadObj.siNumber && payloadObj.source !== 'A/R Collection') payloadObj.siTyped = true;   // a booklet number typed on this till (checked for repeats)
       enqueue(sheetName, payloadObj);
       return flushOutbox(false);
@@ -6213,6 +6309,20 @@ const eynsPush = (() => {
         showToast('Please add at least one item to the order slip.', 'warning');
         return;
       }
+      {   // A room guest with a Senior / PWD card on file: offer the discount on this order, with the card details already filled in
+        const rn = (currentOrder.orderType === 'Room Charge' || currentOrder.paymentMethod === 'Room Charge') ? (currentOrder.orderType === 'Room Charge' ? currentOrder.roomNumber : ((document.getElementById('billout-room-select') || {}).value || currentOrder.roomNumber)) : '';
+        const rmx = rn ? appState.rooms.find(r => String(r.number) === String(rn)) : null;
+        const ppl = rmx && rmx.status === 'Occupied' ? hscPeople(rmx.guest) : [];
+        if (ppl.length && !currentOrder.isScPwd && currentOrder.scAutoRoom !== rn) {
+          currentOrder.scAutoRoom = rn;
+          document.getElementById('sc-pwd-toggle').checked = true;
+          currentOrder.sc = { holders: ppl.length, diners: ppl.length, dinersTouched: false, people: ppl.map(p => ({ name: p.name, id: p.id })) };
+          document.getElementById('sc-holders').value = ppl.length; document.getElementById('sc-diners').value = ppl.length;
+          scRenderPeople(); recalculateCart();
+          showToast(`Room ${rn} has a Senior / PWD card on file (${ppl.map(p => p.name).join(', ')}). The 20% is applied. If other people ate too, set the number of diners to everyone at the table. Untick the box if no cardholder ate. Then press the button again.`, 'warning');
+          return;
+        }
+      }
       getCartTotals(); if (!scValidate()) return;
       currentOrder.salesClassification = autoClass();
       {
@@ -6363,7 +6473,7 @@ const eynsPush = (() => {
         arAccount = evtCtx ? evtCtx.acc.name : (document.getElementById('ar-account-select')?.value || '').trim();
         if (!arAccount) {
           showToast('Please select or create a Client A/R Account first.', 'warning');
-          openClientAccountsModal();
+          openClientAccountsModal('', 'new');
           return;
         }
         if (!evtCtx && (!listedClientOk(arAccount) || !ppNeed('pp-checkout', arAccount))) return;
@@ -7582,14 +7692,79 @@ const eynsPush = (() => {
       try { ppSync(); } catch (e) {}
     }
 
-    function openClientAccountsModal(preselectClient = '') {
-      { const f = document.getElementById('new-client-form'), n = document.getElementById('ca-notlisted'); if (f) f.classList.toggle('hidden', !canListClients()); if (n) n.classList.toggle('hidden', canListClients()); }
-      renderClientAccountsDirectory();
+    // The Client A/R screen has two places: the list of clients, and one client's own page (tabs: Slips, Point persons, Billings & invoices).
+    let caView = 'list', caTab = 'slips', caFormOpen = false;
+    function caApply() {
+      const lister = canListClients();
+      const f = document.getElementById('new-client-form'), n = document.getElementById('ca-notlisted'), nb = document.getElementById('ca-new-btn'), lv = document.getElementById('ca-list-view'), sb = document.getElementById('ca-statement-box');
+      if (f) f.classList.toggle('hidden', !(lister && (caFormOpen || editingClientId)));
+      if (n) n.classList.toggle('hidden', lister);
+      if (nb) nb.classList.toggle('hidden', !lister || caView !== 'list' || !!(caFormOpen || editingClientId));
+      if (lv) lv.classList.toggle('hidden', caView !== 'list');
+      if (sb) sb.classList.toggle('hidden', caView !== 'client');
+    }
+    function caNewClient() {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      cancelClientEdit(); caFormOpen = true; caView = 'list'; caApply();
+      const n = document.getElementById('ca-new-name'); if (n) { try { n.scrollIntoView({ block: 'center' }); n.focus(); } catch (e) {} }
+    }
+    function caBack() { caView = 'list'; cancelClientEdit(); caApply(); renderClientAccountsDirectory(); }
+    function caSetTab(t) {
+      caTab = t;
+      ['slips', 'people', 'bills'].forEach(k => { const el = document.getElementById('ca-tab-' + k); if (el) el.classList.toggle('hidden', k !== t); });
+      caRenderHead();
+    }
+    function caRenderHead() {
+      const head = document.getElementById('ca-client-head'), tabs = document.getElementById('ca-tabs'); if (!head || !tabs) return;
+      const name = selectedClientAccountName, acc = accOf(name); if (!name) { head.innerHTML = ''; tabs.innerHTML = ''; return; }
+      const stats = getClientConsolidatedSummary(name), people = contactsFor(name), lister = canListClients(), safe = name.replace(/'/g, "\\'");
+      const btn = (cls, fn, label, title) => `<button type="button" onclick="${fn}" ${title ? `title="${escHtml(title)}"` : ''} class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] ${cls}">${label}</button>`;
+      const g = 'bg-white hover:bg-stone-100 border border-stone-300 text-slate-800';
+      head.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <button type="button" onclick="caBack()" class="mb-1 text-[11px] font-bold text-emerald-800 hover:underline"><i class="fa-solid fa-arrow-left mr-1"></i>All clients</button>
+          <h4 class="text-lg font-extrabold text-slate-900 leading-tight">${escHtml(name)}${acc && acc.active === false ? ' <span class="text-xs font-semibold text-slate-500">(hidden)</span>' : ''}${acc && acc.unlisted ? ' <span class="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">NOT ON THE LIST</span>' : ''}</h4>
+          <p class="text-[11px] text-slate-500">${acc ? escHtml(acc.id + ' • ' + acc.type) : ''}${acc && acc.terms ? ' • Terms: ' + escHtml(acc.terms) : ''}${acc && acc.phone ? ' • ' + escHtml(acc.phone) : ''}</p>
+        </div>
+        <div class="text-right"><p class="text-[10px] font-bold uppercase text-slate-500">Open balance</p><p class="font-mono font-extrabold text-xl ${stats.openBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}">${formatPHP(stats.openBalance)}</p><p class="text-[10px] text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} slips${stats.creditTotal > 0 ? ' • credit ' + formatPHP(stats.creditTotal) : ''}</p></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 mt-2" id="ca-client-actions">
+        ${acc && !acc.unlisted && canStaffEntry() ? btn(g, `caPastFor('${safe}')`, '+ Past A/R entry', 'Type in an old bill for this client') : ''}
+        ${lister && acc && !acc.unlisted ? btn(g, `caEditClient('${acc.id}')`, 'Edit client') + btn(g, `toggleClientHidden('${acc.id}')`, acc.active === false ? 'Unhide' : 'Hide') : ''}
+        ${lister && acc && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === name.toLowerCase()) ? btn('bg-rose-50 hover:bg-rose-100 text-rose-700', `deleteClientAccount('${acc.id}')`, 'Delete') : ''}
+        ${lister && acc && acc.unlisted ? btn('bg-amber-500 text-emerald-950', `listUnlistedClient('${safe}')`, 'Add to list') + btn(g, `mergeUnlistedClient('${safe}')`, 'Same as a listed client…') : ''}
+      </div>`;
+      const nBills = (appState.billings || []).filter(b => String(b.client || '').toLowerCase() === name.toLowerCase()).length;
+      const tb = (k, label, n) => `<button type="button" onclick="caSetTab('${k}')" class="px-3 py-2 rounded-t-lg border-b-2 ${caTab === k ? 'border-emerald-800 text-emerald-900 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${label}${n !== '' ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-200 text-[10px] text-slate-700">${n}</span>` : ''}</button>`;
+      tabs.innerHTML = tb('slips', 'Slips', stats.unpaidTxs.length ? stats.unpaidTxs.length + ' open' : stats.txs.length) + tb('people', 'Point persons', people.length) + tb('bills', 'Billings & invoices', nBills || '');
+    }
+    function caEditClient(id) { startClientEdit(id); caApply(); try { document.getElementById('new-client-form').scrollIntoView({ block: 'start' }); } catch (e) {} }
+    function caPastFor(name) {
+      closeModal('client-accounts-modal'); openPastAr();
+      const sel = document.getElementById('pa-client'); if (sel && [...sel.options].some(o => o.value === name)) { sel.value = name; paClientChanged(); ppSync(); }
+    }
+    function caAddPerson() {
+      if (!canListClients()) { showToast(NOT_LISTED_MSG, 'warning'); return; }
+      const acc = accOf(selectedClientAccountName); if (!acc) return;
+      if (acc.unlisted) { showToast(`List "${acc.name}" first (Add to list), then add its point persons.`, 'warning'); return; }
+      const name = document.getElementById('ca-pp-name').value.trim().replace(/\s+/g, ' '), dept = document.getElementById('ca-pp-dept').value.trim().replace(/\s+/g, ' ');
+      if (!name) { showToast("Type the point person's name.", 'warning'); return; }
+      if (!Array.isArray(appState.clientContacts)) appState.clientContacts = [];
+      if (appState.clientContacts.some(k => k.clientId === acc.id && String(k.name).toLowerCase() === name.toLowerCase() && String(k.dept).toLowerCase() === dept.toLowerCase())) { showToast(`${name} is already on ${acc.name}'s list.`, 'warning'); return; }
+      appState.clientContacts.push({ clientId: acc.id, name, dept });
+      appState.clientContactsOff = (appState.clientContactsOff || []).filter(k => !(k.clientId === acc.id && String(k.name).toLowerCase() === name.toLowerCase()));
+      saveAppState(); pushToGoogleSheets('Contact_Save', { client_id: acc.id, client_name: acc.name, name, department: dept });
+      document.getElementById('ca-pp-name').value = ''; document.getElementById('ca-pp-dept').value = '';
+      showToast(`${name}${dept ? ' (' + dept + ')' : ''} added to ${acc.name}.`);
+      inspectClientStatement(acc.name);
+    }
+
+    function openClientAccountsModal(preselectClient = '', mode = '') {
+      caFormOpen = mode === 'new' && canListClients();
       if (preselectClient) {
-        inspectClientStatement(preselectClient);
-      } else if (selectedClientAccountName) {
-        inspectClientStatement(selectedClientAccountName);
-      }
+        caView = 'client'; renderClientAccountsDirectory(); inspectClientStatement(preselectClient);
+      } else { caView = 'list'; renderClientAccountsDirectory(); }
+      caApply();
       openModal('client-accounts-modal');
     }
 
@@ -7643,7 +7818,7 @@ const eynsPush = (() => {
         appState.clientAccounts.push(newAcc);
         saveAppState();
         pushToGoogleSheets('Client_Save', { name, type, contactPerson, phone, terms });
-        document.getElementById('new-client-form').reset();
+        document.getElementById('new-client-form').reset(); caFormOpen = false;
         showToast(`Client Account "${name}" created!`);
       }
 
@@ -7702,16 +7877,16 @@ const eynsPush = (() => {
       document.getElementById('ca-new-phone').value = acc.phone || '';
       document.getElementById('ca-form-title').textContent = `Edit Client Account — ${acc.id}`;
       document.getElementById('ca-form-submit').textContent = 'Save Changes';
-      document.getElementById('ca-form-cancel').classList.remove('hidden');
+      caFormOpen = true; try { caApply(); } catch (e) {}
       document.getElementById('ca-new-name').focus();
     }
 
     function cancelClientEdit() {
-      editingClientId = null;
+      editingClientId = null; caFormOpen = false;
       document.getElementById('new-client-form').reset();
       document.getElementById('ca-form-title').textContent = 'Create New Client Account';
       document.getElementById('ca-form-submit').textContent = '+ Save Client Account';
-      document.getElementById('ca-form-cancel').classList.add('hidden');
+      try { caApply(); } catch (e) {}
     }
 
     // A client with no charges, no payments and no invoices can be deleted (owner). One with any history is hidden instead, so no A/R is ever left without a client.
@@ -7772,7 +7947,7 @@ const eynsPush = (() => {
         const safeName = acc.name.replace(/'/g, "\\'");
         const isSelected = selectedClientAccountName.toLowerCase() === acc.name.toLowerCase();
         return `
-          <tr class="${isSelected ? 'bg-amber-50' : 'hover:bg-stone-50'} ${acc.active === false ? 'opacity-50' : ''}">
+          <tr onclick="inspectClientStatement('${safeName}')" class="cursor-pointer ${isSelected ? 'bg-amber-50' : 'hover:bg-amber-50/60'} ${acc.active === false ? 'opacity-50' : ''}">
             <td class="py-2.5 px-3">
               <p class="font-bold text-slate-900">${escHtml(acc.name)}${acc.active === false ? ' <span class="text-[10px] font-semibold text-slate-500">(hidden)</span>' : ''}${acc.unlisted ? ' <span class="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">NOT ON THE LIST</span>' : ''}</p>
               <span class="text-[10px] text-slate-500">${acc.unlisted ? 'Only found on old charges. It cannot be picked until it is listed.' : acc.id + ' • ' + acc.type}</span>
@@ -7785,14 +7960,9 @@ const eynsPush = (() => {
               ${formatPHP(stats.openBalance)}
               <span class="block text-[10px] font-normal text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} total${stats.creditTotal > 0 ? ` • credit ${formatPHP(stats.creditTotal)}` : ''}</span>
             </td>
-            <td class="py-2.5 px-3 text-center">
-              <button type="button" onclick="inspectClientStatement('${safeName}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[11px] transition">
-                Statement
-              </button>
-              ${acc.unlisted ? (canListClients() ? `<button type="button" onclick="listUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-amber-500 text-emerald-950 font-bold text-[11px]">Add to list</button><button type="button" onclick="mergeUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[11px]">Same as a listed client…</button>` : '<span class="ml-1 text-[10px] text-slate-500">Ask the owner or manager</span>') : ''}
-              ${canListClients() && !acc.unlisted ? `<button type="button" onclick="startClientEdit('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">Edit</button>
-              <button type="button" onclick="toggleClientHidden('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-slate-700 font-bold text-[11px]">${acc.active === false ? 'Unhide' : 'Hide'}</button>` : ''}
-              ${canListClients() && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === acc.name.toLowerCase()) ? `<button type="button" onclick="deleteClientAccount('${acc.id}')" class="ml-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]">Delete</button>` : ''}
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 text-emerald-900 font-bold text-[11px]">Open <i class="fa-solid fa-chevron-right text-[9px]"></i></span>
+              ${acc.unlisted ? (canListClients() ? `<button type="button" onclick="event.stopPropagation();listUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-amber-500 text-emerald-950 font-bold text-[11px]">Add to list</button><button type="button" onclick="event.stopPropagation();mergeUnlistedClient('${safeName}')" class="ml-1 px-2 py-1 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[11px]">Same as a listed client…</button>` : '<span class="ml-1 text-[10px] text-slate-500">Ask the owner or manager</span>') : ''}
             </td>
           </tr>
         `;
@@ -7803,7 +7973,8 @@ const eynsPush = (() => {
     }
 
     function inspectClientStatement(clientName) {
-      selectedClientAccountName = clientName;
+      if (caView !== 'client' || String(selectedClientAccountName || '').toLowerCase() !== String(clientName || '').toLowerCase()) caTab = 'slips';
+      caView = 'client'; selectedClientAccountName = clientName;
       renderClientAccountsDirectory();
 
       const stats = getClientConsolidatedSummary(clientName);
@@ -7815,6 +7986,8 @@ const eynsPush = (() => {
       else actionsEl.classList.add('hidden');
 
       csSetup(clientName, stats);
+      { const pp = document.getElementById('cs-people'), none = document.getElementById('cs-people-none'), ap = document.getElementById('ca-addperson'); if (none && pp) none.classList.toggle('hidden', !pp.classList.contains('hidden')); if (ap) ap.classList.toggle('hidden', !canListClients()); }
+      caApply(); caSetTab(caTab);
     }
 
     // ---- the statement list: filter it, sort it, tick the OS slips you want, then print / invoice / bill only those ----
@@ -8298,16 +8471,17 @@ const eynsPush = (() => {
       const heldN = stats.unpaidTxs.filter(t => chargeState(t) === 'held').length;
       showConfirmDialog(
         `Settle All Open A/R — ${selectedClientAccountName}`,
-        `Record consolidated cash payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Receive payment on a billing instead.` : ''}`,
+        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Receive payment on a billing instead.` : ''}`,
         () => settleArCharges(selectedClientAccountName, stats.unpaidTxs, null)
       );
     }
 
-    // Records ONE cash payment (one A/R Collection + Service Invoice) covering the given unpaid charges. billing is optional.
+    // Records ONE payment (cash, bank or check; one A/R Collection + Service Invoice) covering the given unpaid charges. billing is optional.
     async function settleArCharges(clientName, unpaidTxs, billing) {
       { const bm = siBlockMsg(unpaidTxs.map(t => t.id)); if (bm) { showToast(bm.replace('Do this from the invoice', 'Receive the payment on the invoice'), 'warning'); return; } }
-      if (!tapLock('arsettle', 3000)) return;
       const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
+      const pm = await askArPayMethod({ title: `Payment from ${clientName}`, text: `${formatPHP(openBalance)} covering ${unpaidTxs.length} unpaid invoice(s)/slip(s), received today.` }); if (!pm) return;
+      if (!tapLock('arsettle', 3000)) return;
       const allHave = unpaidTxs.every(u => u.laterSi && u.laterSi.number);
       let siTag = '';
       if (allHave) siTag = Array.from(new Set(unpaidTxs.map(u => u.laterSi.number))).join(', ');
@@ -8322,18 +8496,18 @@ const eynsPush = (() => {
         owedMap[tx.id] = owed;
         tx.arPaid = (Number(tx.arPaid) || 0) + owed;
         tx.arStatus = 'Paid';
-        tx.collectedMethod = 'Cash';
+        tx.collectedMethod = pm.label;
         tx.collectedDate = today;
-        if (tx.backEntry) backNotePay(tx, `PAY-${crId}-${tx.id}`, today, owed, 'Cash', crId, true);
+        if (tx.backEntry) backNotePay(tx, `PAY-${crId}-${tx.id}`, today, owed, pm.method, pm.ref || crId, true);
         pushToGoogleSheets('AR_Payment', {
           payment_id: `PAY-${crId}-${tx.id}`,
           txn_id: tx.id,
           date: today,
           account_name: clientName,
           amount: owed,
-          method: 'Cash',
+          method: pm.method,
           cr_number: crId,
-          notes: billing ? billing.id : ''
+          notes: (billing ? billing.id : '') + (pm.ref ? ' ' + pm.label + ' ' + pm.ref : '')
         });
       });
 
@@ -8345,14 +8519,15 @@ const eynsPush = (() => {
         source: 'A/R Collection',
         subType: 'Consolidated A/R Payment',
         salesClassification: 'A/R Payment Received',
-        detail: `Consolidated A/R Settlement — ${clientName}${billing ? ' (' + billing.id + ')' : ''} (${unpaidTxs.map(u => u.id).join(', ')})`,
+        detail: `Consolidated A/R Settlement — ${clientName}${billing ? ' (' + billing.id + ')' : ''} (${unpaidTxs.map(u => u.id).join(', ')})${pm.ref ? ' - ' + pm.label + ' ' + pm.ref : ''}`,
         items: unpaidTxs.map(u => ({ name: `A/R Invoice ${u.id} (${u.date})`, qty: 1, price: owedMap[u.id] })),
         grossAmount: openBalance,
         vatLess: 0,
         scDiscount: 0,
         discountAmount: 0,
         netAmount: openBalance,
-        paymentMethod: 'Cash',
+        paymentMethod: pm.method,
+        payRef: pm.ref,
         cashier: appState.cashier
       };
 
@@ -8675,7 +8850,7 @@ const eynsPush = (() => {
       if (!open.length) { showToast(`${id} has nothing left to collect.`, 'warning'); return; }
       { const bm = siBlockMsg(open.map(t => t.id)); if (bm) { showToast(bm.replace('Do this from the invoice', 'Receive the payment on the invoice'), 'warning'); return; } }
       const sum = open.reduce((s, t) => s + arRemaining(t), 0);
-      showConfirmDialog(`Receive payment — ${id}`, `Record cash payment of ${formatPHP(sum)} for the ${open.length} charge(s) on ${id} (${b.client}${b.office ? ', ' + b.office : ''})? Other charges of this client stay as they are.`, () => settleArCharges(b.client, open, b));
+      showConfirmDialog(`Receive payment — ${id}`, `Record payment of ${formatPHP(sum)} for the ${open.length} charge(s) on ${id} (${b.client}${b.office ? ', ' + b.office : ''})? Other charges of this client stay as they are.`, () => settleArCharges(b.client, open, b));
     }
 
     function printBilling(id) {
@@ -9197,7 +9372,7 @@ const eynsPush = (() => {
       const days = Math.round((new Date(out + 'T00:00:00') - new Date(getTodayDateStr() + 'T00:00:00')) / 86400000);
       const food = (g.roomCharges || []).reduce((s, c) => s + c.amount, 0);
       const roomTotal = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
-      const balance = Math.max(0, roomTotal + food - (g.paidRoom || 0) - Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
+      const balance = Math.max(0, roomTotal + food - (g.paidRoom || 0) - roomDiscOf(g) - Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
       return { out, days, balance };
     }
     const prettyDay = str => new Date(str + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
@@ -9413,7 +9588,7 @@ const eynsPush = (() => {
       document.getElementById('ci-nights').value = rec ? (rec.nights || 1) : 1;
       const inDate = document.getElementById('ci-checkin-date');
       inDate.min = todayStr; inDate.value = date || todayStr;
-      document.getElementById('ci-deposit').value = 0; _ciPayNow = null;
+      document.getElementById('ci-deposit').value = 0; _ciPayNow = null; _ciSc = null; ciScRefresh();
       document.getElementById('ci-key').value = 200; document.getElementById('ci-key-method').value = 'Cash';
       document.getElementById('ci-res-status').value = rec ? rec.status : 'Confirmed';
       const banner = document.getElementById('ci-res-banner');
@@ -9465,8 +9640,9 @@ const eynsPush = (() => {
 
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
-      const total = (room.rate + extraBeds * 400) * nights;
-      document.getElementById('ci-est-total').textContent = formatPHP(total);
+      const total = (room.rate + extraBeds * 400) * nights, scd = ciScDisc(total);
+      document.getElementById('ci-est-total').textContent = formatPHP(total - scd);
+      { const el = document.getElementById('ci-sc-text'); if (el && scd > 0) el.textContent = `Senior / PWD: ${_ciSc.people.map(p => p.name + ' (' + p.id + ')').join(', ')}. Room ${formatPHP(total)} less ${formatPHP(scd)} (20%).`; else ciScRefresh(); }
       ciSyncPay();
     }
 
@@ -9477,7 +9653,8 @@ const eynsPush = (() => {
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
       const rec = rsvFind(document.getElementById('ci-res-id').value);
-      return Math.max(0, Math.round(((room.rate + extraBeds * 400) * nights - (rec ? (rec.depositTotal || 0) : 0)) * 100) / 100);
+      const gross = (room.rate + extraBeds * 400) * nights;
+      return Math.max(0, Math.round((gross - ciScDisc(gross) - (rec ? (rec.depositTotal || 0) : 0)) * 100) / 100);
     }
     function ciSetPay(on) { if (_ciPayNow === true && !on) document.getElementById('ci-deposit').value = 0; _ciPayNow = !!on; ciSyncPay(); }
     function ciSyncPay() {
@@ -9540,6 +9717,7 @@ const eynsPush = (() => {
 
       // FUTURE BOOKING: reserve the room for those dates and hold any deposit. No sale yet; the sale is made on the day of check-in.
       if (arrival > today) {
+        if (_ciSc) showToast('The Senior / PWD card is not kept on a future booking. Add it when the guest checks in.', 'warning');
         let r2 = rec;
         if (r2) {
           r2.name = guestName; r2.contact = contact; r2.pax = pax; r2.nights = nights; r2.extraBeds = extraBeds; r2.checkInDate = arrival; r2.checkOutDate = addDaysStr(arrival, nights);
@@ -9574,7 +9752,8 @@ const eynsPush = (() => {
         billedRoom: 0,
         paidRoom: 0,
         roomSales: [],
-        roomCharges: []
+        roomCharges: [],
+        scPwd: _ciSc && _ciSc.people.length ? { people: _ciSc.people.map(p => ({ name: p.name, id: p.id })), by: appState.cashier || '', date: today } : null
       };
       saveAppState();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
@@ -9796,7 +9975,7 @@ const eynsPush = (() => {
         const t = findTx(sale.txId);
         g.roomSales = g.roomSales.filter(x => x !== sale); g.saleVoided = true; changed = true;
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - (Number(sale.amount) || 0));
-        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - (Number(sale.amount) || 0));
+        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - roomNetOf(sale));
         g.depositUsed = Math.max(0, (g.depositUsed || 0) - (Number(t && t.depositPaid) || 0));
       });
       return changed;
@@ -9823,17 +10002,88 @@ const eynsPush = (() => {
       out.fee = out.waived ? 0 : out.hours * OVERSTAY_PER_HOUR;
       return out;
     }
+    // ---- Senior / PWD card kept on a hotel guest (RA 9994 / RA 10754) ----
+    // The card is saved once (at check-in or on the folio). Lodging: the cardholders' share of the room gets 20%, worked out like the restaurant
+    // (the share is cardholders / people in the room; alone = the whole room). VAT is not taken off the bill (SC_DEDUCT_VAT).
+    const hscPeople = g => (g && g.scPwd && Array.isArray(g.scPwd.people)) ? g.scPwd.people.filter(p => p && p.name) : [];
+    function hscCalc(people, pax, amount) {
+      if (!people || !people.length || !(Number(amount) > 0)) return 0;
+      const h = people.length, d = Math.max(h, Math.floor(Number(pax) || h));
+      return scCompute([{ name: 'Room stay', price: Number(amount), qty: 1 }], h, d).discount;
+    }
+    const hscShare = (g, amount) => hscCalc(hscPeople(g), g && g.pax, amount);
+    const roomDiscOf = g => scR2(((g && g.roomSales) || []).reduce((s, x) => s + (Number(x.disc) || 0), 0));
+    const roomNetOf = x => scR2((Number(x.amount) || 0) - (Number(x.disc) || 0));
+    const hscLabel = g => hscPeople(g).map(p => p.name + (p.id ? ' (' + p.id + ')' : '')).join(', ');
+    function hscMeta(people) { return { scPeople: people.map(p => ({ name: p.name, id: p.id })), scPwdName: people.map(p => p.name).join('; '), scPwdId: people.map(p => p.id).join('; ') }; }
+    let _hscMode = '', _hscList = [], _ciSc = null;
+    function hscOpen(mode) {
+      _hscMode = mode; let cur = [], sub = '';
+      if (mode === 'folio') {
+        const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
+        cur = hscPeople(room.guest); sub = `Room ${room.number}, ${room.guest.name}. The 20% comes off the room automatically, and each meal charged to this room asks for the discount.`;
+      } else { cur = _ciSc ? _ciSc.people : []; sub = 'Type the name and card number of each Senior / PWD cardholder staying in this room.'; }
+      _hscList = cur.length ? cur.map(p => ({ name: p.name, id: p.id })) : [{ name: '', id: '' }];
+      document.getElementById('hsc-sub').textContent = sub; document.getElementById('hsc-n').value = String(_hscList.length);
+      document.getElementById('hsc-remove').classList.toggle('hidden', !cur.length); document.getElementById('hsc-msg').className = 'hidden';
+      hscRenderPeople(); openModal('hsc-modal');
+    }
+    function hscCount(v) { const n = Math.min(4, Math.max(1, parseInt(v, 10) || 1)); while (_hscList.length < n) _hscList.push({ name: '', id: '' }); _hscList.length = n; hscRenderPeople(); }
+    function hscPerson(k, f, v) { if (_hscList[k]) _hscList[k][f] = v; }
+    function hscRenderPeople() {
+      const e = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      document.getElementById('hsc-people').innerHTML = _hscList.map((p, k) => `<div class="grid grid-cols-1 gap-1.5 bg-stone-50 border border-stone-200 rounded-xl p-2">
+        <input type="text" value="${e(p.name)}" oninput="hscPerson(${k},'name',this.value)" placeholder="Cardholder ${k + 1} name" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white">
+        <input type="text" value="${e(p.id)}" oninput="hscPerson(${k},'id',this.value)" placeholder="OSCA / PWD ID #" class="px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white font-mono"></div>`).join('');
+      document.getElementById('hsc-note').textContent = 'The discount covers the cardholders\' share of the room (cardholders out of all people in the room). Alcohol and tobacco in meals are never discounted.';
+    }
+    function hscSave() {
+      const list = _hscList.map(p => ({ name: String(p.name || '').trim(), id: String(p.id || '').trim() }));
+      const bad = list.some(p => p.name.length < 2 || p.id.length < 3), msg = document.getElementById('hsc-msg');
+      if (bad) { msg.textContent = 'Type the name and ID number of every cardholder.'; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; return; }
+      if (_hscMode === 'checkin') { _ciSc = { people: list }; closeModal('hsc-modal'); ciScRefresh(); updateCheckInEstimate(); return; }
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
+      const g = room.guest; g.scPwd = { people: list, by: appState.cashier || '', date: getTodayDateStr() };
+      // Room nights already sold to the room (not paid yet) get the discount now, so the bill and the sale record agree.
+      let fixed = 0, paidFull = 0;
+      (g.roomSales || []).forEach(x => {
+        if (Number(x.disc) > 0) return;
+        if (x.paid) { paidFull += Number(x.amount) || 0; return; }
+        const d = scR2(hscShare(g, x.amount)); if (!(d > 0)) return;
+        x.disc = d; fixed += d;
+        const t = findTx(x.txId);
+        if (t && !t.voided) {
+          t.discountAmount = d; t.scDiscount = d; t.netAmount = scR2((Number(t.grossAmount) || x.amount) - d); Object.assign(t, hscMeta(list));
+          t.items = (t.items || []).concat([{ name: `Less: Senior/PWD discount (20%)`, qty: 1, price: -d }]);
+          pushToGoogleSheets('Transaction_Update', { txn_id: t.id, action: 'ADJUST', items: t.items, grossAmount: t.grossAmount, vatLess: 0, scDiscount: d, netAmount: t.netAmount, status: t.arStatus || 'Charged to Room', reason: 'Senior/PWD card added: ' + hscLabel(g) });
+        }
+      });
+      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      closeModal('hsc-modal'); openFolioModal(room); renderRoomRack();
+      showToast(`Senior / PWD card saved for Room ${room.number}.` + (fixed > 0 ? ` ${formatPHP(fixed)} discount taken off the room already charged.` : '') + (paidFull > 0 ? ` ${formatPHP(paidFull)} of room already paid in full is not changed.` : ''), paidFull > 0 ? 'warning' : undefined);
+    }
+    function hscRemove() {
+      if (_hscMode === 'checkin') { _ciSc = null; closeModal('hsc-modal'); ciScRefresh(); updateCheckInEstimate(); return; }
+      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); if (!room || !room.guest) return;
+      room.guest.scPwd = null; saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      closeModal('hsc-modal'); openFolioModal(room); showToast('Senior / PWD card removed. Discounts already given stay on the sales they were given on.');
+    }
+    function ciScRefresh() {
+      const el = document.getElementById('ci-sc-text'); if (!el) return;
+      el.textContent = _ciSc && _ciSc.people.length ? `Senior / PWD: ${_ciSc.people.map(p => p.name + ' (' + p.id + ')').join(', ')}` : 'No Senior / PWD card for this stay.';
+    }
+    function ciScDisc(gross) { return _ciSc && _ciSc.people.length ? scR2(hscCalc(_ciSc.people, parseInt(document.getElementById('ci-pax').value) || 1, gross)) : 0; }
     // What is still to be billed for the room, with overstay and discounts. A discount belongs to ONE order slip (OS), never to the whole folio.
     // Each line below is one OS (or the overstay). "new" lines are sold at check-out; "old" lines were already sold on an earlier OS and are only settled at check-out.
     function hotelBill(room, now) {
       const g = room.guest, r2 = x => Math.round((Number(x) || 0) * 100) / 100;
       const full = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomRevenue = Math.max(0, full - (g.billedRoom || 0));
-      const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((a, x) => a + x.amount, 0);
+      const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((a, x) => a + roomNetOf(x), 0);
       const ov = room.status === 'Occupied' ? overstayInfo(g, now) : { hours: 0, fee: 0, waived: false, day: '' };
       const lines = [];
       if (roomRevenue > 0.004) lines.push({ key: 'room', label: 'Room stay (no order slip yet)', amount: r2(roomRevenue), kind: 'new' });
-      (g.roomSales || []).filter(x => !x.paid && x.amount > 0).forEach(x => lines.push({ key: 'sale:' + x.txId, label: 'Room sale ' + x.txId, amount: r2(x.amount), kind: 'old' }));
+      (g.roomSales || []).filter(x => !x.paid && roomNetOf(x) > 0).forEach(x => lines.push({ key: 'sale:' + x.txId, label: 'Room sale ' + x.txId, amount: r2(roomNetOf(x)), kind: 'old' }));
       (g.roomCharges || []).filter(c => c.amount > 0).forEach(c => lines.push({ key: 'food:' + c.osNumber, label: 'Restaurant ' + c.osNumber, amount: r2(c.amount), kind: c.txId ? 'old' : 'new' }));
       if (ov.fee > 0) lines.push({ key: 'ov', label: 'Overstay', amount: r2(ov.fee), kind: 'new' });
       // An older folio may carry one whole-folio discount: move it onto the first order slip so nothing is lost.
@@ -9846,13 +10096,16 @@ const eynsPush = (() => {
           let v = d.type === 'pct' ? l.amount * Math.min(100, Number(d.value)) / 100 : Number(d.value);
           l.disc = r2(Math.min(l.amount, Math.max(0, v)));
           D += l.disc; if (l.kind === 'new') dNew += l.disc;
+        } else if (!d && l.key === 'room' && hscPeople(g).length) {   // the Senior / PWD card on file: the room nights not yet sold
+          const sd = r2(Math.min(l.amount, hscShare(g, l.amount)));
+          if (sd > 0) { l.disc = sd; l.d = { type: 'sc', value: 20, reason: hscLabel(g), by: 'automatic', auto: true }; D += sd; dNew += sd; }
         }
       });
       D = r2(D); dNew = r2(dNew);
       return { full, roomRevenue, pendingRoom, ov, lines, base: r2(lines.reduce((a, l) => a + l.amount, 0)), D, dNew, dOld: r2(D - dNew) };
     }
     let _folioFeeShown = 0;
-    function discountText(d) { return d ? (d.type === 'pct' ? `${d.value}%` : formatPHP(d.value)) + (d.reason ? ` (${d.reason})` : '') : ''; }
+    function discountText(d) { if (d && d.type === 'sc') return 'Senior/PWD 20%' + (d.reason ? ` (${d.reason})` : ''); return d ? (d.type === 'pct' ? `${d.value}%` : formatPHP(d.value)) + (d.reason ? ` (${d.reason})` : '') : ''; }
     // Discount on ONE order slip. Owner directly; manager with the approval password; cashiers cannot.
     async function setOsDiscount(key) {
       if (!isOwnerRole()) { showToast('Only the owner or manager can give a discount.', 'warning'); return; }
@@ -9987,7 +10240,10 @@ const eynsPush = (() => {
       if (paidRoom > 0) {
         document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-emerald-50/60"><td class="py-2 px-3 font-semibold text-emerald-900">Room already paid</td><td class="py-2 px-3 text-slate-500">paid when sold</td><td class="py-2 px-3 text-right font-mono font-bold text-emerald-900">-${formatPHP(paidRoom)}</td></tr>`);
       }
-      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom + hb.ov.fee;
+      const soldDisc = roomDiscOf(g);
+      if (soldDisc > 0) document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-violet-50/70"><td class="py-2 px-3 font-semibold text-violet-900">Senior / PWD discount on room already sold</td><td class="py-2 px-3 text-slate-500">${escHtml(hscLabel(g))}</td><td class="py-2 px-3 text-right font-mono font-bold text-violet-800">-${formatPHP(soldDisc)}</td></tr>`);
+      { const sb = document.getElementById('folio-sc-text'); if (sb) sb.textContent = hscPeople(g).length ? `Senior / PWD card: ${hscLabel(g)}. 20% comes off the room and off meals charged to this room.` : 'No Senior / PWD card on this stay.'; }
+      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom - soldDisc + hb.ov.fee;
       const deposit = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const balanceDue = Math.max(0, grossTotal - hb.D - deposit);
       document.getElementById('folio-ov-label').textContent = hb.ov.fee > 0 ? ' + Overstay' : '';
@@ -10168,9 +10424,10 @@ const eynsPush = (() => {
       const nights = opts.nights;
       const perNight = room.rate + (g.extraBeds || 0) * 400;
       const saleAmt = perNight * nights;
+      const scD = scR2(hscShare(g, saleAmt)), saleNet = scR2(saleAmt - scD);   // Senior / PWD card on this stay: the sale is booked with the discount
       const unusedDeposit = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
-      const credit = Math.min(saleAmt, unusedDeposit);
-      const dueNow = saleAmt - credit;
+      const credit = Math.min(saleNet, unusedDeposit);
+      const dueNow = saleNet - credit;
       const validMethod = ['Cash', 'GCash', 'Card'].includes(opts.method);
       const paid = (dueNow <= 0.004) || (validMethod && (Number(opts.paidAmount) || 0) >= dueNow - 0.004);
       // The OS is the sale record, made now. An SI goes with it only if it is paid now; otherwise the SI comes at check-out as the A/R settlement.
@@ -10182,22 +10439,24 @@ const eynsPush = (() => {
       const siId = siNo ? `${osNo} / ${siNo}` : osNo;
       const items = [{ name: `${room.type} (${nights} Night/s)`, qty: nights, price: room.rate }];
       if (g.extraBeds > 0) items.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * nights, price: 400 });
+      if (scD > 0) items.push({ name: 'Less: Senior/PWD discount (20%)', qty: 1, price: -scD });
       const method = paid ? (validMethod ? opts.method : (['Cash', 'GCash', 'Card'].includes(g.depositMethod) ? g.depositMethod : 'Cash')) : 'Room Charge';
       const txRecord = {
         id: siId, osNumber: osNo, siNumber: siNo, date: today, time: getCurrentTimeStr(), source: 'Hotel', subType: opts.subType || 'Room Booking',
         salesClassification: siNo ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
         detail: `Room ${room.number} — ${g.name} (${nights}nt from ${opts.fromDate || today})`,
         items, roomRevenue: saleAmt, roomFoodRevenue: 0, foodSettled: 0, depositPaid: paid ? credit : 0,
-        grossAmount: saleAmt, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: saleAmt,
+        grossAmount: saleAmt, vatLess: 0, scDiscount: scD, discountAmount: scD, netAmount: saleNet,
         paymentMethod: method, refNumber: '', arAccount: '', arStatus: paid ? 'Paid' : 'Charged to Room',
         roomNumber: room.number, cashier: appState.cashier
       };
+      if (scD > 0) Object.assign(txRecord, hscMeta(hscPeople(g)), { discountReason: 'Senior/PWD 20%: ' + hscLabel(g) });
       appState.transactions.push(txRecord);
       appState.nextOsNumber += 1; appState.osHeld = false;
       g.roomSales = g.roomSales || [];
-      g.roomSales.push({ txId: siId, amount: saleAmt, nights, paid, from: opts.fromDate || today });
+      g.roomSales.push({ txId: siId, amount: saleAmt, disc: scD, nights, paid, from: opts.fromDate || today });
       g.billedRoom = (g.billedRoom || 0) + saleAmt;
-      if (paid) { g.paidRoom = (g.paidRoom || 0) + saleAmt; g.depositUsed = (g.depositUsed || 0) + credit; }
+      if (paid) { g.paidRoom = (g.paidRoom || 0) + saleNet; g.depositUsed = (g.depositUsed || 0) + credit; }
       const handed = Number(opts.paidAmount) || 0;
       const held = paid ? Math.round((handed - dueNow) * 100) / 100 : handed;
       if (held > 0.004 && validMethod) holdRoomPayment(room, held, opts.method, paid ? `Extra payment held, Room ${room.number}` : `Payment on account at booking, Room ${room.number}`);
@@ -10244,7 +10503,7 @@ const eynsPush = (() => {
       const g = room.guest;
       const unpaid = (g.roomSales || []).filter(x => !x.paid);
       if (!unpaid.length) { showToast('The room is already paid. There is nothing to settle.', 'warning'); return; }
-      const amount = unpaid.reduce((n, x) => n + x.amount, 0);
+      const amount = scR2(unpaid.reduce((n, x) => n + roomNetOf(x), 0));
       const credit = Math.min(amount, Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
       const due = Math.round((amount - credit) * 100) / 100;
       let method = '', bankRef = '';
@@ -10267,7 +10526,7 @@ const eynsPush = (() => {
         id: siId, siNumber: wantSi ? siId : '', osNumber: wantSi ? '' : osNo, date: getTodayDateStr(), time: getCurrentTimeStr(), source: 'Hotel',
         subType: 'Room Payment (A/R settlement)', salesClassification: wantSi ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
         detail: `Room ${room.number} — ${g.name} (room paid, still in-house)`,
-        items: unpaid.map(x => ({ name: `Room sale (${x.txId}): ${x.nights} night/s, now paid`, qty: 1, price: x.amount })),
+        items: unpaid.map(x => ({ name: `Room sale (${x.txId}): ${x.nights} night/s, now paid`, qty: 1, price: roomNetOf(x) })),
         roomRevenue: 0, roomFoodRevenue: 0, foodSettled: amount, depositPaid: credit, grossAmount: 0, vatLess: 0, scDiscount: 0, discountAmount: 0, netAmount: 0,
         paymentMethod: method, refNumber: bankRef, arAccount: '', arStatus: 'Paid', roomNumber: room.number, cashier: appState.cashier
       };
@@ -10305,7 +10564,8 @@ const eynsPush = (() => {
       const m = document.getElementById('extend-modal'); if (!m) return;
       const room = appState.rooms.find(r => r.number === _extRoom); if (!room || !room.guest) { closeExtendModal(); return; }
       const g = room.guest, n = _extN, perNight = room.rate + (g.extraBeds || 0) * 400, saleAmt = perNight * n;
-      const held = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)), credit = Math.min(saleAmt, held), dueNow = Math.round((saleAmt - credit) * 100) / 100;
+      const extSc = scR2(hscShare(g, saleAmt)), saleNet = scR2(saleAmt - extSc);
+      const held = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)), credit = Math.min(saleNet, held), dueNow = Math.round((saleNet - credit) * 100) / 100;
       const outNow = addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), outNew = addDaysStr(g.checkInDate || getTodayDateStr(), g.nights + n);
       const ovNow = room.status === 'Occupied' ? overstayInfo(g) : { fee: 0, hours: 0 }, ovAfter = overstayInfo(Object.assign({}, g, { nights: g.nights + n }));
       const rec = extendRecent(g), pay = (m.querySelector('input[name=ext-pay]:checked') || {}).value || (dueNow > 0.004 ? 'now' : 'room'), meth = (m.querySelector('#ext-method') || {}).value || 'Cash';
@@ -10327,6 +10587,7 @@ const eynsPush = (() => {
         </div>
         <div class="border border-stone-200 rounded-xl px-3 py-2">
           ${row(`${formatPHP(room.rate)}${g.extraBeds ? ' + ' + g.extraBeds + ' extra bed × ₱400' : ''} × ${n} night(s)`, formatPHP(saleAmt))}
+          ${extSc > 0 ? row('Less Senior / PWD discount (20%)', '-' + formatPHP(extSc)) : ''}
           ${credit > 0.004 ? row('Less money already held on the folio', '-' + formatPHP(credit)) : ''}
           ${row('Guest pays for the extra nights', formatPHP(dueNow), 1)}
           <p class="text-[11px] text-slate-500 mt-1">This becomes a new order slip dated today (a sale today).</p>
@@ -10348,7 +10609,8 @@ const eynsPush = (() => {
       if (!(n >= 1 && n <= 60)) { showToast('Enter a number of nights from 1 to 60.', 'warning'); return; }
       const rec = extendRecent(g); if (rec && !(m.querySelector('#ext-ack') || {}).checked) { showToast('This stay was just extended. Tick the box only if the guest really wants another extension.', 'warning'); return; }
       const saleAmt = (room.rate + (g.extraBeds || 0) * 400) * n;
-      const dueNow = saleAmt - Math.min(saleAmt, Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
+      const saleNetX = scR2(saleAmt - hscShare(g, saleAmt));
+      const dueNow = scR2(saleNetX - Math.min(saleNetX, Math.max(0, (g.deposit || 0) - (g.depositUsed || 0))));
       const payNow = dueNow > 0.004 && ((m.querySelector('input[name=ext-pay]:checked') || {}).value === 'now');
       const method = payNow ? ((m.querySelector('#ext-method') || {}).value || 'Cash') : '';
       _extendBusy = true;   // locked from the first tap; released only after the extension is saved
@@ -10394,9 +10656,13 @@ const eynsPush = (() => {
         const sl = sales[i]; const cut = Math.min(sl.nights, remaining); if (cut <= 0) continue;
         const cutAmt = cut * perNight;
         const tx = appState.transactions.find(t => t.id === sl.txId);
+        const oldDisc = Number(sl.disc) || 0;
         sl.nights -= cut; sl.amount = Math.max(0, sl.amount - cutAmt);
+        if (oldDisc > 0) sl.disc = scR2(hscShare(g, sl.amount));   // the Senior / PWD share shrinks with the nights
+        const cutNet = scR2(cutAmt - (oldDisc - (Number(sl.disc) || 0)));
         if (tx) {
-          tx.netAmount = tx.grossAmount = tx.roomRevenue = sl.amount;
+          tx.grossAmount = tx.roomRevenue = sl.amount; tx.netAmount = scR2(sl.amount - (Number(sl.disc) || 0));
+          if (oldDisc > 0) { tx.discountAmount = tx.scDiscount = Number(sl.disc) || 0; }
           tx.items = [{ name: `${room.type} (${sl.nights} Night/s)`, qty: sl.nights, price: room.rate }].concat(g.extraBeds > 0 ? [{ name: 'Extra Bed Add-on', qty: g.extraBeds * sl.nights, price: 400 }] : []);
           tx.detail = String(tx.detail || '').replace(/\((\d+)nt from/, `(${sl.nights}nt from`);
           tx.voidReason = `Adjusted (shortened stay, ${getCurrentTimeStr()}): ${reason}`;
@@ -10408,7 +10674,7 @@ const eynsPush = (() => {
           }
         }
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - cutAmt); reduced += cutAmt;
-        if (sl.paid) { g.paidRoom = Math.max(0, (g.paidRoom || 0) - cutAmt); refundPaid += cutAmt; }
+        if (sl.paid) { g.paidRoom = Math.max(0, (g.paidRoom || 0) - cutNet); refundPaid += cutNet; }
         remaining -= cut;
       }
       g.nights = newN;
@@ -10451,7 +10717,7 @@ const eynsPush = (() => {
       const arAccount = (document.getElementById('folio-ar-select')?.value || '').trim();
       if (pm === 'Charge / A/R' && !arAccount) {
         showToast('Select or create a Client Account for Charge check-out.', 'warning');
-        openClientAccountsModal();
+        openClientAccountsModal('', 'new');
         return;
       }
       if (pm === 'Charge / A/R' && (!listedClientOk(arAccount) || !ppNeed('pp-folio', arAccount))) return;
@@ -10473,11 +10739,11 @@ const eynsPush = (() => {
       const roomRevenue = Math.max(0, roomRevenueFull - (g.billedRoom || 0)); // room already sold at check-in / extension is not billed twice
       const depositLeft = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const roomFoodRevenue = (g.roomCharges || []).reduce((sum, c) => sum + c.amount, 0);
-      const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((sum, x) => sum + x.amount, 0);
+      const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((sum, x) => sum + roomNetOf(x), 0);
       // Room paid at check-in with the invoice promised for check-out: the one invoice at the end covers it too (paper only, no new sale, no new cash).
       const coverOn = wantSi && !!(document.getElementById('folio-cover-si') || {}).checked;
       const siLaterSales = coverOn ? uncoveredRoomOs(g).map(o => o.x) : [];
-      const siLaterTotal = siLaterSales.reduce((sum, x) => sum + x.amount, 0);
+      const siLaterTotal = siLaterSales.reduce((sum, x) => sum + roomNetOf(x), 0);
       const attachCoveringSi = si => siLaterSales.forEach(x => attachRoomSi(findTx(x.txId), si));
       // Food and room nights already recorded as sales are only SETTLED here. Older charges with no sale record are counted here.
       const foodSettled = (g.roomCharges || []).filter(c => c.txId).reduce((sum, c) => sum + c.amount, 0) + pendingRoom;
@@ -10531,7 +10797,7 @@ const eynsPush = (() => {
       }
       (g.roomSales || []).forEach(x => {
         if (x.paid) { if (!(wantSi && siLaterSales.includes(x))) folioItems.push({ name: `Room sold on ${x.txId} (${x.nights} night/s) — paid when booked`, qty: 1, price: 0 }); }
-        else folioItems.push({ name: `Room sale (${x.txId}): ${x.nights} night/s, charged to room`, qty: 1, price: x.amount });
+        else folioItems.push({ name: `Room sale (${x.txId}): ${x.nights} night/s, charged to room${x.disc > 0 ? ' (after Senior/PWD discount)' : ''}`, qty: 1, price: roomNetOf(x) });
       });
       (g.roomCharges || []).forEach(rc => {
         folioItems.push({ name: `Resto Charge (${rc.osNumber}): ${rc.itemsSummary}`, qty: 1, price: rc.amount });
@@ -10552,7 +10818,7 @@ const eynsPush = (() => {
         items: folioItems,
         roomRevenue: roomRevenue + overstayFee,
         roomFoodRevenue,
-        foodSettled: foodSettledNet,
+        foodSettled: scR2(foodSettledNet),
         depositPaid: depositLeft,
         grossAmount: grandTotal,
         vatLess: 0,
@@ -10568,6 +10834,8 @@ const eynsPush = (() => {
         cashier: appState.cashier
       };
       if (overstayFee > 0) { txRecord.overstayFee = overstayFee; txRecord.overstayHours = hb.ov.hours; }
+      { const scLine = scR2(hb.lines.filter(l => l.d && l.d.type === 'sc').reduce((a, l) => a + l.disc, 0));
+        if (scLine > 0 && hscPeople(g).length) { txRecord.scDiscount = scLine; Object.assign(txRecord, hscMeta(hscPeople(g))); } }
       if (discountTotal > 0) { txRecord.hotelDiscount = discountTotal; txRecord.discountReason = hb.lines.filter(l => l.disc > 0).map(l => `${l.label}: ${l.d.reason || ''}`).join('; '); txRecord.discountEarlier = discountOld; }
       const kRes = settleKeyDeposit(room, keyReturned);
       if (kRes.amount > 0) { txRecord.keyDeposit = kRes.amount; txRecord.keyRefunded = kRes.refunded; txRecord.keyMethod = g.keyMethod || 'Cash'; }
@@ -11635,11 +11903,12 @@ const eynsPush = (() => {
       let digitalSales = 0;
       let newArCharges = 0;
       let newEmpCharges = 0;
-      let arPaymentsToday = 0;
+      let arPaymentsToday = 0, arPayNotCash = 0;
 
       activeDayTx.forEach(t => {
         if (t.source === 'A/R Collection') {
           arPaymentsToday += t.netAmount;
+          if (t.paymentMethod && t.paymentMethod !== 'Cash') arPayNotCash += t.netAmount;   // check / bank payment: not cash in the drawer
         } else if (isSplitTx(t)) {
           cashSales += payAmt(t, 'Cash'); digitalSales += payAmt(t, m => m === 'GCash' || m === 'Card');
         } else if (t.paymentMethod === 'Cash') {
@@ -11673,7 +11942,7 @@ const eynsPush = (() => {
       document.getElementById('sum-tender-total').textContent = formatPHP(totalAccountedInflows);
 
       const mgmtInflowsTotal = dayCashBoxIn.reduce((s, c) => s + c.amount, 0);
-      const cashInFromOps = cashSales + arPaymentsToday + newCashCollections + keyCashNet;
+      const cashInFromOps = cashSales + (arPaymentsToday - arPayNotCash) + newCashCollections + keyCashNet;
       const drawerPurchasesOut = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
       const staffAdvancesOut = dayStaffAdv.reduce((s, d) => s + d.amount, 0);
       const mgmtCashOutTotal = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
@@ -13386,7 +13655,7 @@ const eynsPush = (() => {
         g.roomSales = g.roomSales.filter(x => x !== sale);
         g.saleVoided = true;   // remembered, so the room can still be released later when the last leftover transaction is voided
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - (Number(sale.amount) || 0));
-        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - (Number(sale.amount) || 0));
+        if (sale.paid) g.paidRoom = Math.max(0, (g.paidRoom || 0) - roomNetOf(sale));
         g.depositUsed = Math.max(0, (g.depositUsed || 0) - (Number(tx.depositPaid) || 0));
         if (g.roomSales.length) {   // another sale remains: this was an extension, so the stay gets shorter
           const n = Number(sale.nights) || 0;
@@ -13512,10 +13781,11 @@ const eynsPush = (() => {
       { const bm = siBlockMsg([tx.id]); if (bm) { showToast(bm.replace('Do this from the invoice', 'Receive the payment on the invoice'), 'warning'); return; } }
       const dueNow = arRemaining(tx);
 
-      showConfirmDialog(
-        `Record A/R Payment (${tx.id})`,
-        `Record ${formatPHP(dueNow)} Cash payment for "${tx.arAccount || tx.detail}" today? ${(Number(tx.arPaid) || 0) > 0 ? '(Remaining balance after earlier payments.)' : ''}`,
-        async () => {
+      askArPayMethod({
+        title: `Record A/R Payment (${tx.id})`,
+        text: `${formatPHP(dueNow)} from "${tx.arAccount || tx.detail}", received today. ${(Number(tx.arPaid) || 0) > 0 ? '(Remaining balance after earlier payments.)' : ''}`
+      }).then(async pm => {
+          if (!pm) return;
           const hadSi = !!(tx.laterSi && tx.laterSi.number);
           let siTag = '';
           if (hadSi) siTag = tx.laterSi.number;
@@ -13523,7 +13793,7 @@ const eynsPush = (() => {
           const today = getTodayDateStr();
           tx.arPaid = (Number(tx.arPaid) || 0) + dueNow;
           tx.arStatus = 'Paid';
-          tx.collectedMethod = 'Cash';
+          tx.collectedMethod = pm.label;
           tx.collectedDate = today;
           const payStamp = Date.now().toString(36).toUpperCase();
 
@@ -13535,19 +13805,20 @@ const eynsPush = (() => {
             source: 'A/R Collection',
             subType: 'A/R Payment',
             salesClassification: 'A/R Payment Received',
-            detail: `A/R Payment for ${tx.id} (${tx.arAccount || tx.detail})`,
+            detail: `A/R Payment for ${tx.id} (${tx.arAccount || tx.detail})${pm.ref ? ' - ' + pm.label + ' ' + pm.ref : ''}`,
             items: [{ name: `A/R Settlement (${tx.id})`, qty: 1, price: dueNow }],
             grossAmount: dueNow,
             vatLess: 0,
             scDiscount: 0,
             discountAmount: 0,
             netAmount: dueNow,
-            paymentMethod: 'Cash',
+            paymentMethod: pm.method,
+            payRef: pm.ref,
             cashier: appState.cashier
           };
 
           appState.transactions.push(colRecord);
-          if (tx.backEntry) backNotePay(tx, `PAY-${colRecord.id}`, today, dueNow, 'Cash', colRecord.id, true);
+          if (tx.backEntry) backNotePay(tx, `PAY-${colRecord.id}`, today, dueNow, pm.method, pm.ref || colRecord.id, true);
           saveAppState();
           pushToGoogleSheets('POS_Transactions', colRecord);
           pushToGoogleSheets('AR_Payment', {
@@ -13556,16 +13827,16 @@ const eynsPush = (() => {
             date: today,
             account_name: tx.arAccount || tx.detail || '',
             amount: dueNow,
-            method: 'Cash',
-            cr_number: colRecord.id
+            method: pm.method,
+            cr_number: colRecord.id,
+            notes: pm.ref ? pm.label + ' ' + pm.ref : ''
           });
           if (refreshModal && selectedClientAccountName) {
             inspectClientStatement(selectedClientAccountName);
           }
           renderSalesSummary();
-          showToast(`Recorded ${formatPHP(dueNow)} A/R Payment into Cash Box!`);
-        }
-      );
+          showToast(pm.method === 'Cash' ? `Recorded ${formatPHP(dueNow)} A/R Payment into Cash Box!` : `Recorded ${formatPHP(dueNow)} A/R Payment by ${pm.label} (${pm.ref}). Not in the cash drawer.`);
+      });
     }
 
     function saveDailySummaryToSheet() {
@@ -13578,11 +13849,12 @@ const eynsPush = (() => {
       const dayCollections = (appState.collections || []).filter(c => c.date === targetDate);
 
       let takeouts = 0, restoSI = 0, hotelSI = 0, arCol = 0, royaltySales = 0;
-      let gcash = 0, card = 0, newAr = 0, cashSales = 0;
+      let gcash = 0, card = 0, newAr = 0, cashSales = 0, arNotCash = 0;
 
       dayTx.forEach(t => {
         if (t.source === 'A/R Collection') {
           arCol += t.netAmount;
+          if (t.paymentMethod && t.paymentMethod !== 'Cash') arNotCash += t.netAmount;
         } else {
           if (hotelTierTx(t)) hotelSI += t.netAmount;
           else if (t.source === 'Royalty') royaltySales += t.netAmount;
@@ -13611,7 +13883,7 @@ const eynsPush = (() => {
       const mgmtOut = dayMgmtOut.reduce((s, m) => s + m.amount, 0);
       const drawerPurchases = dayPurchases.filter(c => c.source === 'Cash Drawer').reduce((s, c) => s + c.amount, 0);
 
-      const expected = openingFor(targetDate) + mgmtIn + cashSales + arCol + cashCol + bdK.keyIn - bdK.keyOut - drawerPurchases - mgmtOut;
+      const expected = openingFor(targetDate) + mgmtIn + cashSales + (arCol - arNotCash) + cashCol + bdK.keyIn - bdK.keyOut - drawerPurchases - mgmtOut;
       const actual = parseFloat(document.getElementById('actual-cash-input').value) || 0;
 
       pushToGoogleSheets('Daily_Sales_Summary', {
@@ -13622,7 +13894,7 @@ const eynsPush = (() => {
         hotel_sales: hotelSI,
         royalty_sales: royaltySales,
         ar_collections: arCol,
-        total_cash_in: cashSales + arCol + cashCol + mgmtIn + bdK.keyIn,
+        total_cash_in: cashSales + (arCol - arNotCash) + cashCol + mgmtIn + bdK.keyIn,
         spot_purchases: drawerPurchases,
         supplier_payouts: 0,
         overhead_cashout: mgmtOut,
@@ -13799,12 +14071,13 @@ const eynsPush = (() => {
       const roomRevenue = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
       const roomFoodRevenue = (g.roomCharges || []).reduce((sum, c) => sum + c.amount, 0);
       const hb = hotelBill(room);
-      const grandTotal = roomRevenue + roomFoodRevenue - (g.paidRoom || 0) + hb.ov.fee - hb.D;
+      const grandTotal = roomRevenue + roomFoodRevenue - (g.paidRoom || 0) - roomDiscOf(g) + hb.ov.fee - hb.D;
 
       const items = [{ name: `${room.type} (${g.nights} Night/s)`, qty: g.nights, price: room.rate }];
       if (g.extraBeds > 0) items.push({ name: 'Extra Bed Add-on', qty: g.extraBeds * g.nights, price: 400 });
       (g.roomCharges || []).forEach(rc => items.push({ name: `Resto Charge (${rc.osNumber})`, qty: 1, price: rc.amount }));
       if ((g.paidRoom || 0) > 0) items.push({ name: 'Less: room already paid', qty: 1, price: -(g.paidRoom || 0) });
+      if (roomDiscOf(g) > 0) items.push({ name: 'Less: Senior/PWD discount on room already sold', qty: 1, price: -roomDiscOf(g) });
       if (hb.ov.fee > 0) items.push({ name: `Overstay: ${hb.ov.hours} hr past 12 noon (${formatPHP(OVERSTAY_PER_HOUR)}/hr)`, qty: hb.ov.hours, price: OVERSTAY_PER_HOUR });
       hb.lines.filter(l => l.disc > 0).forEach(l => items.push({ name: `Less discount on ${l.label}: ${discountText(l.d)}`, qty: 1, price: -l.disc }));
 
@@ -13944,8 +14217,8 @@ const eynsPush = (() => {
       const arPays = all.filter(t => t.source === 'A/R Collection' && !t.voided).concat(
         all.filter(t => !t.voided && foodReceivedNow(t) > 0).map(t => ({ detail: 'Room paid after being charged (sale already counted) — ' + (t.detail || t.id), paymentMethod: t.paymentMethod, netAmount: foodReceivedNow(t) })));
       const arPayBlock = block('A/R payments', ['Particular', 'Cash', 'Gcash', 'Cheque'],
-        arPays.map(t => `<tr>${cell(escHtml(t.detail))}${cell(P(t.paymentMethod === 'Cash' ? t.netAmount : 0), true)}${cell(P(isDigital(t.paymentMethod) ? t.netAmount : 0), true)}${cell(P(t.paymentMethod === 'Cheque' ? t.netAmount : 0), true)}</tr>`),
-        ['Total', T(sum(arPays, t => t.paymentMethod === 'Cash' ? t.netAmount : 0)), T(sum(arPays, t => isDigital(t.paymentMethod) ? t.netAmount : 0)), T(sum(arPays, t => t.paymentMethod === 'Cheque' ? t.netAmount : 0))], 5);
+        arPays.map(t => `<tr>${cell(escHtml(t.detail))}${cell(P(t.paymentMethod === 'Cash' ? t.netAmount : 0), true)}${cell(P(isDigital(t.paymentMethod) ? t.netAmount : 0), true)}${cell(P(/^Che(ck|que)$/.test(t.paymentMethod || '') ? t.netAmount : 0), true)}</tr>`),
+        ['Total', T(sum(arPays, t => t.paymentMethod === 'Cash' ? t.netAmount : 0)), T(sum(arPays, t => isDigital(t.paymentMethod) ? t.netAmount : 0)), T(sum(arPays, t => /^Che(ck|que)$/.test(t.paymentMethod || '') ? t.netAmount : 0))], 5);
 
       // Charges: charged to employees
       const emp = all.filter(t => t.paymentMethod === 'Employee Charge' && !t.voided);
@@ -13962,8 +14235,8 @@ const eynsPush = (() => {
       // Collections: deposits and reservation fees
       const cols = cleanDayCollections((appState.collections || []).filter(c => c.date === targetDate));
       const colsBlock = block('Collections', ['Particular', 'Cash', 'Gcash', 'Cheque'],
-        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : /Key Deposit Refund|^Deposit Returned$/i.test(c.type || '') ? 'RETURNED to client' : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(c.method === 'Cheque' ? c.amount : 0), true)}</tr>`),
-        ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => c.method === 'Cheque' ? c.amount : 0))], 5);
+        cols.map(c => `<tr>${cell(escHtml(c.id) + ' ' + escHtml(c.clientName) + ' (' + (/^Collection Refund$/i.test(c.type || '') ? 'REFUND of ' + escHtml(String(c.id).replace(/^CV-/, '')) : /Key Deposit Refund|^Deposit Returned$/i.test(c.type || '') ? 'RETURNED to client' : escHtml(c.type || '') + (/^voided/i.test(c.status || '') ? ', VOIDED and refunded' : '')) + ')')}${cell(P(c.method === 'Cash' ? c.amount : 0), true)}${cell(P(isDigital(c.method) ? c.amount : 0), true)}${cell(P(/^Che(ck|que)$/.test(c.method || '') ? c.amount : 0), true)}</tr>`),
+        ['Total', T(sum(cols, c => c.method === 'Cash' ? c.amount : 0)), T(sum(cols, c => isDigital(c.method) ? c.amount : 0)), T(sum(cols, c => /^Che(ck|que)$/.test(c.method || '') ? c.amount : 0))], 5);
 
       // Cash advances to staff
       const adv = (appState.staffDeductions || []).filter(d => d.date === targetDate && String(d.type || '').includes('Cash Advance'));
