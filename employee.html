@@ -54,6 +54,8 @@
   .covok { background:#f0fdf4; border:1px solid #bbf7d0; color:#14532d; border-radius:10px; padding:7px 12px; margin:0 0 10px; font-size:13px; font-weight:600; }
   .covnote { color:#64748b; font-size:12.5px; margin:0 0 8px; }
   .roff { color:#b6bec7; font-size:12px; padding:3px 8px; cursor:pointer; }
+  .rchip[draggable=true] { cursor:grab; } .rchip.dragging { opacity:.35; }
+  .ros td.dropok { outline:2px dashed #0f9b8e; outline-offset:-3px; background:#e6f6f2 !important; } .ros td.dropno { outline:2px dashed #e11d48; outline-offset:-3px; }
   #progress { position:fixed; top:0; left:0; right:0; height:4px; z-index:90; overflow:hidden; background:rgba(16,185,129,.2); }
   #progress::after { content:""; position:absolute; top:0; bottom:0; width:35%; background:#10b981; border-radius:2px; animation:slide 1.1s ease-in-out infinite; }
   @keyframes slide { 0% { left:-35%; } 100% { left:100%; } }
@@ -328,6 +330,7 @@
 <div id="rq-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(480px,100%)"><div id="rq-body"></div></div></div>
 <div id="pin-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(440px,100%)"><div id="pin-body"></div></div></div>
 <div id="clk-modal" class="tm-back hidden" style="z-index:86"><div class="tm-box" style="width:min(520px,100%)"><div id="clk-body"></div></div></div>
+<div id="dd-modal" class="tm-back hidden"><div class="tm-box" style="width:min(520px,100%)"><div id="dd-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="offline-bar" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#be123c;color:#fff;padding:9px 14px;font-weight:700;text-align:center">No internet. What you type is kept on this computer. Saving, signing in and loading need a connection.</div>
@@ -1086,7 +1089,7 @@ function roleColors(roles) {
 }
 function renderRoster() {
   if (!rosStart) return;   // the Schedule tab has not been opened yet; it draws itself when it is
-  $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
+  ddWire(); $('ros-range').textContent = fmtRange(rosStart, addDays(rosStart, 6)); $('ros-date').value = rosStart; $('ros-view').value = rosView;
   const days = Array.from({ length: 7 }, (_, k) => addDays(rosStart, k)), today = localToday();
   const everyone = employees.filter(e => e.active).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const ROLES = [...new Set(everyone.map(roleOf))].sort((a, b) => (a === 'No role set') - (b === 'No role set') || a.localeCompare(b)), hasRoles = ROLES.some(r => r !== 'No role set'), RC = roleColors(ROLES);
@@ -1097,13 +1100,16 @@ function renderRoster() {
   const roleList = ROLES.filter(r => act.some(e => roleOf(e) === r));
   const TAG = { r: '', p: 'Prep', e: 'Event', s: 'Styling' }, short = x => shiftLabel(x).replace(' to ', '–') + (x.v && x.v !== 1 ? ' (' + x.v + ' day)' : '');
   const th = (d, n) => `<th class="day${d === today ? ' today' : ''}"><b>${dowS(d)} ${d.slice(8).replace(/^0/, '')}</b><div class="rsub">${n} on duty${d === today ? ' · today' : ''}</div>${DAYNOTES[d] ? `<div class="rsub" style="color:#C84A16;font-weight:700">${esc(DAYNOTES[d])}</div>` : ''}</th>`;
-  const td = (d, inner, extra) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}">${inner}</td>`;
+  const td = (d, inner, extra, attrs) => `<td class="${d === today ? 'today' : ''}" style="${extra || ''}"${attrs || ''}>${inner}</td>`;
+  const dragA = (e, d, x) => (x && x.c && !x.absent) ? ` draggable="true" data-drag="${esc(e.id)}|${d}"` : '';
+  const dropP = (e, d) => ` data-drop="${esc(JSON.stringify({ e: e.id, d }))}"`;
+  const dropS = (d, pr) => ` data-drop="${esc(JSON.stringify({ d, p: pr }))}"`;
   const open = (e, d) => `onclick="openChange('${e.id}','${d}')"`;
   // a chip takes its color from the person's role; the duty is a small tag (restaurant has none)
   const cstyle = (e, x) => hasRoles ? `style="background:${RC[roleOf(e)]}1f;border-left-color:${RC[roleOf(e)]}"` : '';
   const ctag = x => TAG[x.c] ? `<span class="rtag dt-${x.c}">${TAG[x.c]}</span>` : '';
   const ccls = (x) => 'rchip ' + (x.c || '') + (x.ch ? ' chg' : '');
-  const chip = (e, d, x) => `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}" ${cstyle(e, x)} ${open(e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(e.name)}${hasRoles && !grouped ? ` <span class="rrole">${esc(roleOf(e))}</span>` : ''}</span>${ctag(x)}</div>`;
+  const chip = (e, d, x) => `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}"${dragA(e, d, x)} ${cstyle(e, x)} ${open(e, d)} title="${esc(x.ch ? changeNote(x.ch) + ' (drag to move)' : 'Click to record an approved change. Drag to move it to another day or shift.')}"><span>${esc(e.name)}${hasRoles && !grouped ? ` <span class="rrole">${esc(roleOf(e))}</span>` : ''}</span>${ctag(x)}</div>`;
   const DORD = { r: 0, p: 1, e: 2, s: 3 };
   const eff = act.map(e => ({ e, d: days.map(d => effDay(e, d)) }));
   const onDuty = j => eff.filter(z => z.d[j].c).length;
@@ -1114,9 +1120,9 @@ function renderRoster() {
       const n = z.d.filter(x => x.c).length;
       return `<tr>${lead || ''}<td class="who"><b>${esc(z.e.name)}</b></td>` + days.map((d, j) => {
         const x = z.d[j];
-        if (x.absent) return td(d, `<div class="rchip abs" ${open(z.e, d)} title="${esc(changeNote(x.ch))}"><span>Absent</span><span class="rtag">${esc(x.ch.reason)}</span></div>`);
-        if (!x.c) return td(d, `<div class="roff" ${open(z.e, d)}>off</div>`);
-        return td(d, `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}" ${cstyle(z.e, x)} ${open(z.e, d)} title="${esc(x.ch ? changeNote(x.ch) : 'Click to record an approved change')}"><span>${esc(short(x))}</span>${ctag(x)}</div>`);
+        if (x.absent) return td(d, `<div class="rchip abs" ${open(z.e, d)} title="${esc(changeNote(x.ch))}"><span>Absent</span><span class="rtag">${esc(x.ch.reason)}</span></div>`, '', dropP(z.e, d));
+        if (!x.c) return td(d, `<div class="roff" ${open(z.e, d)}>off</div>`, '', dropP(z.e, d));
+        return td(d, `<div class="${ccls(x)}${hasRoles ? ' byrole' : ''}"${dragA(z.e, d, x)} ${cstyle(z.e, x)} ${open(z.e, d)} title="${esc(x.ch ? changeNote(x.ch) + ' (drag to move)' : 'Click to record an approved change. Drag to move it to another day, or to another person to cover.')}"><span>${esc(short(x))}</span>${ctag(x)}</div>`, '', dropP(z.e, d));
       }).join('') + `<td class="cnt"><b>${n}</b> <span class="rsub">day${n === 1 ? '' : 's'}</span></td></tr>`;
     };
     let body;
@@ -1134,10 +1140,10 @@ function renderRoster() {
     }
   } else {
     const map = {}, absent = days.map(() => []);
-    Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, cells: days.map(() => []) }; });
+    Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, proto: { s: k, st: '', en: '' }, cells: days.map(() => []) }; });
     eff.forEach(z => days.forEach((d, j) => {
       const x = z.d[j]; if (x.absent) { absent[j].push({ e: z.e, x }); return; } if (!x.c) return;
-      const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, e: (shiftOf(x, '') || { e: 0 }).e, cells: days.map(() => []) };
+      const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, e: (shiftOf(x, '') || { e: 0 }).e, proto: { s: x.s, st: x.st || '', en: x.en || '' }, cells: days.map(() => []) };
       map[lab].cells[j].push({ e: z.e, x, d });
     }));
     Object.values(map).forEach(r => r.cells.forEach(c => c.sort((a, b) => (grouped ? roleList.indexOf(roleOf(a.e)) - roleList.indexOf(roleOf(b.e)) : 0) || (DORD[a.x.c] - DORD[b.x.c]) || String(a.e.name).localeCompare(String(b.e.name)))));
@@ -1147,7 +1153,7 @@ function renderRoster() {
     bands.forEach(b => { b.key = b.t === 'Morning' ? 'am' : 'pm'; });
     const covCount = (b, r, j) => b.rs.reduce((a, rw) => a + rw.cells[j].filter(z => inRole(z.e, r)).length, 0);
     const bandRows = b => `<tr class="band"><td><b>${b.t}</b><div class="rsub">${b.sub}</div></td>${days.map((d, j) => `<td class="${d === today ? 'today' : ''}"><b>${b.rs.reduce((a, rw) => a + rw.cells[j].length, 0)}</b> <span class="rsub">on duty</span></td>`).join('')}</tr>` +
-      b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''))).join('') + '</tr>').join('') +
+      b.rs.map(r => `<tr><td class="shl"><b>${esc(r.label)}</b></td>` + r.cells.map((c, j) => td(days[j], c.map(z => chip(z.e, days[j], z.x)).join(''), '', dropS(days[j], r.proto))).join('') + '</tr>').join('') +
       `<tr class="covhead"><td colspan="8">Staff on this shift against what you need</td></tr>` +
       covRoles.map(r => {
         const need = NEED[b.key + '|' + r] || 0, c = RC[r] || '#64748b';
@@ -1164,7 +1170,7 @@ function renderRoster() {
     const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}"><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
     html = alert + `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bandHtml + abs + dutyRows + '</table>';
   }
-  $('ros-body').innerHTML = legend + html + `<p class="note" style="margin-top:8px">${hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. '}A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Roles come from the Position on the Employees tab.</p>`;
+  $('ros-body').innerHTML = legend + html + `<p class="note" style="margin-top:8px">${hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. '}A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change. Click a name or a day to record an absence or a change of shift. Drag a name to another day or shift to move it (you will be asked for the reason and who approved it). In the By person view, drag a name onto another person's day off to let them cover. Roles come from the Position on the Employees tab.</p>`;
 }
 function printRoster() { renderRoster(); $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0 0 6px">EYNS Hotel &amp; Restaurant: who is on duty, ${esc(fmtRange(rosStart, addDays(rosStart, 6)))}</h3>${$('ros-body').innerHTML}</div>`; window.print(); }
 
@@ -1218,6 +1224,67 @@ async function cancelChange(id) {
   } else { ch.status = 'Cancelled'; outQueue('chgx:' + id, 'sched_cancel', { id }, null); }
   closeChange(); TAB_AT.ros = Date.now(); renderRoster(); tmResync(dt, ch.empId);
   await settle('Cancelling the change…');
+}
+// ============================================================ drag and drop on the Schedule: move a duty to another day or shift, or hand it to someone else
+let DD = null, DRAG = null;
+function ddPlan(src, tgt) {
+  const [empId, date] = src.split('|'), e = employees.find(z => z.id === empId); if (!e) return { err: 'Employee not found.' };
+  const x = effDay(e, date); if (!x.c) return { err: 'That day is not a duty day.' };
+  const te = tgt.e ? employees.find(z => z.id === tgt.e) : e; if (!te) return { err: 'Employee not found.' };
+  const proto = tgt.p || { s: x.s, st: x.st || '', en: x.en || '' };
+  const base = { duty: x.c, v: x.v || 1 }, work = (emp, d, p) => ({ kind: 'work', empId: emp.id, date: d, duty: base.duty, shift: p.s, st: p.st || '', en: p.en || '', v: base.v });
+  const samePerson = te.id === e.id, label = d => dowS(d) + ' ' + fmtD(d);
+  if (samePerson && tgt.d === date) {
+    if ((tgt.p || null) == null || (proto.s === x.s && (proto.s !== 'c' || (proto.st === x.st && proto.en === x.en)))) return { err: 'It is already on that day and shift.' };
+    return { ops: [work(e, date, proto)], text: `${e.name} works <b>${esc(shiftLabel(proto))}</b> on ${label(date)} instead of ${esc(shiftLabel(x))}.`, reason: `Changed shift on ${label(date)}` };
+  }
+  const tx = effDay(te, tgt.d); if (tx.c) return { err: `${te.name} already works on ${label(tgt.d)}. Move that one first.` };
+  if (samePerson) return { ops: [{ kind: 'absent', empId: e.id, date, duty: '', shift: '', st: '', en: '', v: 1 }, work(e, tgt.d, proto)], text: `${e.name}: the duty on <b>${label(date)}</b> moves to <b>${label(tgt.d)}</b> (${esc(shiftLabel(proto))}).`, reason: `Moved from ${label(date)} to ${label(tgt.d)}` };
+  if (tgt.d !== date) return { err: 'To let someone else cover, drop it on their day off on the same date.' };
+  return { ops: [{ kind: 'absent', empId: e.id, date, duty: '', shift: '', st: '', en: '', v: 1 }, work(te, date, proto)], text: `${te.name} covers ${e.name} on <b>${label(date)}</b> (${esc(shiftLabel(proto))}). ${e.name} is off that day.`, reason: `${te.name} covers ${e.name}` };
+}
+function ddOpen(src, tgt) {
+  const pl = ddPlan(src, tgt); if (pl.err) { toast(pl.err, true); return; }
+  DD = Object.assign({}, pl, { reason: pl.reason, by: lsGet('eyns_emp_apprusername') || '' }); $('dd-modal').classList.remove('hidden'); ddRender();
+}
+function ddClose() { $('dd-modal').classList.add('hidden'); DD = null; }
+function ddRender() {
+  $('dd-body').innerHTML = `<div style="display:flex;gap:8px;align-items:center"><b style="font-size:16px">Move on the Schedule</b><span class="sp"></span><button class="btn" onclick="ddClose()">Cancel</button></div>
+    <p style="margin:8px 0">${DD.text}</p>
+    <label class="note">Reason</label><br><input id="dd-reason" style="width:100%" value="${esc(DD.reason)}" oninput="DD.reason=this.value">
+    <div style="margin-top:8px"><label class="note">Approved by (manager)</label><br><input id="dd-by" style="width:100%" placeholder="Name of the manager" value="${esc(DD.by)}" oninput="DD.by=this.value"></div>
+    <p style="margin-top:12px"><button class="btn pri" onclick="ddSave()">Save approved change</button></p>
+    <p class="note">It is saved as approved change(s) on the Schedule, like Click a name. You can cancel any of them there.</p>`;
+}
+async function ddSave() {
+  if (!DD) return; if (!DD.reason.trim()) { toast('Enter the reason.', true); return; } if (!DD.by.trim()) { toast('Enter who approved it.', true); return; }
+  const ops = DD.ops, reason = DD.reason.trim(), by = DD.by.trim(); lsSet('eyns_emp_apprusername', by); ddClose();
+  const stamp = Date.now().toString(36).toUpperCase(), touched = [];
+  ops.forEach((o, i) => {
+    const emp = employees.find(z => z.id === o.empId); if (!emp) return;
+    const id = 'SC-' + stamp + Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, '0') + i;
+    const d = { id, empId: o.empId, date: o.date, kind: o.kind, duty: o.duty, shift: o.shift, st: o.st, en: o.en, v: o.v, reason: reason + (o.kind === 'absent' ? ' (day off)' : ''), approvedBy: by };
+    const ch = Object.assign({}, d, { name: emp.name, status: 'Active' });
+    schedChanges.forEach(z => { if (z.status === 'Active' && z.empId === d.empId && z.date === d.date) { z.status = 'Replaced'; ch.replaces = z.id; } });
+    schedChanges.push(ch); outQueue('chg:' + id, 'sched_save', d, null); touched.push([d.date, d.empId]);
+  });
+  TAB_AT.ros = Date.now(); renderRoster(); touched.forEach(t => tmResync(t[0], t[1]));
+  await settle('Saving the schedule change…');
+}
+function ddWire() {
+  const box = $('ros-body'); if (!box || box._dd) return; box._dd = 1;
+  box.addEventListener('dragstart', ev => { const c = ev.target.closest && ev.target.closest('[data-drag]'); if (!c) return; DRAG = c.dataset.drag; c.classList.add('dragging'); try { ev.dataTransfer.setData('text/plain', DRAG); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {} });
+  box.addEventListener('dragend', () => { DRAG = null; box.querySelectorAll('.dragging').forEach(n => n.classList.remove('dragging')); box.querySelectorAll('.dropok,.dropno').forEach(n => n.classList.remove('dropok', 'dropno')); });
+  box.addEventListener('dragover', ev => {
+    const cell = ev.target.closest && ev.target.closest('[data-drop]'); if (!cell || !DRAG) return;
+    let t; try { t = JSON.parse(cell.dataset.drop); } catch (e) { return; }
+    const pl = ddPlan(DRAG, t); box.querySelectorAll('.dropok,.dropno').forEach(n => { if (n !== cell) n.classList.remove('dropok', 'dropno'); });
+    cell.classList.toggle('dropok', !pl.err); cell.classList.toggle('dropno', !!pl.err); ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';   // a refused drop still lands, so the reason can be shown
+  });
+  box.addEventListener('drop', ev => {
+    const cell = ev.target.closest && ev.target.closest('[data-drop]'); if (!cell || !DRAG) return; ev.preventDefault();
+    let t; try { t = JSON.parse(cell.dataset.drop); } catch (e) { return; } const src = DRAG; DRAG = null; box.querySelectorAll('.dropok,.dropno,.dragging').forEach(n => n.classList.remove('dropok', 'dropno', 'dragging')); ddOpen(src, t);
+  });
 }
 let TM = -1;
 const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + (r ? r + ' min' : (h ? '' : '0 min')); };
