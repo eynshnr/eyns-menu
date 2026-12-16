@@ -1976,7 +1976,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-153</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-155</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3762,7 +3762,7 @@ const eynsPush = (() => {
       }
     }
 
-    // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+    // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only, unless they ticked "Keep me signed in on this device". ----
     const eynsSso = (() => {
       const K = 'eyns_sso_v1';
       const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
@@ -3778,7 +3778,7 @@ const eynsPush = (() => {
           if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
           Object.assign(b, parts); const s = JSON.stringify(b);
           try { sessionStorage.setItem(K, s); } catch (e) {}
-          try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+          try { if (!b.keep && (b.role === 'owner' || b.role === 'manager')) localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
         },
         clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
       };
@@ -3901,7 +3901,8 @@ const eynsPush = (() => {
     let _idleT = null;
     function resetIdle() {
       clearTimeout(_idleT);
-      if (isOwnerRole() && authSession.get()) _idleT = setTimeout(() => { if (isOwnerRole() && authSession.get()) { showToast('Signed out after 5 minutes without use.', 'warning'); switchUser(); } }, 5 * 60 * 1000);
+      const kept = () => { try { const v = eynsSso.read(); return !!(v && v.keep); } catch (e) { return false; } };   // the owner ticked "Keep me signed in" on this device
+      if (isOwnerRole() && authSession.get() && !kept()) _idleT = setTimeout(() => { if (isOwnerRole() && authSession.get() && !kept()) { showToast('Signed out after 5 minutes without use.', 'warning'); switchUser(); } }, 5 * 60 * 1000);
     }
     ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
     setInterval(resetIdle, 60000);
@@ -11429,7 +11430,7 @@ const eynsPush = (() => {
                   ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">Reserved — bill to A/R</span>${colVoidable(c) ? `<button type="button" onclick="colVoid('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void</button>` : ''}`
                   : /^(voided|refunded)/i.test(c.status)
                     ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${c.status}</span>`
-                    : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>${roomPaymentVoidable(c) && isOwnerRole() ? `<button type="button" onclick="voidRoomPayment('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void / refund</button>` : ''}`
+                    : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>${keyReturnable(c) && isOwnerRole() ? `<button type="button" onclick="orphanKeyDeposit('${c.id}', true)" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Return key deposit</button>` : ''}${roomPaymentVoidable(c) && isOwnerRole() ? `<button type="button" onclick="voidRoomPayment('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void / refund</button>` : ''}`
             }
           </td>
         </tr>
@@ -13910,7 +13911,7 @@ const eynsPush = (() => {
         } else c.status = 'Kept (key not returned)';
         pushToGoogleSheets('Collections_Update', { collection_id: c.id, status: c.status });
         saveAppState(); try { renderSalesSummary(); renderCashOutTable(); } catch (e) {}
-        showToast(returned ? 'Key deposit returned.' : 'Key deposit marked as kept.'); openHeldDeposits();
+        showToast(returned ? 'Key deposit returned.' : 'Key deposit marked as kept.'); try { renderCollectionsTable(); } catch (e) {} { const hm = document.getElementById('held-dep-modal'); if (hm && !hm.classList.contains('hidden')) openHeldDeposits(); }
       });
     }
 
@@ -13935,13 +13936,19 @@ const eynsPush = (() => {
     // A key deposit still "kept" or "held" for such a stay is the guest's money: it goes back (refund entry), it is not the hotel's income.
     function hotelStayParts(t) { const m = /^Room (\S+) — (.+?) \((?:\d+nt|check-out)/.exec(String(t && t.detail || '')); return m ? { room: m[1], name: m[2] } : null; }
     function keyStayIsGone(c) {
+      const kept = /^Kept/i.test(c.status || '');   // "kept" is only ever set at check-out, so the guest is no longer the one in that room
       const m = /^(.*) \(Room (.+)\)$/.exec(String(c.clientName || '')); if (!m) return false;
       const name = m[1], rn = m[2];
       const rm = (appState.rooms || []).find(r => String(r.number) === String(rn));
-      if (rm && rm.guest && rm.guest.name === name) return false;   // still in the room: the folio owns it
+      if (!kept && rm && rm.guest && rm.guest.name === name) return false;   // still in the room: the folio owns it
       const mine = (appState.transactions || []).filter(t => t.source === 'Hotel' && (() => { const p = hotelStayParts(t); return p && String(p.room) === String(rn) && p.name === name; })());
       if (!mine.length) return false;                                   // nothing to tie it to: leave it for the owner to look at
       return mine.every(t => t.voided);
+    }
+    // A key deposit that can be handed back from the ledger: it is not held for a guest who is in a room now.
+    function keyReturnable(c) {
+      if (!c || c.type !== 'Hotel Key Deposit' || !/^(Held|Kept)/i.test(c.status || '')) return false;
+      return !(appState.rooms || []).some(r => r.guest && r.guest.keyColId === c.id);
     }
     function returnKeyOfVoidedStay(tx) {
       const p = hotelStayParts(tx); if (!p) return '';
