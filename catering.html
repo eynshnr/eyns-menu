@@ -3388,12 +3388,26 @@
         return o && Number.isFinite(Number(o.total)) && Number(o.total) >= 0 ? o : null;
       };
 
+      // Anna's price on a single item (a dish, a service or a room). Not for Multi-Events (those use one price per meal) and not for packed meals.
+      const lineGroups = useMemo(() => {
+        if (bookingCategory === 'seminar') return [];
+        const r2 = v => Math.round((Number(v) || 0) * 100) / 100, out = [];
+        if (bookingCategory !== 'packed_meals') computedMenuSummary.lines.forEach(l => out.push({ key: `L__m__${l.key}`, sec: '0__Menu', day: 0, label: l.name, list: r2(l.lineTotal), isLine: true }));
+        computedServiceLines.forEach(l => out.push({ key: `L__s__${l.key}`, sec: '0__Services', day: 0, label: l.name, list: r2(l.lineTotal), isLine: true }));
+        selectedRoomsList.forEach(r => { if (r.total > 0) out.push({ key: `L__r__${r.id}`, sec: '0__Rooms', day: 0, label: `Room ${r.roomNo}`, list: r2(r.total), isLine: true }); });
+        return out.filter(x => Math.abs(x.list) > 0.004);
+      }, [bookingCategory, computedMenuSummary, computedServiceLines, selectedRoomsList]);
+      // a price on a whole section wins; item prices inside a section that has its own price are ignored
+      const effLines = useMemo(() => lineGroups.filter(g => slotSpecialOf(g.key) && !slotSpecialOf(g.sec)), [lineGroups, specialSlots]);
+      const lineSpecial = key => { const o = slotSpecialOf(key); if (!o) return null; const g = lineGroups.find(x => x.key === key); return g && !slotSpecialOf(g.sec) && Math.abs(Number(o.total) - g.list) > 0.004 ? o : null; };
+
       const totals = useMemo(() => {
         const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
         const foodSubtotal = bookingCategory === 'packed_meals' ? computedPackedMealsSummary.totalAmount : computedMenuSummary.netMenuTotal;
         const baseSubtotal = packageBreakdown.total + foodSubtotal + servicesSubtotal + roomsSubtotal;
-        const slotAdj = r2(slotGroups.reduce((a, g) => { const o = slotSpecialOf(g.key); return o ? a + (Number(o.total) - g.list) : a; }, 0));
-        const slotCount = slotGroups.filter(g => slotSpecialOf(g.key) && Math.abs(Number(slotSpecialOf(g.key).total) - g.list) > 0.004).length;
+        const allSp = slotGroups.concat(effLines);
+        const slotAdj = r2(allSp.reduce((a, g) => { const o = slotSpecialOf(g.key); return o ? a + (Number(o.total) - g.list) : a; }, 0));
+        const slotCount = allSp.filter(g => slotSpecialOf(g.key) && Math.abs(Number(slotSpecialOf(g.key).total) - g.list) > 0.004).length;
         const subtotal = baseSubtotal + slotAdj;
         const discount = Math.max(0, Number(discountAmount) || 0);
         const deposit = bookingCategory === 'rental' ? Math.max(0, Number(securityDeposit) || 0) : 0;
@@ -3440,7 +3454,7 @@
       }, [
         packageBreakdown, bookingCategory, computedPackedMealsSummary, computedMenuSummary,
         servicesSubtotal, roomsSubtotal, discountAmount, taxRatePercent,
-        securityDeposit, securityDepositMode, payments, specialPrice, specialSlots, slotGroups
+        securityDeposit, securityDepositMode, payments, specialPrice, specialSlots, slotGroups, effLines
       ]);
 
       const todayIsoDate = useMemo(() => localIsoDate(), []);
@@ -3924,7 +3938,7 @@
       const specialReasonText = () => {
         const parts = [];
         if (specialPrice && totals.specialAdj) parts.push(String(specialPrice.reason || ''));
-        slotGroups.forEach(g => { const o = slotSpecialOf(g.key); if (o && Math.abs(Number(o.total) - g.list) > 0.004) parts.push(`${g.label}: ${String(o.reason || '')}`); });
+        slotGroups.concat(effLines).forEach(g => { const o = slotSpecialOf(g.key); if (o && Math.abs(Number(o.total) - g.list) > 0.004) parts.push(`${g.label}: ${String(o.reason || '')}`); });
         return parts.filter(Boolean).join(' | ');
       };
       const buildPostBreakdown = total => {
@@ -3948,7 +3962,7 @@
           if (r.kind === 'prep') L.push({ name: `Prep room ${r.roomNo}, ${r.nights} night(s) from ${r.checkIn} (included in the package)`, qty: 1, price: 0 });
           else add(`Hotel room ${r.roomNo} (${r.type}), ${r.nights} night(s) from ${r.checkIn}`, r.nights, r.rate);
         });
-        slotGroups.forEach(g => { const o = slotSpecialOf(g.key); if (o) add(`Anna's Special Price · ${g.label}`, 1, r2(Number(o.total) - g.list)); });
+        slotGroups.concat(effLines).forEach(g => { const o = slotSpecialOf(g.key); if (o) add(`Anna's Special Price · ${g.label}`, 1, r2(Number(o.total) - g.list)); });
         add('Discount', 1, -(totals.discount || 0));
         add(`Tax (${Number(taxRatePercent) || 0}%)`, 1, totals.taxAmount || 0);
         if (totals.specialAdj) add("Anna's Special Price", 1, totals.specialAdj);
@@ -4079,6 +4093,8 @@
         if (eventPosting) { showToast('This event is already billed. Void the billing first, then change the price.'); return; }
         if (eventClose) { showToast('This event is closed.'); return; }
         if (!(await ownerCode(`Anna's Special Price on ${docNumber}, ${g.label}`, docNumber, authInfo.authRequired && myRole !== 'owner'))) return;
+        if (!remove && g.isLine && slotSpecialOf(g.sec)) { showToast('The whole part this item is in already has a special price. Remove that one first.'); return; }
+        if (!remove && !g.isLine && bookingCategory !== 'seminar' && lineGroups.some(l => l.sec === g.key && slotSpecialOf(l.key))) { showToast('Some items in this part already have their own special price. Remove those first.'); return; }
         const cur = slotSpecialOf(g.key);
         const next = { ...(specialSlots || {}) };
         let text = '';
@@ -4088,9 +4104,9 @@
         } else {
           const v = await askForm({
             title: "Anna's Special Price", cancelable: true, submit: 'Apply',
-            note: `${g.label}: the items add up to ${formatCurrency(g.list)}. Type the price for this ${slotUnit} only. The other ${slotUnit}s keep their own prices.`,
+            note: g.isLine ? `${g.label}: this item adds up to ${formatCurrency(g.list)}. Type the price for this item only. Everything else keeps its price.` : `${g.label}: the items add up to ${formatCurrency(g.list)}. Type the price for this ${bookingCategory === 'seminar' ? 'event' : 'part'} only. The other ${bookingCategory === 'seminar' ? 'events' : 'parts'} keep their own prices.`,
             fields: [
-              { key: 'total', label: `Price for ${g.label} (₱)`, type: 'text', value: String(cur ? cur.total : g.list) },
+              { key: 'total', label: g.isLine ? `Price for ${g.label} (₱), whole line` : `Price for ${g.label} (₱)`, type: 'text', value: String(cur ? cur.total : g.list) },
               { key: 'reason', label: 'Why (kept in the history, not printed)', type: 'text', value: cur ? cur.reason : '' }
             ]
           });
@@ -4117,7 +4133,7 @@
         setSpecialSlots({ ...(specialSlots || {}), [g.key]: { ...cur, hide: !!on } });
       };
       // The same panel in Pricing & Terms and in the Billing tab. Multi-Events: one row per event. Everything else: one agreed total.
-      const slotUnit = bookingCategory === 'seminar' ? 'event' : 'section';
+      const slotUnit = bookingCategory === 'seminar' ? 'event' : 'special price';
       const renderAnnaPanel = testId => (
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5" data-testid={testId}>
           <div className="flex items-center justify-between gap-2">
@@ -4128,7 +4144,7 @@
           </div>
           {bookingCategory === 'seminar' || slotGroups.length > 0 ? (
             <div className="space-y-1">
-              <div className="text-[11px] text-amber-900/85">{bookingCategory === 'seminar' ? "Pick the event (meal slot) that has a special price. Its price replaces that event's subtotal. The other events are not touched." : "Set a special price on one part of the quote (package, menu, services or rooms). It replaces that part's subtotal. The other parts are not touched. Or set one agreed total for the whole quote below."}</div>
+              <div className="text-[11px] text-amber-900/85">{bookingCategory === 'seminar' ? "Pick the event (meal slot) that has a special price. Its price replaces that event's subtotal. The other events are not touched." : "Set a special price on a whole part of the quote (package, menu, services or rooms), or open a part and set one on a single item. The price you type replaces what that part or item adds up to. Everything else keeps its price. Or set one agreed total for the whole quote below."}</div>
               {slotGroups.length === 0 && <div className="text-[11px] text-amber-900/70">Add meals or services first.</div>}
               {slotGroups.map((g, gi) => {
                 const o = slotSpecialOf(g.key);
@@ -4149,12 +4165,37 @@
                     {o && bookingCategory === 'seminar' && <label className="flex items-center gap-1 font-bold text-amber-950 cursor-pointer" data-testid="slot-hide"><input type="checkbox" checked={!!o.hide} onChange={e => handleToggleSlotHide(g, e.target.checked)} />Show only this price on the SOA</label>}
                     {stale && <span className="font-bold text-red-700">Items changed (were {formatCurrency(o.listAtSet)}). Check the price.</span>}
                   </div>
+                  {bookingCategory !== 'seminar' && (() => {
+                    const ls = lineGroups.filter(l => l.sec === g.key);
+                    if (ls.length === 0) return null;
+                    const nSet = ls.filter(l => slotSpecialOf(l.key)).length;
+                    return (
+                      <details className="pl-6 pb-1 text-[11px]" open={nSet > 0} data-lines={g.key}>
+                        <summary className="cursor-pointer font-bold text-amber-950">Price one item only ({ls.length} item{ls.length === 1 ? '' : 's'}{nSet > 0 ? `, ${nSet} with a special price` : ''})</summary>
+                        {o && <div className="py-0.5 text-amber-900/80">This whole part has its own price above. Remove it to set prices on single items.</div>}
+                        {ls.map(l => {
+                          const lo = slotSpecialOf(l.key), lstale = lo && Math.abs((Number(lo.listAtSet) || 0) - l.list) > 0.005;
+                          return (
+                            <div key={l.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-0.5 border-t border-amber-100" data-slot={l.key}>
+                              <span className="min-w-[10rem] font-semibold text-amber-950">{l.label}</span>
+                              {lo ? (
+                                <span className="text-amber-950"><span className="line-through opacity-70">{formatCurrency(l.list)}</span> → <span className="font-mono font-extrabold">{formatCurrency(lo.total)}</span> <span className="font-extrabold">{Number(lo.total) < l.list ? `discount ${formatCurrency(l.list - Number(lo.total))}` : `added ${formatCurrency(Number(lo.total) - l.list)}`}</span> <span className="opacity-70">({lo.reason})</span></span>
+                              ) : <span className="font-mono text-amber-900/80">{formatCurrency(l.list)}</span>}
+                              {!o && <button type="button" onClick={() => handleSetSlotPrice(l, false)} className="font-extrabold underline text-amber-950">{lo ? 'Change' : 'Set price'}</button>}
+                              {lo && <button type="button" onClick={() => handleSetSlotPrice(l, true)} className="font-bold underline text-red-700">Remove</button>}
+                              {lstale && <span className="font-bold text-red-700">Item changed (was {formatCurrency(lo.listAtSet)}). Check the price.</span>}
+                            </div>
+                          );
+                        })}
+                      </details>
+                    );
+                  })()}
                   </React.Fragment>
                 );
               })}
             </div>
           ) : null}
-          {slotGroups.length > 0 && <div className="pt-1.5 mt-1 border-t-2 border-amber-300 text-[11px] font-extrabold text-amber-950">Agreed total for the whole quote <span className="font-normal">(instead of adding the {slotUnit}s up)</span></div>}
+          {slotGroups.length > 0 && <div className="pt-1.5 mt-1 border-t-2 border-amber-300 text-[11px] font-extrabold text-amber-950">Agreed total for the whole quote <span className="font-normal">(instead of adding the {bookingCategory === 'seminar' ? 'events' : 'items'} up)</span></div>}
           {(
             <>
               <div className="text-[11px] text-amber-900/85">
@@ -5093,7 +5134,7 @@
           );
         }
         if (totals.discount > 0) lines.push(`• Less ${discountLabel}: -${formatCurrency(totals.discount)}`);
-        if (totals.slotCount > 0) lines.push(`• ★ ${totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price (${totals.slotCount} ${bookingCategory === 'seminar' ? 'event' : 'section'}${totals.slotCount === 1 ? '' : 's'}): ${formatCurrency(Math.abs(totals.slotAdj))}`);
+        if (totals.slotCount > 0) lines.push(`• ★ ${totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price (${totals.slotCount} ${bookingCategory === 'seminar' ? 'event' : 'special price'}${totals.slotCount === 1 ? '' : 's'}): ${formatCurrency(Math.abs(totals.slotAdj))}`);
         if (totals.specialAdj !== 0) lines.push(`• ★ Anna's Special Price: ${totals.specialAdj < 0 ? '-' : '+'}${formatCurrency(Math.abs(totals.specialAdj))}`);
         if (totals.deposit > 0) {
           if (totals.depositMode === 'deduct') {
@@ -8379,7 +8420,7 @@
                                   {line.effectivePax} pax{line.activeDays > 1 ? ` × ${line.activeDays}d` : ''}
                                 </td>
                                 <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                                <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold">{(() => { const o = lineSpecial(`L__m__${line.key}`); return o ? <><span className="line-through opacity-60 font-normal mr-1">{formatCurrency(line.lineTotal)}</span>★ {formatCurrency(o.total)}</> : formatCurrency(line.lineTotal); })()}</td>
                               </tr>
                             ))}
 
@@ -8413,7 +8454,7 @@
                                     : line.qty}
                                 </td>
                                 <td className="py-2 px-3 text-right font-mono">{formatCurrency(line.price)}</td>
-                                <td className="py-2 px-3 text-right font-mono font-bold">{formatCurrency(line.lineTotal)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold">{(() => { const o = lineSpecial(`L__s__${line.key}`); return o ? <><span className="line-through opacity-60 font-normal mr-1">{formatCurrency(line.lineTotal)}</span>★ {formatCurrency(o.total)}</> : formatCurrency(line.lineTotal); })()}</td>
                               </tr>
                             </React.Fragment>
                           ))}
@@ -8440,7 +8481,7 @@
                                 </td>
                                 <td className="py-2 px-3 text-right font-mono align-top">{room.nights} nt(s)</td>
                                 <td className="py-2 px-3 text-right font-mono align-top">{formatCurrency(room.rate)}</td>
-                                <td className="py-2 px-3 text-right font-mono font-bold align-top">{formatCurrency(room.total)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold align-top">{(() => { const o = lineSpecial(`L__r__${room.id}`); return o ? <><span className="line-through opacity-60 font-normal mr-1">{formatCurrency(room.total)}</span>★ {formatCurrency(o.total)}</> : formatCurrency(room.total); })()}</td>
                               </tr>
                             </React.Fragment>
                           ))}
@@ -8494,10 +8535,10 @@
                         <div className="col-span-5 space-y-1.5 text-xs bg-cream-50 p-3.5 rounded-xl border border-cream-200">
                           {!lumpOn && (<>
                           <div className="flex justify-between"><span>Subtotal:</span><span className="font-mono font-bold">{formatCurrency(bookingCategory === 'seminar' ? totals.subtotal : totals.subtotal - totals.slotAdj)}</span></div>
-                          {bookingCategory !== 'seminar' && totals.slotCount > 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ {totals.slotAdj < 0 ? "You save with Anna's Special Price" : "Added by Anna's Special Price"} ({totals.slotCount} section{totals.slotCount === 1 ? '' : 's'}):</span><span className="font-mono">{totals.slotAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.slotAdj))}</span></div>}
+                          {bookingCategory !== 'seminar' && totals.slotCount > 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ {totals.slotAdj < 0 ? "You save with Anna's Special Price" : "Added by Anna's Special Price"} ({totals.slotCount} special price{totals.slotCount === 1 ? '' : 's'}):</span><span className="font-mono">{totals.slotAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.slotAdj))}</span></div>}
                           {totals.discount > 0 && <div className="flex justify-between text-emerald-700"><span>{discountLabel}:</span><span className="font-mono font-bold">−{formatCurrency(totals.discount)}</span></div>}
                           {totals.taxAmount > 0 && <div className="flex justify-between"><span>VAT ({taxRatePercent}%):</span><span className="font-mono font-bold">{formatCurrency(totals.taxAmount)}</span></div>}
-                          {totals.slotCount > 0 && bookingCategory === 'seminar' && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ {totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price ({totals.slotCount} {bookingCategory === 'seminar' ? 'event' : 'section'}{totals.slotCount === 1 ? '' : 's'}):</span><span className="font-mono">{formatCurrency(Math.abs(totals.slotAdj))}</span></div>}
+                          {totals.slotCount > 0 && bookingCategory === 'seminar' && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>★ {totals.slotAdj < 0 ? 'You save with' : 'Added by'} Anna's Special Price ({totals.slotCount} {bookingCategory === 'seminar' ? 'event' : 'special price'}{totals.slotCount === 1 ? '' : 's'}):</span><span className="font-mono">{formatCurrency(Math.abs(totals.slotAdj))}</span></div>}
                           {totals.specialAdj !== 0 && <div className="flex justify-between items-center px-2 py-1 -mx-2 rounded bg-amber-100 border border-amber-400 text-amber-950 font-extrabold"><span>{totals.specialAdj < 0 ? "★ You save with Anna's Special Price:" : "★ Anna's Special Price:"}</span><span className="font-mono">{totals.specialAdj < 0 ? '−' : '+'}{formatCurrency(Math.abs(totals.specialAdj))}</span></div>}
                           </>)}
                           {bookingCategory === 'rental' && totals.deposit > 0 && totals.depositMode === 'deduct' && (
