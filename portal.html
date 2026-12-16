@@ -87,6 +87,19 @@
   .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--cacao); color:#fff; padding:11px 16px; border-radius:12px; z-index:60; max-width:90vw; font-weight:600; }
   .toast.bad { background:var(--bad); }
   .fab { position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:15; box-shadow:0 6px 18px rgba(31,100,68,.35); }
+  .bv { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .bv h4 { margin:0; font-size:17px; } .bv .meta { color:var(--cacao2); font-size:14px; margin-top:3px; }
+  .bv details { margin-top:10px; border:1px solid var(--line); border-radius:12px; padding:8px 12px; background:#FAFBF8; } .bv summary { font-weight:700; cursor:pointer; min-height:28px; }
+  .bv ul { margin:6px 0 2px; padding-left:18px; font-size:14px; } .bv li { margin:2px 0; }
+  .bt { margin-top:14px; border-top:2px solid var(--butter); padding-top:12px; }
+  .bt h5 { margin:0 0 6px; font-size:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .bn { background:var(--waitbg); border-radius:10px; padding:9px 11px; font-size:14px; margin:6px 0 8px; white-space:pre-wrap; }
+  .bh { font-weight:800; font-size:13px; margin:12px 0 4px; color:var(--cacao2); }
+  .br { display:grid; gap:6px; margin-bottom:6px; align-items:center; } .br.c3 { grid-template-columns:1fr 1.3fr 76px 40px; } .br.c2 { grid-template-columns:1fr 64px 40px; } .br.ck { grid-template-columns:28px 1fr 40px; } .br textarea { min-height:46px; resize:none; }
+  .br input[type=text] { min-height:42px; padding:8px 10px; } .br input[type=checkbox] { width:22px; height:22px; accent-color:var(--paprika); }
+  .br .x { background:none; border:0; color:var(--bad); font-size:20px; min-height:40px; cursor:pointer; }
+  .bd { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; } .bd .btn { flex:1; min-width:140px; margin:0; }
+  .ro { font-size:14px; } .ro td { padding:3px 8px 3px 0; vertical-align:top; }
   @media (prefers-reduced-motion:no-preference) { .sheet { animation:up .18s ease-out; } @keyframes up { from { transform:translateY(16px); opacity:.6; } } }
 </style>
 </head>
@@ -103,18 +116,21 @@
     <label class="f" for="lg-name">Username</label><input type="text" id="lg-name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="For example: ana">
     <label class="f" for="lg-pin">PIN</label><input type="password" id="lg-pin" inputmode="numeric" autocomplete="current-password" placeholder="4 to 8 digits" onkeydown="if(event.key==='Enter')signIn()">
     <div class="err" id="lg-err" role="alert"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:500;font-size:13px;cursor:pointer"><input type="checkbox" id="lg-keep" checked style="width:20px;height:20px;margin-top:1px;flex:none;accent-color:var(--paprika)"> Keep me signed in on this phone until I sign out. Untick on a shared phone.</label>
     <button class="btn full" id="lg-btn" onclick="signIn()">Sign in</button>
     <p class="note" style="margin:14px 0 0">No username or PIN yet, or forgot it? Ask the office. They can set them for you.</p>
   </section>
 
   <section id="v-app" class="hidden">
+    <div id="push-banner" class="warn hidden" style="margin:0 0 12px;font-weight:500"></div>
     <p class="hello" id="hello"></p><div class="note" id="sub"></div>
-    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-time" onclick="tab('time')">My time</button><button id="t-req" onclick="tab('req')">My requests</button></div>
+    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-time" onclick="tab('time')">My time</button><button id="t-req" onclick="tab('req')">My requests</button><button id="t-beo" class="hidden" onclick="tab('beo')">My events</button></div>
     <div id="p-sch"></div>
     <div id="p-team" class="hidden"></div>
     <div id="p-time" class="hidden"></div>
     <div id="p-req" class="hidden"></div>
-    <button class="btn fab" onclick="openReq('')">Request a change</button>
+    <div id="p-beo" class="hidden"></div>
+    <button class="btn fab" id="fab" onclick="openReq('')">Request a change</button>
   </section>
 </main>
 <div id="sheet" class="sheet-back hidden" onclick="if(event.target===this)closeReq()"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title" id="sheet-body"></div></div>
@@ -125,7 +141,7 @@
 const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+// ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only, unless they ticked "Keep me signed in on this device". ----
 const eynsSso = (() => {
   const K = 'eyns_sso_v1';
   const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
@@ -141,7 +157,7 @@ const eynsSso = (() => {
       if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
       Object.assign(b, parts); const s = JSON.stringify(b);
       try { sessionStorage.setItem(K, s); } catch (e) {}
-      try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      try { if (!b.keep && (b.role === 'owner' || b.role === 'manager')) localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
     },
     clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
   };
@@ -176,7 +192,7 @@ function waitOn(text) {
   WAIT_T2 = setTimeout(() => { $('wait-s').textContent = 'This is taking longer than usual. Check your internet. Nothing is lost.'; }, 20000);
 }
 function waitEnd() { WAIT_N = Math.max(0, WAIT_N - 1); if (!WAIT_N) { clearTimeout(WAIT_T1); clearTimeout(WAIT_T2); $('wait').classList.add('hidden'); } }
-const WAIT_TEXT = { portal_login: 'Signing you in…', portal_request: 'Sending your request…', portal_cancel: 'Cancelling your request…' };
+const WAIT_TEXT = { portal_beo_save: 'Saving…', portal_login: 'Signing you in…', portal_request: 'Sending your request…', portal_cancel: 'Cancelling your request…' };
 function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), bad ? 5200 : 2800); }
 async function call(action, data) {
   waitOn(WAIT_TEXT[action]);
@@ -226,11 +242,11 @@ const eynsPush = (() => {
     /** 'unsupported' | 'blocked' | 'on' | 'off' */
     state(app) { if (!supported()) return 'unsupported'; if (Notification.permission === 'denied') return 'blocked'; return mine(app) && Notification.permission === 'granted' ? 'on' : 'off'; },
     /** Must be called from a tap or click: the browser only asks for permission after a person's action. */
-    async enable(app, api, post) {
+    async enable(app, api, post, quiet) {
       if (!supported()) throw new Error(/iPhone|iPad/.test(navigator.userAgent || '') ? 'On an iPhone or iPad, open this page from the Home Screen icon first (Share, then Add to Home Screen), then turn notifications on.' : 'This browser cannot show notifications.');
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in the browser or phone settings, then try again.');
-      return subscribeNow(app, api, post, true);
+      return subscribeNow(app, api, post, !quiet);
     },
     async disable(app, post) {
       const m = mine(app); try { localStorage.removeItem(key(app)); } catch (e) {}
@@ -251,7 +267,22 @@ const pushPost = async (kind, data) => {
   try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: { subscribe: 'portal_push_subscribe', unsubscribe: 'portal_push_unsubscribe', test: 'portal_push_test' }[kind], token: TOKEN, data: data || {} }) }); return await r.json(); }
   catch (e) { return { ok: false, error: 'No internet. Check your connection and try again.' }; }
 };
-function syncPushBtn() { const b = $('push-btn'); if (!b) return; const st = eynsPush.state('portal'); b.textContent = st === 'on' ? 'Notifications: on' : st === 'blocked' ? 'Notifications blocked' : 'Turn on notifications'; }
+const isIos = () => /iPhone|iPad/.test(navigator.userAgent || '');
+const isHomeApp = () => { try { return !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; } };
+function syncPushBtn() {
+  const b = $('push-btn'); if (!b) return; const st = eynsPush.state('portal'); b.textContent = st === 'on' ? 'Notifications: on' : st === 'blocked' ? 'Notifications blocked' : 'Turn on notifications';
+  const box = $('push-banner'); if (!box) return; let h = '';
+  if (st === 'off') h = '<b>Get your call times on this phone.</b> Turn on notifications once and the office can reach you for events and schedule answers. <button class="btn sm" onclick="pushToggleUi()">Turn on</button>';
+  else if (st === 'blocked') h = '<b>Notifications are blocked.</b> You will miss call times. Allow notifications for this site in your phone or browser settings, then reopen this page.';
+  else if (st === 'unsupported' && isIos() && !isHomeApp()) h = '<b>To get notifications on an iPhone:</b> tap Share, then Add to Home Screen. Open EYNS from that icon and sign in there.';
+  box.innerHTML = h; box.classList.toggle('hidden', !h);
+}
+/** Once the person has allowed notifications on this device, every later sign-in switches them on again by itself (no tap needed). The browser only asks for permission the first time, and only a person can answer it. */
+let AUTOPUSH = false;
+async function autoPush() {
+  if (AUTOPUSH || !TOKEN || !eynsPush.supported() || Notification.permission !== 'granted' || eynsPush.state('portal') === 'on') { syncPushBtn(); return; }
+  AUTOPUSH = true; try { await eynsPush.enable('portal', API, pushPost, true); } catch (e) {} AUTOPUSH = false; syncPushBtn();
+}
 async function pushToggleUi() {
   const st = eynsPush.state('portal');
   try {
@@ -265,19 +296,22 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
 async function signIn() {
   const name = $('lg-name').value.trim(), pin = $('lg-pin').value; $('lg-err').textContent = '';
   if (!name || !pin) { $('lg-err').textContent = 'Enter your username and PIN.'; return; }
+  let permP = null; try { if (eynsPush.supported() && Notification.permission === 'default') permP = Notification.requestPermission().catch(() => 'default'); } catch (e) {}   // the sign-in tap is the moment the browser allows its one-time question
   $('lg-btn').disabled = true; $('lg-btn').textContent = 'Signing in…';
-  const o = await call('portal_login', { name, pin });
+  const keep = $('lg-keep').checked; ls.set('eyns_keep_pref', keep ? '1' : '0');
+  const o = await call('portal_login', { name, pin, keep });
   $('lg-btn').disabled = false; $('lg-btn').textContent = 'Sign in';
   if (!o.ok) { $('lg-err').textContent = o.error || 'Could not sign in.'; $('lg-pin').value = ''; return; }
   TOKEN = o.token; ss.set('eyns_portal_tok', TOKEN); ls.set('eyns_portal_username', name);
-  try { eynsSso.put(name, 'staff', { name: o.name, portal: { token: o.token, name: o.name, exp: Date.now() + (o.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {} $('lg-pin').value = '';
-  await enter();
+  try { eynsSso.put(name, 'staff', { name: o.name, keep: keep, portal: { token: o.token, name: o.name, exp: Date.now() + (o.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {} $('lg-pin').value = '';
+  await enter(); if (permP) { await permP; } autoPush();
 }
-function signOut(expired) { if (expired !== true) { try { if (eynsPush.state('portal') === 'on') eynsPush.disable('portal', pushPost); } catch (e) {} } TOKEN = ''; ME = null; ss.del('eyns_portal_tok'); try { eynsSso.clear(); } catch (e) {} $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
-async function enter() { if (await load()) { show('v-app'); render(); } else if (!TOKEN) show('v-login'); }
-function tab(t) { ['sch', 'team', 'time', 'req'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); if (t === 'team') loadTeam(); if (t === 'time') loadTimes(); }
+function signOut(expired) { if (expired !== true) { try { if (eynsPush.state('portal') === 'on') eynsPush.disable('portal', pushPost); } catch (e) {} } TOKEN = ''; ME = null; BEO = null; BEOE = {}; BEOOPEN = {}; ss.del('eyns_portal_beo_draft'); try { $('t-beo').classList.add('hidden'); } catch (e) {} ss.del('eyns_portal_tok'); try { eynsSso.clear(); } catch (e) {} $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
+async function enter() { if (await load()) { show('v-app'); render(); autoPush(); } else if (!TOKEN) show('v-login'); }
+function tab(t) { ['sch', 'team', 'time', 'req', 'beo'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); $('fab').classList.toggle('hidden', t === 'beo'); if (t === 'team') loadTeam(); if (t === 'time') loadTimes(); if (t === 'beo') loadBeo(); }
 
 function render() {
+  if (!BEO) loadBeo(true);
   const first = ME.employee.name.split(' ')[0]; $('hello').textContent = 'Hi, ' + first;
   $('sub').textContent = ME.employee.position ? ME.employee.position + '. Tap a day to ask for a change.' : 'Tap a day to ask for a change.';
   const pend = ME.requests.filter(r => r.status === 'Pending').length; $('t-req').textContent = 'My requests' + (pend ? ' (' + pend + ')' : '');
@@ -329,6 +363,104 @@ function renderTimes() {
     const times = none ? '<span class="note">Not recorded yet</span>' : `<span style="font-weight:800;font-size:15px">In ${d.ti ? esc(fmtT(d.ti)) : '—'}</span> &nbsp; <span style="font-weight:800;font-size:15px">Out ${d.to ? esc(fmtT(d.to)) : '—'}</span>${part ? ' <span class="note">(one time missing)</span>' : ''}`;
     return `<div class="day${d.date === TIMES.today ? ' today' : ''}"><div class="dd"><small>${dowOf(d.date)}${d.date === TIMES.today ? ' · Today' : ''}</small><b>${dnum(d.date)}</b><small>${mon(d.date)}</small></div><div class="what"><small>Scheduled: ${esc(sched)}</small><div style="margin-top:2px">${times}</div><div>${chips}</div></div></div>`;
   }).join('');
+}
+
+
+// ---- My events: the lead of a team fills in that team's part of the BEO (no prices are ever sent here)
+let BEO = null, BEOE = {}, BEOOPEN = {};
+const TEAM_DEFAULTS = {
+  kitchen: ['Menu and quantities confirmed', 'Ingredients ordered or received', 'Allergies and special diets checked', 'Prep list done', 'Serving time agreed with the captain'],
+  styling: ['Backdrop and stage ready', 'Tables, chairs and linens counted', 'Flowers and centerpieces ready', 'Entrance and ceiling set', 'Client-supplied items received'],
+  catering: ['Tables, chairs and buffet counted', 'Plates, glasses and utensils counted', 'Servers and call times confirmed', 'Sound and lights tested', 'Serving order agreed with the kitchen']
+};
+const bkey = (doc, team) => doc + '|' + team;
+const bdate = d => d ? dowOf(d) + ', ' + mon(d) + ' ' + dnum(d) : '';
+function beoDraftSave() { try { sessionStorage.setItem('eyns_portal_beo_draft', JSON.stringify(BEOE)); } catch (e) {} }
+function beoSheetOf(ev, t) {
+  const sh = t.sheet || {}, k = bkey(ev.doc, t.team);
+  const base = { crew: (sh.crew || []).map(x => ({ ...x })), tools: (sh.tools || []).map(x => ({ ...x })), checks: (sh.checks || []).map(x => ({ ...x })), notes: sh.notes || '' };
+  if (!t.sheet) base.checks = TEAM_DEFAULTS[t.team].map(x => ({ text: x, done: false }));
+  while (base.crew.length < 3) base.crew.push({ role: '', name: '', call: '' });
+  while (base.tools.length < 3) base.tools.push({ item: '', qty: '' });
+  return base;
+}
+async function loadBeo(quiet) {
+  if (!ME) return; const box = $('p-beo');
+  if (!quiet) { waitOn('Loading your events…'); }
+  try {
+    const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_beo', token: TOKEN, _t: Date.now() })); const o = await r.json();
+    if (o && o.code === 'LOGIN_REQUIRED') { if (!quiet) signOut(true); return; }
+    if (!o.ok) { if (!quiet) { BEO = BEO || { events: [] }; box.innerHTML = '<div class="empty">' + esc(o.error === 'Unknown request.' ? 'The office has not updated the Employee script yet.' : (o.error || 'Could not load.')) + '</div>'; } return; }
+    BEO = o;
+  } catch (e) { if (!quiet) { toast('No internet. Check your connection and try again.', true); } return; }
+  finally { if (!quiet) waitEnd(); }
+  let saved = {}; try { saved = JSON.parse(sessionStorage.getItem('eyns_portal_beo_draft') || '{}') || {}; } catch (e) {}
+  const live = {};
+  BEO.events.forEach(ev => ev.teams.forEach(t => { const k = bkey(ev.doc, t.team); live[k] = 1; if (t.state === 'submitted') { delete BEOE[k]; return; } if (!BEOE[k]) BEOE[k] = saved[k] && saved[k].v ? saved[k] : { v: beoSheetOf(ev, t), dirty: false }; else if (!BEOE[k].dirty) BEOE[k] = { v: beoSheetOf(ev, t), dirty: false }; }));
+  Object.keys(BEOE).forEach(k => { if (!live[k]) delete BEOE[k]; });
+  const need = BEO.events.reduce((n, ev) => n + ev.teams.filter(t => t.state !== 'submitted').length, 0);
+  $('t-beo').classList.toggle('hidden', !BEO.events.length && !(BEO.crew || []).length); $('t-beo').textContent = 'My events' + (need ? ' (' + need + ')' : '');
+  if (!$('p-beo').classList.contains('hidden') || !quiet) renderBeo();
+}
+function beoDetails(ev, team) {
+  const e = ev.event, items = e.items || [];
+  const list = (arr, f) => arr.length ? '<ul>' + arr.map(f).join('') + '</ul>' : '<div class="note">Nothing listed.</div>';
+  let h = '';
+  if (e.notes) h += '<div class="bh">Notes from the office</div><div class="bn">' + esc(e.notes) + '</div>';
+  if (e.motif) h += '<div class="bh">Motif / theme</div><div>' + esc(e.motif) + '</div>';
+  if (items.length) h += '<div class="bh">What the event includes</div>' + list(items, x => '<li>' + esc(x.name) + (x.qty > 1 ? ' <b>x ' + x.qty + '</b>' : '') + (x.day > 1 ? ' <span class="note">(day ' + x.day + ')</span>' : '') + '</li>');
+  if ((e.styling || []).length) h += '<div class="bh">Styling details</div>' + list(e.styling, x => '<li><b>' + esc(x.label) + ':</b> ' + esc(x.value) + '</li>');
+  if ((e.tables || []).length) h += '<div class="bh">Tables</div>' + list(e.tables, x => '<li>' + esc(x.name) + ' — ' + esc(x.shape) + ', ' + x.seats + ' seats' + (x.reservedFor ? ', for ' + esc(x.reservedFor) : '') + '</li>');
+  return h || '<div class="note">No other details.</div>';
+}
+function beoTeamHtml(ev, t) {
+  const k = bkey(ev.doc, t.team), kq = esc(k).replace(/'/g, '&#39;'), locked = t.state === 'submitted', note = (ev.event.teamNotes || {})[t.team] || '';
+  const chip = locked ? '<span class="chip ok">Sent to the office</span>' : (BEOE[k] && BEOE[k].dirty ? '<span class="chip wait">Not saved yet</span>' : t.state === 'draft' ? '<span class="chip lbl">Saved, not sent</span>' : '<span class="chip wait">Not started</span>');
+  let h = `<div class="bt"><h5>${esc(t.label)} team: your part <span data-chip="${kq}">${chip}</span></h5>`;
+  if (note) h += '<div class="bh">Note from the office for your team</div><div class="bn">' + esc(note) + '</div>';
+  if (locked) {
+    const sh = t.sheet || {};
+    h += '<div class="note">Sent' + (t.at ? ' on ' + esc(String(t.at).slice(0, 10)) : '') + '. To change it, ask the office to reopen it.</div>';
+    if ((sh.crew || []).length) h += '<div class="bh">Crew</div><table class="ro">' + sh.crew.map(c => '<tr><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.role) + '</td><td>' + esc(c.call) + '</td></tr>').join('') + '</table>';
+    if ((sh.tools || []).length) h += '<div class="bh">Tools and equipment</div><ul>' + sh.tools.map(c => '<li>' + esc(c.item) + (c.qty ? ' <b>x ' + esc(c.qty) + '</b>' : '') + '</li>').join('') + '</ul>';
+    if ((sh.checks || []).length) h += '<div class="bh">Checklist</div><ul>' + sh.checks.map(c => '<li>' + (c.done ? '✓ ' : '○ ') + esc(c.text) + '</li>').join('') + '</ul>';
+    if (sh.notes) h += '<div class="bh">Your note</div><div class="bn">' + esc(sh.notes) + '</div>';
+    return h + '</div>';
+  }
+  const v = BEOE[k].v, ev_ = (a, i, f, val) => `oninput="beoSet('${kq}','${a}',${i},'${f}',this.value)"`;
+  h += '<div class="bh">Crew: who works, their job, and call time</div><div class="note" style="margin-bottom:6px">Pick names from the list so staff get their call time on their phone once the office approves. A name typed in another way is only printed.</div>' + v.crew.map((c, i) => `<div class="br c3"><input type="text" list="staff-dl" placeholder="Name" aria-label="Name" value="${esc(c.name)}" maxlength="60" ${ev_('crew', i, 'name')}><input type="text" placeholder="Job" aria-label="Job" value="${esc(c.role)}" maxlength="40" ${ev_('crew', i, 'role')}><input type="text" placeholder="Call" aria-label="Call time" value="${esc(c.call)}" maxlength="20" ${ev_('crew', i, 'call')}><button class="x" aria-label="Remove" onclick="beoDel('${kq}','crew',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','crew')">+ Add a person</button>`;
+  h += '<div class="bh">Tools and equipment needed</div>' + v.tools.map((c, i) => `<div class="br c2"><input type="text" placeholder="Item" aria-label="Item" value="${esc(c.item)}" maxlength="80" ${ev_('tools', i, 'item')}><input type="text" placeholder="Qty" aria-label="How many" value="${esc(c.qty)}" maxlength="20" ${ev_('tools', i, 'qty')}><button class="x" aria-label="Remove" onclick="beoDel('${kq}','tools',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','tools')">+ Add an item</button>`;
+  h += '<div class="bh">Checklist: tick what is done</div>' + v.checks.map((c, i) => `<div class="br ck"><input type="checkbox" aria-label="Done" ${c.done ? 'checked' : ''} onchange="beoTick('${kq}',${i},this.checked)"><textarea rows="2" maxlength="100" aria-label="Checklist item" style="min-height:46px;padding:8px 10px" ${ev_('checks', i, 'text')}>${esc(c.text)}</textarea><button class="x" aria-label="Remove" onclick="beoDel('${kq}','checks',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','checks')">+ Add a line</button>`;
+  h += '<div class="bh">Notes for the office</div><textarea maxlength="1500" aria-label="Notes" oninput="beoSetNotes(\'' + kq + '\',this.value)">' + esc(v.notes) + '</textarea>';
+  h += `<div class="bd"><button class="btn ghost" onclick="beoSave('${kq}',false)">Save</button><button class="btn" onclick="beoSave('${kq}',true)">Send to the office</button></div><div class="note" style="margin-top:6px">Save keeps it here so you can finish later. Send tells the office and locks it.</div>`;
+  return h + '</div>';
+}
+function renderBeo() {
+  const box = $('p-beo'); if (!BEO) return;
+  if (!BEO.events.length && !(BEO.crew || []).length) { box.innerHTML = '<div class="empty">No events yet.<br>When the office makes you the lead of a team for an event, it shows up here.</div>'; return; }
+  const dl = '<datalist id="staff-dl">' + (BEO.staff || []).map(n => '<option value="' + esc(n) + '"></option>').join('') + '</datalist>';
+  const crewHtml = (BEO.crew || []).map(c => { const e = c.event; return `<div class="bv" style="border-color:var(--saffron)"><div class="note" style="font-weight:800">You are on the crew</div><h4>${esc(e.occasion || 'Event')}${e.client ? ' · ' + esc(e.client) : ''}</h4><div class="meta"><b>${esc(bdate(c.date))}${e.endDate && e.endDate !== c.date ? ' to ' + esc(bdate(e.endDate)) : ''}</b>${e.time ? ', ' + esc(e.time) : ''}${e.venue ? '<br>' + esc(e.venue) : ''}</div>
+    <div style="margin-top:8px;font-size:15px"><b>${esc(c.label)} team</b>${c.lead ? ' · Lead: ' + esc(c.lead) : ''}<br>Your job: <b>${esc(c.role || 'crew')}</b>${c.call ? ' · Call time: <b>' + esc(c.call) + '</b>' : ''}</div>
+    <details ${BEOOPEN['c' + c.doc + c.team] ? 'open' : ''} ontoggle="BEOOPEN['c${esc(c.doc).replace(/'/g, '')}${c.team}']=this.open"><summary>Event details</summary>${beoDetails({ event: e })}</details></div>`; }).join('');
+  box.innerHTML = dl + (crewHtml ? '<div class="note" style="margin-bottom:10px">Events where you are on the crew.</div>' + crewHtml : '') + (BEO.events.length ? '<div class="note" style="margin:10px 0">Events where you lead a team. Fill in your part of the BEO: your crew, the tools you need and a checklist.</div>' : '') + BEO.events.map(ev => {
+    const e = ev.event, others = ['kitchen', 'styling', 'catering'].filter(t => !ev.teams.some(x => x.team === t) && ev.leadNames[t]).map(t => t[0].toUpperCase() + t.slice(1) + ': ' + ev.leadNames[t]).join(' · ');
+    return `<div class="bv"><h4>${esc(e.occasion || 'Event')}${e.client ? ' · ' + esc(e.client) : ''}</h4><div class="meta"><b>${esc(bdate(ev.date))}${e.endDate && e.endDate !== ev.date ? ' to ' + esc(bdate(e.endDate)) : ''}</b>${e.time ? ', ' + esc(e.time) : ''}${e.venue ? '<br>' + esc(e.venue) : ''}${e.pax ? ' · ' + e.pax + ' guests' : ''}</div>${others ? '<div class="note" style="margin-top:3px">Other leads: ' + esc(others) + '</div>' : ''}
+      <details data-k="${esc(ev.doc)}" ${BEOOPEN[ev.doc] ? 'open' : ''} ontoggle="BEOOPEN['${esc(ev.doc).replace(/'/g, '')}']=this.open"><summary>Event details</summary>${beoDetails(ev)}</details>${ev.teams.map(t => beoTeamHtml(ev, t)).join('')}</div>`;
+  }).join('');
+}
+function beoDirty(b, k) { b.dirty = true; beoDraftSave(); try { const c = document.querySelector('[data-chip="' + k.replace(/"/g, '') + '"]'); if (c) c.innerHTML = '<span class="chip wait">Not saved yet</span>'; } catch (e) {} }
+function beoSet(k, a, i, f, val) { const b = BEOE[k]; if (!b) return; b.v[a][i][f] = val; beoDirty(b, k); }
+function beoSetNotes(k, val) { const b = BEOE[k]; if (!b) return; b.v.notes = val; beoDirty(b, k); }
+function beoTick(k, i, on) { const b = BEOE[k]; if (!b) return; b.v.checks[i].done = !!on; beoDirty(b, k); }
+function beoAdd(k, a) { const b = BEOE[k]; if (!b) return; b.v[a].push(a === 'crew' ? { role: '', name: '', call: '' } : a === 'tools' ? { item: '', qty: '' } : { text: '', done: false }); b.dirty = true; beoDraftSave(); renderBeo(); }
+function beoDel(k, a, i) { const b = BEOE[k]; if (!b) return; b.v[a].splice(i, 1); b.dirty = true; beoDraftSave(); renderBeo(); }
+async function beoSave(k, submit) {
+  const b = BEOE[k]; if (!b) return; const [doc, team] = k.split('|');
+  if (submit && !confirm('Send this to the office? You will not be able to change it unless the office reopens it.')) return;
+  const o = await call('portal_beo_save', { doc, team, sheet: b.v, submit });
+  if (!o.ok) { toast(o.error || 'Could not save. Try again.', true); return; }
+  b.dirty = false; beoDraftSave(); toast(submit ? 'Sent to the office.' : 'Saved.');
+  await loadBeo(true); renderBeo();
 }
 
 // ---- the team: who works, who is on leave, who has asked for leave
