@@ -77,6 +77,13 @@
   body.is-busy { cursor:progress; }
   body { font-variant-numeric: tabular-nums; }
   .btn:focus-visible, .tab:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid #10b981; outline-offset:2px; }
+
+  .bc { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700; margin:2px 5px 0 0; border:1px solid #d6dbd2; background:#f4f5f0; color:#334155; }
+  .bc.ok { background:#dcfce7; color:#14532d; border-color:#86efac; } .bc.wip { background:#fef3c7; color:#92400e; border-color:#fcd34d; } .bc.no { background:#fee2e2; color:#7f1d1d; border-color:#fca5a5; }
+  .bo-row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; } .bo-d { min-width:84px; font-weight:800; line-height:1.15; } .bo-d small { display:block; color:var(--mute,#64748b); font-weight:600; }
+  .bo-sheet h2 { margin:0 0 2px; } .bo-sheet h3 { margin:14px 0 4px; border-bottom:2px solid #cbd5c8; padding-bottom:2px; } .bo-sheet table { width:100%; border-collapse:collapse; font-size:13px; } .bo-sheet td, .bo-sheet th { border:1px solid #cbd5c8; padding:4px 7px; text-align:left; vertical-align:top; }
+  .bo-sheet .nt { background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:6px 9px; white-space:pre-wrap; margin:4px 0; } .bo-sheet ul { margin:4px 0; padding-left:20px; }
+  @media print { .bo-sheet h3 { break-after:avoid; } .bo-sheet .team { break-inside:avoid; } }
   .chip { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
   .chip.fin { background:#dcfce7; color:#14532d; border-color:#86efac; }
   .actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
@@ -197,6 +204,7 @@
   <form onsubmit="doLogin(event)">
     <label>Username</label><input id="lg-name" autocomplete="username" autocapitalize="none" spellcheck="false" />
     <label>PIN</label><input id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" />
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:500;font-size:13px;cursor:pointer"><input type="checkbox" id="lg-keep" style="width:18px;height:18px;margin-top:2px;flex:none"> Keep me signed in on this device until I sign out. Only on your own computer.</label>
     <p style="margin-top:14px;display:flex;gap:8px"><button class="btn pri" type="submit">Sign in</button><button class="btn" type="button" onclick="changeUrl()">Change address</button></p>
   </form>
 </div>
@@ -209,6 +217,7 @@
     <div class="tabs">
       <button class="tab on" id="tab-pay" onclick="showTab('pay')">Weekly payroll</button>
       <button class="tab" id="tab-ros" onclick="showTab('ros')">Schedule</button>
+      <button class="tab" id="tab-beo" onclick="showTab('beo')">Event BEOs</button>
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
       <button class="tab clk-ui" id="tab-clk" onclick="showTab('clk')">ID clock</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
@@ -294,6 +303,16 @@
     </div>
   </div>
 
+  <div class="wrap hidden" id="v-beo">
+    <div class="card">
+      <div class="bar"><b style="font-size:15px">Event BEOs</b><span class="note">Pick a lead for Kitchen, Styling and Catering on each confirmed event. They fill in their part from their phone (no prices), and you print the BEO here.</span><span class="sp"></span><button class="btn" onclick="boLoad(true)">Refresh</button></div>
+      <p class="note" id="bo-err" style="margin:4px 0 0"></p>
+    </div>
+    <div id="bo-list"></div>
+    <details class="help"><summary>Where the events come from</summary><div>The list is read from the shared Quotes_Log sheet that the Events app saves to (confirmed or fully paid quotations that have not passed). Prices are never sent to the staff portal. If the list is empty, check the address:
+      <div class="bar" style="margin-top:6px"><input type="text" id="bo-url" style="flex:1;min-width:260px;padding:7px;border:1px solid var(--line);border-radius:9px" placeholder="Quotes_Log web app address"><button class="btn" onclick="boSaveUrl()">Save address</button></div></div></details>
+  </div>
+
   <div class="wrap hidden" id="v-rec">
     <div class="card">
       <b>Salary records</b> <span class="note">Finalized weeks only. Each week belongs to the month it ends in.</span>
@@ -335,6 +354,7 @@
 <div id="rq-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(480px,100%)"><div id="rq-body"></div></div></div>
 <div id="pin-modal" class="tm-back hidden" style="z-index:85"><div class="tm-box" style="width:min(440px,100%)"><div id="pin-body"></div></div></div>
 <div id="clk-modal" class="tm-back hidden" style="z-index:86"><div class="tm-box" style="width:min(520px,100%)"><div id="clk-body"></div></div></div>
+<div id="bo-modal" class="tm-back hidden"><div class="tm-box" style="width:min(820px,100%)"><div id="bo-body"></div></div></div>
 <div id="dd-modal" class="tm-back hidden"><div class="tm-box" style="width:min(520px,100%)"><div id="dd-body"></div></div></div>
 <div id="ch-modal" class="tm-back hidden"><div class="tm-box" style="width:min(560px,100%)"><div id="ch-body"></div></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -354,7 +374,7 @@ const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), err ? 6000 : 3000); }
 function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-// ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only. ----
+// ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only, unless they ticked "Keep me signed in on this device". ----
 const eynsSso = (() => {
   const K = 'eyns_sso_v1';
   const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
@@ -370,7 +390,7 @@ const eynsSso = (() => {
       if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
       Object.assign(b, parts); const s = JSON.stringify(b);
       try { sessionStorage.setItem(K, s); } catch (e) {}
-      try { if (b.role === 'owner' || b.role === 'manager') localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      try { if (!b.keep && (b.role === 'owner' || b.role === 'manager')) localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
     },
     clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
   };
@@ -399,7 +419,7 @@ function busy(on, label, write) {
     BUSY_T2 = setTimeout(() => { if (BUSY <= 0) return; const m = 'This is taking longer than usual. Check your internet. Nothing you typed is lost.'; if (BUSY_WRITE > 0) { if ($('bs-sub')) $('bs-sub').textContent = m; } else if ($('busy-txt')) $('busy-txt').textContent = m; }, 20000);
   } else BUSY_LBL = '';
 }
-const BUSY_TEXT = { run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', run_restore: 'Bringing back the earlier save…', run_backups: 'Looking for earlier saves…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', account_save: 'Saving the account…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
+const BUSY_TEXT = { beo_approve: 'Approving and notifying the crew…', beo_publish: 'Sending to the staff…', beo_reopen: 'Reopening…', beo_remove: 'Taking it off the staff portal…', run_save: 'Saving the week…', run_finalize: 'Finalizing the week…', ot_verify: 'Checking the PIN…', req_decide: 'Saving your answer…', run_restore: 'Bringing back the earlier save…', run_backups: 'Looking for earlier saves…', daynote_save: 'Saving the note…', daynotes: 'Loading day notes…', account_save: 'Saving the account…', requests: 'Loading requests…', run_reopen: 'Reopening the week…', run_delete: 'Deleting the draft…', employee_save: 'Saving the employee…', employee_active: 'Saving…', push_month: 'Sending salaries to Financials…', contrib_save: 'Saving contributions…', sched_save: 'Saving the schedule change…', sched_cancel: 'Cancelling the change…', login: 'Signing in…', runs: 'Loading the weeks…', run: 'Opening the week…', employees: 'Loading employees…', months: 'Loading the monthly summary…', contrib: 'Loading contributions…', records: 'Loading records…', deductions: 'Reading cash advances and charges from the POS…', carry: 'Getting last week\'s balances…', schedchanges: 'Loading schedule changes…', me: 'Checking your sign-in…', ping: 'Connecting…' };
 const NO_NET = { ok: false, offline: true, error: 'No internet. Nothing was lost: what you typed is kept on this computer. Press the button again when you are connected.' };
 async function api(action, data, bg) {
   let r, out; if (!bg) busy(true, BUSY_TEXT[action] || 'Working…', true);
@@ -494,7 +514,7 @@ function start() {
   if (!TOKEN) { const s = eynsSso.get('emp'); if (s) { TOKEN = s.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', s.name || ''); try { ssSet('eyns_emp_role', (eynsSso.read() || {}).role || ''); } catch (e) {} } }   // signed in from the Apps page
   ['screen-setup', 'screen-login', 'screen-app'].forEach(i => $(i).classList.add('hidden'));
   if (!API) { $('screen-setup').classList.remove('hidden'); return; }
-  if (!TOKEN) { $('screen-login').classList.remove('hidden'); return; }
+  if (!TOKEN) { $('lg-keep').checked = lsGet('eyns_keep_pref') !== '0'; $('screen-login').classList.remove('hidden'); return; }
   enterApp();
 }
 function saveUrl() { const v = $('api-url').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(v)) { toast('That is not a web app address ending in /exec.', true); return; } lsSet(URL_KEY, v); start(); }
@@ -502,11 +522,11 @@ function changeUrl() { lsSet(URL_KEY, ''); const v = prompt('Web app address of 
 async function doLogin(ev) {
   ev.preventDefault(); busy(true, 'Signing in…', true);
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', data: { name: $('lg-name').value.trim(), pin: $('lg-pin').value } }) });
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', data: { name: $('lg-name').value.trim(), pin: $('lg-pin').value, keep: $('lg-keep').checked } }) });
     const out = await r.json();
     if (!out.ok) { toast(out.error || 'Could not sign in.', true); return; }
     TOKEN = out.token; ssSet('eyns_emp_tok', TOKEN); ssSet('eyns_emp_who', out.user.name); ssSet('eyns_emp_role', (out.user && out.user.role) || 'owner');
-    try { eynsSso.put($('lg-name').value, (out.user && out.user.role) || 'owner', { name: out.user.name, emp: { token: out.token, name: out.user.name, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 } }); } catch (e) {}
+    try { eynsSso.put($('lg-name').value, (out.user && out.user.role) || 'owner', { name: out.user.name, keep: $('lg-keep').checked, emp: { token: out.token, name: out.user.name, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 } }); lsSet('eyns_keep_pref', $('lg-keep').checked ? '1' : '0'); } catch (e) {}
     $('lg-pin').value = ''; start();
   } catch (e) { toast('No connection, or the address is wrong.', true); } finally { busy(false, '', true); }
 }
@@ -522,14 +542,179 @@ async function enterApp() {
   setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
 function showTab(t) {
-  ['pay', 'ros', 'emp', 'clk', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
-  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
+  ['pay', 'ros', 'beo', 'emp', 'clk', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', beo: 'Event BEOs', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
   if (t === 'pay' && cur) schedCatchUpAll(false, false);   // a schedule edited on another tab shows up here
   if (t === 'mon') loadMonths();
   if (t === 'clk') loadClock();
   if (t === 'rec') loadRecords();
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
+  if (t === 'beo') boLoad();
 }
+
+// ============================================================ Event BEOs: pick a lead per team for each confirmed event; the lead fills in their part in the portal
+const BO_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbxM1j8A3J5X2Rc5Yvpf_0xBQ3kzKVHRt5w7KP_kMmd7HVA9xZ36kJmYGnlAWp09R56G7Q/exec';
+const BO_TEAMS = [['kitchen', 'Kitchen'], ['styling', 'Styling'], ['catering', 'Catering']];
+const BO_KINDS = { vip: 'VIP / Presidential', entourage: 'Entourage / Family', sweetheart: 'Celebrant / Sweetheart', guest: 'Guest', other: 'Other' };
+const BO_SHAPES = { long: 'Long rectangular', round: 'Round', square: 'Square', oval: 'Oval', sweetheart: 'Sweetheart / loveseat', other: 'Other' };
+const BO_STY = [['ingressTime', 'Setup starts (ingress)'], ['readyByTime', 'Ready by'], ['egressTime', 'Take down (egress)'], ['colorPalette', 'Colour palette'], ['flowerType', 'Flowers'], ['linenColors', 'Linens'], ['chairType', 'Chairs'], ['stageBackdropDetails', 'Stage / backdrop'], ['entranceTunnelDetails', 'Entrance'], ['ceilingDetails', 'Ceiling'], ['specialtyTablesDetails', 'Special tables'], ['clientSuppliedItems', 'Client-supplied items']];
+let BOS = { quotes: null, items: [], err: '', qerr: '' };
+const boUrl = () => (lsGet('eyns_emp_quotes_url') || BO_DEFAULT_URL).trim();
+function boSaveUrl() { const v = ($('bo-url').value || '').trim(); lsSet('eyns_emp_quotes_url', v); toast(v ? 'Address saved.' : 'Back to the standard address.'); boLoad(true); }
+const boIso = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : '';
+function boEnd(q) {
+  const a = boIso(String(q.eventDate || '').slice(0, 10)); if (!a) return '';
+  let e = a; const cand = [q.rentalReturnDate].concat(q.seminarDayDates && typeof q.seminarDayDates === 'object' ? Object.values(q.seminarDayDates) : []);
+  cand.forEach(x => { const v = boIso(String(x || '').slice(0, 10)); if (v > e) e = v; });
+  const n = Number(q.eventDays) || 1; if (q.bookingCategory === 'seminar' && n > 1 && addDays(a, n - 1) > e) e = addDays(a, n - 1);
+  return e;
+}
+/** Quoted service lines with their real counts. The bridge keeps only the ones that are on the equipment list. */
+function boEquipOf(q) {
+  const pax = Number(q.paxCount) || 0;
+  return (q.selectedServiceLines || []).map(l => ({ name: String(l.name || ''), qty: l.billingType === 'per_pax' ? Math.max(0, Math.round((Number(l.qty) || 1) * pax)) : Math.max(0, Math.round(Number(l.qty) || 1)) })).filter(x => x.name && x.qty > 0);
+}
+/** The handout the staff see. Prices are not copied; the bridge also keeps only these fields. */
+function boCardFrom(q) {
+  const date = boIso(String(q.eventDate || '').slice(0, 10)), end = boEnd(q), sp = q.stylingSpecs && typeof q.stylingSpecs === 'object' ? q.stylingSpecs : {};
+  let items = [];
+  const lines = q.postBill && Array.isArray(q.postBill.lines) ? q.postBill.lines : null;
+  if (lines) lines.forEach(l => { const n = String(l.name || ''); if (/^(discount|tax\b|adjustment|security deposit|anna's)/i.test(n)) return; items.push({ name: n, qty: /^(menu:|packed meals:)/i.test(n) ? Math.round(Number(l.qty) || 1) : 1, day: 0 }); });
+  else {
+    (q.selectedMenuLines || []).forEach(l => items.push({ name: 'Menu: ' + (l.name || ''), qty: Math.round(Number(l.customPax) || Number(q.paxCount) || 1), day: Number(l.day) || 0 }));
+    (q.selectedServiceLines || []).forEach(l => items.push({ name: 'Service: ' + (l.name || ''), qty: 1, day: Number(l.day) || 0 }));
+  }
+  const styling = []; BO_STY.forEach(([k, lab]) => { const v = String(sp[k] == null ? '' : sp[k]).trim(); if (v) styling.push({ label: lab, value: v }); });
+  let tables = [];
+  if (Array.isArray(sp.tablePlan) && sp.tablePlan.length) tables = sp.tablePlan.map(t => ({ name: t.name || 'Table', kind: BO_KINDS[t.kind] || '', shape: BO_SHAPES[t.shape] || '', seats: Number(t.seats) || 0, reservedFor: t.reservedFor || '' }));
+  else if (Number(sp.guestTableCount) > 0) styling.push({ label: 'Guest tables', value: sp.guestTableCount + ' tables x ' + (Number(sp.paxPerGuestTable) || 10) + ' seats' });
+  const tn = q.beoTeamNotes && typeof q.beoTeamNotes === 'object' ? q.beoTeamNotes : {};
+  return { client: q.clientName || '', occasion: q.occasion || '', motif: q.eventMotif || '', category: q.bookingCategory || '', date: date, endDate: end && end !== date ? end : '', time: q.eventTime || '', venue: q.eventVenue || '', pax: Number(q.paxCount) || 0, notes: q.specialNotes || '', items: items, equip: boEquipOf(q), styling: styling, tables: tables, teamNotes: { kitchen: tn.kitchen || '', styling: tn.styling || '', catering: tn.catering || '' } };
+}
+async function boFetchQuotes() {
+  const u = boUrl(); if (!u) { BOS.qerr = 'No Quotes_Log address is set.'; return null; }
+  try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + '_ts=' + Date.now(), { cache: 'no-store' }); const o = await r.json(); if (!o || o.ok === false) throw new Error((o && o.error) || 'The sheet returned an error'); BOS.qerr = ''; return Array.isArray(o.quotes) ? o.quotes : []; }
+  catch (e) { BOS.qerr = 'Could not read the events list (' + (e && e.message || e) + ').'; return null; }
+}
+async function boLoad(force) {
+  if (!force && BOS.items.length && BOS._at && Date.now() - BOS._at < 20000) { boRender(); return; }
+  const inp = $('bo-url'); if (inp) inp.value = lsGet('eyns_emp_quotes_url') || '';
+  $('bo-list').innerHTML = '<div class="card"><p class="note">Loading…</p></div>';
+  const [b, q] = await Promise.all([apiGet('beo_list', null, force === true), boFetchQuotes()]);
+  BOS.err = b && b.ok ? '' : (b && b.error === 'Unknown request.' ? 'Deploy the latest employee_bridge.gs as a new version, then reload this page.' : ((b && b.error) || 'Could not load.'));
+  BOS.items = b && b.ok ? b.items : BOS.items; if (q) BOS.quotes = q; BOS._at = Date.now(); boRender();
+}
+const boPretty = d => d ? dowS(d) + ' ' + fmtD(d) : '';
+const boEmp = id => { const e = employees.find(x => x.id === id); return e ? e.name : ''; };
+function boRows() {
+  const today = localToday(), byDoc = {}; BOS.items.forEach(i => { byDoc[i.doc] = i; });
+  const rows = [], seen = {};
+  (BOS.quotes || []).forEach(q => {
+    if (!/^(confirmed|fully paid)$/i.test(String(q.quoteStatus || ''))) return;
+    const end = boEnd(q); if (!end || end < today) return;
+    const doc = String(q.docNumber || q.id || ''); if (!doc || seen[doc]) return; seen[doc] = 1;
+    rows.push({ doc: doc, card: boCardFrom(q), pub: byDoc[doc] || null });
+  });
+  const earlier = [];
+  BOS.items.forEach(i => { if (seen[i.doc]) return; const end = String((i.event && i.event.endDate) || i.date); (end >= today ? rows : earlier).push({ doc: i.doc, card: i.event, pub: i, fromSheet: true }); });
+  rows.sort((a, b) => String(a.card.date).localeCompare(String(b.card.date)));
+  earlier.sort((a, b) => String(b.card.date).localeCompare(String(a.card.date)));
+  return { rows, earlier };
+}
+function boTeamChips(pub) {
+  if (!pub) return '<span class="bc">Not sent to the staff yet</span>';
+  return BO_TEAMS.map(([k, lab]) => { const id = pub.leads[k], st = (pub.status[k] || {}).state;
+    if (!id) return `<span class="bc">${lab}: no lead</span>`;
+    const n = esc(boEmp(id) || 'Unknown'); return st === 'submitted' ? `<span class="bc ok">${lab}: ${n}, sent${(pub.status[k] || {}).approved ? ', approved' : ', waiting for your approval'}</span>` : (pub.sheets[k] ? `<span class="bc wip">${lab}: ${n}, working on it</span>` : `<span class="bc wip">${lab}: ${n}, not started</span>`); }).join('') + (pub.leads.equipment && ((pub.event || {}).equip || []).length ? `<span class="bc ok">Equipment: ${esc(boEmp(pub.leads.equipment) || 'Unknown')}</span>` : '');
+}
+function boRowHtml(r) {
+  const c = r.card, d = boPretty(c.date), e = c.endDate ? ' to ' + boPretty(c.endDate) : '', q = escAttr(r.doc);
+  return `<div class="card"><div class="bo-row"><div class="bo-d">${esc(d)}<small>${esc(e)}</small></div><div style="flex:1;min-width:230px"><b>${esc(c.occasion || 'Event')}${c.client ? ' · ' + esc(c.client) : ''}</b><div class="note">${esc([c.venue, c.pax ? c.pax + ' guests' : '', c.time, r.doc].filter(Boolean).join(' · '))}</div><div style="margin-top:3px">${boTeamChips(r.pub)}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${r.fromSheet ? '' : `<button class="btn pri" onclick="boAssign('${q}')">${r.pub ? 'Change leads / re-send' : 'Choose leads'}</button>`}${r.pub ? `<button class="btn" onclick="boView('${q}')">View BEO</button>` : ''}</div></div></div>`;
+}
+const escAttr = s => esc(s).replace(/'/g, '&#39;');
+function boRender() {
+  $('bo-err').textContent = BOS.err || BOS.qerr || '';
+  const { rows, earlier } = boRows(); let h = '';
+  if (BOS.err) { $('bo-list').innerHTML = ''; return; }
+  h += rows.length ? rows.map(boRowHtml).join('') : '<div class="card"><p class="note">' + (BOS.qerr ? 'The events list could not be read, so only events already sent to the staff are shown.' : 'No upcoming confirmed events. Confirm a quotation in the Events app and it will show up here.') + '</p></div>';
+  if (earlier.length) h += `<details class="help"><summary>Earlier events (${earlier.length})</summary><div>${earlier.map(boRowHtml).join('')}</div></details>`;
+  $('bo-list').innerHTML = h;
+}
+function boFind(doc) { const { rows, earlier } = boRows(); return rows.concat(earlier).filter(r => r.doc === doc)[0] || null; }
+let BOA = null;
+function boAssign(doc) {
+  const r = boFind(doc); if (!r) return; BOA = { doc, card: r.card, pubEquip: (r.pub && r.pub.leads && r.pub.leads.equipment) || '' };
+  const emps = employees.filter(e => e.active !== false), pub = r.pub;
+  const opts = id => '<option value="">— nobody yet —</option>' + emps.map(e => `<option value="${esc(e.id)}"${e.id === id ? ' selected' : ''}>${esc(e.name)}${e.position ? ' (' + esc(e.position) + ')' : ''}</option>`).join('');
+  const c = r.card;
+  $('bo-body').innerHTML = `<h3 style="margin:0 0 2px">Who leads each team?</h3><p class="note" style="margin:0 0 8px"><b>${esc(c.occasion || 'Event')}${c.client ? ' · ' + esc(c.client) : ''}</b>, ${esc(boPretty(c.date))}. The leads get a phone notice (if they turned notifications on) and see this event under <b>My events</b> in their portal. They never see prices.</p>
+    ${BO_TEAMS.map(([k, lab]) => `<label style="display:block;font-weight:700;margin-top:8px">${lab} lead</label><select id="boa-${k}" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">${opts(pub ? pub.leads[k] : '')}</select>${(c.teamNotes || {})[k] ? `<div class="note" style="margin-top:2px">Your note for ${lab}: ${esc(c.teamNotes[k]).slice(0, 160)}</div>` : ''}`).join('')}
+    ${(c.equip || []).length ? `<label style="display:block;font-weight:700;margin-top:8px">Equipment lead <span class="note" style="font-weight:400">(counts the equipment out and back: ${(c.equip || []).length} item${(c.equip || []).length === 1 ? '' : 's'} from the quotation that ${r.fromSheet ? 'are' : 'may be'} on the equipment list)</span></label><select id="boa-equipment" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">${opts(pub && pub.leads ? pub.leads.equipment : '')}</select>` : ''}
+    <p class="note" style="margin-top:10px">${pub ? 'Sending again also refreshes the event details from the quotation. What the leads already filled in is kept.' : 'The staff see the event details exactly as they are in the quotation now.'} Only people with a portal sign-in can open it.</p>
+    <div class="bar" style="justify-content:space-between;margin-top:10px"><span>${pub ? '<button class="btn" style="color:#b91c1c" onclick="boRemove()">Take off the staff portal</button>' : ''}</span><span><button class="btn" onclick="boClose()">Cancel</button> <button class="btn pri" onclick="boAssignSave()">${pub ? 'Save and send' : 'Send to the staff'}</button></span></div>`;
+  $('bo-modal').classList.remove('hidden');
+}
+function boClose() { $('bo-modal').classList.add('hidden'); BOA = null; }
+async function boAssignSave() {
+  if (!BOA) return; const leads = {}; BO_TEAMS.forEach(([k]) => { leads[k] = $('boa-' + k).value; }); { const ql = $('boa-equipment'); leads.equipment = ql ? ql.value : ((BOA.card && BOA.pubEquip) || ''); }
+  if (!leads.kitchen && !leads.styling && !leads.catering && !confirm('No lead is chosen for any team. Send it anyway?')) return;
+  const o = await api('beo_publish', { doc: BOA.doc, event: BOA.card, leads });
+  if (!o.ok) { toast(o.error || 'Could not send.', true); return; }
+  toast('Sent to the staff.'); boClose(); await boLoad(true);
+}
+async function boRemove() {
+  if (!BOA) return; if (!confirm('Take this event off the staff portal? What the leads filled in is deleted too.')) return;
+  const o = await api('beo_remove', { doc: BOA.doc }); if (!o.ok) { toast(o.error || 'Could not remove.', true); return; }
+  toast('Taken off the staff portal.'); boClose(); await boLoad(true);
+}
+async function boReopen(doc, team) {
+  if (!confirm('Let the lead edit this part again?')) return;
+  const o = await api('beo_reopen', { doc, team }); if (!o.ok) { toast(o.error || 'Could not reopen.', true); return; }
+  toast('Reopened. The lead can edit it again.'); await boLoad(true); boView(doc);
+}
+function boSheetHtml(r, forPrint) {
+  const c = r.card, pub = r.pub; if (!pub) return '';
+  const list = (a, f) => a.length ? '<ul>' + a.map(f).join('') + '</ul>' : '<div class="note">Nothing listed.</div>';
+  let h = `<div class="bo-sheet" style="font-family:Arial,sans-serif;color:#0f172a"><h2>EYNS Hotel &amp; Restaurant: Banquet Event Order</h2><div style="font-size:15px"><b>${esc(c.occasion || 'Event')}${c.client ? ' · ' + esc(c.client) : ''}</b> <span class="note">${esc(r.doc)}</span></div>
+    <table style="margin-top:6px"><tr><th>Date</th><td>${esc(boPretty(c.date))}${c.endDate ? ' to ' + esc(boPretty(c.endDate)) : ''}</td><th>Time</th><td>${esc(c.time)}</td></tr><tr><th>Venue</th><td>${esc(c.venue)}</td><th>Guests</th><td>${c.pax || ''}</td></tr>${c.motif ? `<tr><th>Motif</th><td colspan="3">${esc(c.motif)}</td></tr>` : ''}</table>`;
+  if (c.notes) h += `<h3>Notes</h3><div class="nt">${esc(c.notes)}</div>`;
+  if ((c.items || []).length) h += '<h3>What the event includes</h3>' + list(c.items, x => `<li>${esc(x.name)}${x.qty > 1 ? ' <b>x ' + x.qty + '</b>' : ''}${x.day > 1 ? ' (day ' + x.day + ')' : ''}</li>`);
+  if ((c.styling || []).length) h += '<h3>Styling details</h3>' + list(c.styling, x => `<li><b>${esc(x.label)}:</b> ${esc(x.value)}</li>`);
+  if ((c.tables || []).length) h += '<h3>Tables</h3><table><tr><th>Table</th><th>Type</th><th>Shape</th><th>Seats</th><th>For</th></tr>' + c.tables.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.kind)}</td><td>${esc(t.shape)}</td><td>${t.seats}</td><td>${esc(t.reservedFor)}</td></tr>`).join('') + '</table>';
+  BO_TEAMS.forEach(([k, lab]) => {
+    const id = pub.leads[k], sh = pub.sheets[k], st = (pub.status[k] || {}), state = st.state === 'submitted' ? 'Sent by the lead' : (sh ? 'Saved, not sent yet' : (id ? 'Not started' : 'No lead chosen'));
+    h += `<div class="team"><h3>${lab} team <span style="font-weight:500;font-size:13px">· Lead: ${esc(boEmp(id) || '—')} · ${state}${st.at ? ' (' + esc(String(st.at).slice(0, 10)) + ')' : ''}</span>${!forPrint && st.state === 'submitted' ? ` <button class="btn" onclick="boReopen('${escAttr(r.doc)}','${k}')">Reopen for the lead</button>${boApproveBtn(r, k, st, sh)}` : ''}</h3>`;
+    const note = (c.teamNotes || {})[k]; if (note) h += `<div class="nt"><b>Office note:</b> ${esc(note)}</div>`;
+    if (sh) {
+      h += '<b>Crew</b>' + ((sh.crew || []).length ? '<table><tr><th>Name</th><th>Job</th><th>Call time</th></tr>' + sh.crew.map(x => `<tr><td>${esc(x.name)}${x.emp && !forPrint ? ' <span class="bc ok" title="Linked to a staff account">staff</span>' : ''}</td><td>${esc(x.role)}</td><td>${esc(x.call)}</td></tr>`).join('') + '</table>' : '<div class="note">None listed.</div>');
+      h += '<div style="margin-top:6px"><b>Tools and equipment</b></div>' + ((sh.tools || []).length ? '<table><tr><th>Item</th><th>Qty</th></tr>' + sh.tools.map(x => `<tr><td>${esc(x.item)}</td><td>${esc(x.qty)}</td></tr>`).join('') + '</table>' : '<div class="note">None listed.</div>');
+      h += '<div style="margin-top:6px"><b>Checklist</b></div>' + ((sh.checks || []).length ? list(sh.checks, x => `<li>${x.done ? '☑' : '☐'} ${esc(x.text)}</li>`) : '<div class="note">None listed.</div>');
+      if (sh.notes) h += `<div style="margin-top:6px"><b>Lead's notes</b></div><div class="nt">${esc(sh.notes)}</div>`;
+    } else h += '<div class="note">Nothing filled in yet.</div>';
+    h += '</div>';
+  });
+  return h + '</div>';
+}
+function boApproveBtn(r, k, st, sh) {
+  const crew = (sh && sh.crew) || [], linked = crew.filter(c => c.emp), pending = linked.filter(c => (st.notified || {})[c.emp] !== (c.role || '') + '|' + (c.call || '')).length;
+  const info = crew.length ? `<div class="note" style="font-weight:500">${linked.length} of ${crew.length} crew names are linked to staff accounts and can be notified. The rest are only printed.</div>` : '';
+  if (st.approved && !pending) return ` <span class="bc ok">Approved${st.approved.at ? ' ' + esc(String(st.approved.at).slice(0, 10)) : ''}, crew notified</span>${info}`;
+  const lab = st.approved ? `Notify ${pending} new or changed` : `Approve and notify crew (${pending})`;
+  return ` <button class="btn pri" onclick="boApprove('${escAttr(r.doc)}','${k}')">${lab}</button>${info}`;
+}
+async function boApprove(doc, team) {
+  if (!confirm('Approve this part? Crew who are linked to a staff account get a phone notice with their job and call time.')) return;
+  const o = await api('beo_approve', { doc, team }); if (!o.ok) { toast(o.error || 'Could not approve.', true); return; }
+  toast('Approved. ' + (o.notify || []).length + ' notified.'); await boLoad(true); boView(doc);
+}
+function boView(doc) {
+  const r = boFind(doc); if (!r || !r.pub) return; BOA = { doc };
+  $('bo-body').innerHTML = `<div class="bar" style="justify-content:flex-end"><button class="btn pri" onclick="boPrint()">Print</button><button class="btn" onclick="boClose()">Close</button></div>` + boSheetHtml(r, false);
+  $('bo-modal').classList.remove('hidden');
+}
+function boPrint() { const r = BOA && boFind(BOA.doc); if (!r) return; $('print-area').innerHTML = boSheetHtml(r, true); window.print(); }
+
 // ============================================================ ID clock: taps on the entrance tablet, the pairing of tablets, and filling the time sheet from the taps
 // The ID clock is switched off until the entrance tablet and reader are bought. To turn it on again, set CLOCK_ON to true (and put timeclock.html back).
 const CLOCK_ON = false;
@@ -966,6 +1151,12 @@ function shiftBox(fnSet, idx, d, n, dis) {
   return sel + `<div style="display:flex;gap:4px;margin-top:3px;align-items:center"><input type="time" ${dis} value="${esc(d['st' + n] || '')}" onchange="${fnSet}(${idx},'st${n}',this.value)" style="min-width:104px"> to <input type="time" ${dis} value="${esc(d['en' + n] || '')}" onchange="${fnSet}(${idx},'en${n}',this.value)" style="min-width:104px"></div>` +
     (() => { if (true) return n === '' ? `<div class="note" style="margin-top:3px">Pays <input type="number" ${dis} step="0.25" min="0.25" max="2" value="${d.v || 1}" onchange="${fnSet}(${idx},'v',this.value)" style="width:58px"> day(s)</div>` : ''; const h = shiftHours(d, n); return h > 0 ? `<div class="note" style="margin-top:3px">Paid for <b>${r2(h)} hr</b> at the hourly rate (${r2(h / PAID_HRS_DAY)} day)</div>` : `<div class="note" style="margin-top:3px">Set the start and end times to see the hours paid.</div>`; })();
 }
+/** Time out as minutes from the start of the duty day. A time such as 8:00 am can be the same morning or the next morning: take the one that comes after the Time in and is nearest the end of the shift. */
+function outAbs(a, b0, first, last) {
+  if (a == null) return b0 < first.sh.s ? b0 + 1440 : b0;
+  const c = [b0, b0 + 1440].filter(v => v > a); if (!c.length) return b0 + 1440;
+  return c.reduce((p, v) => Math.abs(v - last.sh.e) < Math.abs(p - last.sh.e) ? v : p);
+}
 // late is measured from the first shift's start; overtime from the last shift's end (a day can hold two back-to-back shifts)
 function dayInfo(inp, x) {
   const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '', startEarlyMin: 0, otEarly: 0, offSched: false };
@@ -976,13 +1167,13 @@ function dayInfo(inp, x) {
   // Worked at a different time of day than scheduled (the Time in to Time out do not overlap the scheduled shift at all): nothing is worked out as late, undertime or overtime.
   // The day needs its shift changed in the Schedule ("Change in Schedule"), then the times are compared with that shift.
   if (+inp.hrPay >= 1 && a != null && b0 != null) {
-    const bAct = b0 > a ? b0 : b0 + 1440;
+    const bAct = outAbs(a, b0, first, last);
     if (![-1440, 0, 1440].some(k => a < last.sh.e + k && bAct > first.sh.s + k)) { out.offSched = true; return out; }
   }
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
   if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
-    const b = b0 < first.sh.s ? b0 + 1440 : b0;   // finished after midnight
+    const b = outAbs(a, b0, first, last);   // finished after midnight?
     if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * rate(last.c) / OT_DIV); }   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
     else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) { out.otHrs = Math.floor(out.afterMin / 60); out.otNight = r2(Math.max(0, last.sh.e + out.otHrs * 60 - Math.max(last.sh.e, 1440)) / 60); } }   // otNight: the overtime hours that fall after 12 midnight; only those carry the x1.3
 
