@@ -1648,6 +1648,435 @@
     // =========================================================================
     // 4. MAIN APPLICATION COMPONENT
     // =========================================================================
+    // ===================== EQUIPMENT REGISTER =====================
+    // What we own, what is out with which client, what came back damaged. The list and every movement live in the POS sheet (Equipment_Items, Equipment_Log).
+    const EQ_USE_LABEL = { rental: 'Rental stock', styling: 'Styling tool', catering: 'Catering tool', kitchen: 'Kitchen tool', other: 'Other' };
+    const EQ_ACTION_LABEL = { BOUGHT: 'Bought', ADJUSTED: 'Count changed', OUT: 'Released', IN: 'Returned', DAMAGED: 'Back damaged', LOST: 'Lost', REPAIRED: 'Repaired', WRITEOFF: 'Written off' };
+    const eqNorm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    function eqMatch(items, name) { const k = eqNorm(name); if (!k) return null; return (items || []).find(i => i.active && (i.use_for || 'rental') === 'rental' && eqNorm(i.name) === k) || null; }
+    function eqLineQty(l, q) { const n = Math.max(0, Math.floor(Number(l.qty) || 0)); return l.billingType === 'per_pax' ? n * Math.max(0, Math.floor(Number(q.paxCount) || 0)) : n; }
+    /** What a quotation needs from the register: [{ item, qty }]. A line counts when its name matches an item on the equipment list. */
+    function eqNeeds(q, items) {
+      // Rentals and catering events draw on the same stock room, so both count. Only quoted lines that match an item on the equipment list are tracked.
+      const m = {};
+      (q.selectedServiceLines || []).forEach(l => { const it = eqMatch(items, l.name); if (!it) return; const n = eqLineQty(l, q); if (n > 0) (m[it.item_id] = m[it.item_id] || { item: it, qty: 0 }).qty += n; });
+      return Object.keys(m).map(k => m[k]);
+    }
+    /** Per item: how many other firm (Confirmed / Fully Paid) bookings hold it on these dates, plus anything still physically out from a booking that is not counted (late returns). */
+    function eqReserved(items, quotes, span, excludeDoc, open) {
+      const res = {}, counted = {};
+      (quotes || []).forEach(o => {
+        if (String(o.docNumber) === String(excludeDoc) || EV_ACTIVE.indexOf(o.quoteStatus) === -1) return;
+        const os = evSpan(o); if (!os || !span || os.from > span.to || os.to < span.from) return;
+        const needs = eqNeeds(o, items); if (!needs.length) return;
+        counted[o.docNumber] = true;
+        needs.forEach(n => { const r = res[n.item.item_id] || (res[n.item.item_id] = { qty: 0, docs: [] }); r.qty += n.qty; r.docs.push(o.docNumber + ' (' + n.qty + ')'); });
+      });
+      (open || []).forEach(o => { if (counted[o.doc_number] || String(o.doc_number) === String(excludeDoc)) return; const r = res[o.item_id] || (res[o.item_id] = { qty: 0, docs: [] }); r.qty += o.qty; r.docs.push(o.doc_number + ' (' + o.qty + ' still out)'); });
+      return res;
+    }
+    function eqDocName(q) { return String(q.clientOrg || q.clientName || '').trim() || 'Client'; }
+    const eqMoney = v => '₱' + (Number(v) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    /** Release or take back the equipment of one booking. mode: 'out' | 'in'. */
+    function EquipmentMoveModal({ mode, doc, eq, onClose, onSend, onBill, onDone, today }) {
+      const q = doc.q || {}, items = eq.items;
+      const flowOf = id => eq.flow.find(f => f.doc_number === doc.docNumber && f.item_id === id) || { released: 0, good: 0, damaged: 0, lost: 0 };
+      const needs = useMemo(() => eqNeeds(q, items), []);
+      const openRows = eq.open.filter(o => o.doc_number === doc.docNumber);
+      const span = evSpan(q);
+      const [who, setWho] = useState(mode === 'in' ? (openRows[0] ? openRows[0].assigned_to : '') : '');
+      const [due, setDue] = useState((span && span.to) || '');
+      const [busy, setBusy] = useState(false);
+      const [err, setErr] = useState('');
+      const bid = useRef('EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+      const [rows, setRows] = useState(() => mode === 'out'
+        ? needs.map(n => { const rest = Math.max(0, n.qty - flowOf(n.item.item_id).released); return { id: n.item.item_id, name: n.item.name, need: n.qty, avail: n.item.available, qty: Math.min(rest, n.item.available), cond: '', note: '' }; }).filter(r => r.need > 0)
+        : openRows.map(o => { const it = items.find(i => i.item_id === o.item_id) || {}; return { id: o.item_id, name: o.item_name, out: o.qty, good: o.qty, damaged: 0, lost: 0, note: '', value: it.unit_value || 0, charge: '' }; }));
+      const set = (i, k, v) => setRows(rs => rs.map((r, j) => j === i ? { ...r, [k]: v } : r));
+      const num = v => Math.max(0, Math.floor(Number(v) || 0));
+      const autoCharge = r => (num(r.damaged) + num(r.lost)) * (Number(r.value) || 0);
+      const chargeOf = r => (r.charge === '' || r.charge === undefined ? autoCharge(r) : Math.max(0, Number(r.charge) || 0));
+      const totalCharge = mode === 'in' ? rows.reduce((a, r) => a + chargeOf(r), 0) : 0;
+      const deposit = (q.bookingCategory === 'rental' && (q.securityDepositMode || 'refund') === 'refund') ? Math.max(0, Number(q.securityDeposit) || 0) : 0;   // 'deduct' = the deposit was taken off the rental fee, so no bond is held
+      const [billNow, setBillNow] = useState(true);
+      const submit = async () => {
+        setErr('');
+        let moves = [];
+        if (mode === 'out') {
+          if (!who.trim()) { setErr('Type the name of the person taking the equipment.'); return; }
+          rows.forEach(r => { if (num(r.qty) > 0) moves.push({ action: 'OUT', item_id: r.id, qty: num(r.qty), condition: r.cond, note: r.note, due_date: due }); });
+          if (!moves.length) { setErr('Nothing to release. Put a number in at least one line.'); return; }
+        } else {
+          for (const r of rows) {
+            const g = num(r.good), d = num(r.damaged), l = num(r.lost);
+            if (g + d + l > r.out) { setErr(r.name + ': you counted ' + (g + d + l) + ' but only ' + r.out + ' went out.'); return; }
+            if ((d || l) && !String(r.note).trim()) { setErr(r.name + ': write what happened to the damaged or lost ones.'); return; }
+            const each = (d + l) > 0 ? chargeOf(r) / (d + l) : 0;
+            if (g) moves.push({ action: 'IN', item_id: r.id, qty: g, condition: r.note ? '' : 'ok' });
+            if (d) moves.push({ action: 'DAMAGED', item_id: r.id, qty: d, note: r.note, charge: Math.round(each * d * 100) / 100 });
+            if (l) moves.push({ action: 'LOST', item_id: r.id, qty: l, note: r.note, charge: Math.round(each * l * 100) / 100 });
+          }
+          if (!moves.length) { setErr('Count what came back first.'); return; }
+        }
+        setBusy(true);
+        const out = await onSend({ batch_id: bid.current, doc_number: doc.docNumber, client: eqDocName(q), assigned_to: who, due_date: due, moves });
+        if (!(out && out.ok)) { setBusy(false); setErr((out && out.error) || 'Could not save. Try again.'); return; }
+        let msg = mode === 'out' ? 'Equipment released.' : 'Return saved.';
+        if (mode === 'in' && totalCharge > 0) {
+          if (billNow) {
+            const b = await onBill({ doc_number: doc.docNumber, batch_id: bid.current, client_name: q.posAccountName || eqDocName(q), contact_name: q.clientName || '' });
+            msg += b && b.ok ? ` ${eqMoney(b.total || totalCharge)} charged to the client's account in the POS (${b.txn_id}).` : ` The ${eqMoney(totalCharge)} charge was NOT billed: ${(b && b.error) || 'try again'}. It stays on the Equipment screen under Charges to bill.`;
+          } else msg += ` The ${eqMoney(totalCharge)} charge is waiting under Charges to bill.`;
+        }
+        setBusy(false); onDone && onDone(msg); onClose();
+      };
+      const inp = 'w-20 px-2 py-1 rounded-lg border border-cream-300 bg-white text-xs font-mono text-right';
+      return (
+        <div className="fixed inset-0 z-[80] bg-espresso-950/60 flex items-center justify-center p-3 no-print" data-testid="eq-move">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-serif text-lg font-bold text-espresso-950">{mode === 'out' ? 'Release equipment' : 'Take back and check'}</div>
+                <div className="text-[11px] text-espresso-800/80">{doc.docNumber} · {eqDocName(q)}{span ? ` · ${span.from}${span.to !== span.from ? ' to ' + span.to : ''}` : ''}</div>
+              </div>
+              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-cream-100 text-xs font-bold">Close</button>
+            </div>
+            {mode === 'out' ? (
+              <div className="grid sm:grid-cols-2 gap-2">
+                <label className="text-[11px] font-bold text-espresso-950">Who is taking the equipment?
+                  <input data-testid="eq-who" value={who} onChange={e => setWho(e.target.value)} placeholder="Name of the person who signs for it" className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                <label className="text-[11px] font-bold text-espresso-950">Due back
+                  <input type="date" value={due} onChange={e => setDue(e.target.value)} className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+              </div>
+            ) : (
+              <div className="text-[11px] text-espresso-800/85">Count each item as it comes back. What you do not count stays marked as still out.{openRows[0] && openRows[0].assigned_to ? ` Released to ${openRows[0].assigned_to}.` : ''}</div>
+            )}
+            <div className="space-y-2">
+              {rows.length === 0 && <div className="text-xs text-espresso-800/70 py-3">{mode === 'out' ? 'This booking has nothing on the equipment list yet. Quote items with the same name as the list.' : 'Nothing is out for this booking.'}</div>}
+              {mode === 'out' && rows.map((r, i) => (
+                <div key={r.id} className="rounded-xl border border-cream-200 p-2.5 flex flex-wrap items-center gap-2" data-testid={'eq-out-' + r.id}>
+                  <div className="min-w-[10rem] flex-1"><div className="text-xs font-bold text-espresso-950">{r.name}</div><div className="text-[10px] text-espresso-800/75">Quoted {r.need} · free in store now {r.avail}</div></div>
+                  <label className="text-[10px] font-bold">Release<input type="number" min="0" value={r.qty} onChange={e => set(i, 'qty', e.target.value)} className={inp + ' block'} /></label>
+                  <label className="text-[10px] font-bold flex-1 min-w-[8rem]">Condition when it leaves<input value={r.cond} onChange={e => set(i, 'cond', e.target.value)} placeholder="e.g. clean, 2 with scratches" className="block w-full px-2 py-1 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                  {num(r.qty) > r.avail && <div className="basis-full text-[11px] font-bold text-red-700">Only {r.avail} are free. Lower the number or take some back first.</div>}
+                </div>
+              ))}
+              {mode === 'in' && rows.map((r, i) => {
+                const d = num(r.damaged) + num(r.lost);
+                return (
+                  <div key={r.id} className="rounded-xl border border-cream-200 p-2.5 space-y-1.5" data-testid={'eq-in-' + r.id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-[10rem] flex-1"><div className="text-xs font-bold text-espresso-950">{r.name}</div><div className="text-[10px] text-espresso-800/75">Went out: {r.out} · replacement {eqMoney(r.value)} each</div></div>
+                      <label className="text-[10px] font-bold">Back, good<input type="number" min="0" value={r.good} onChange={e => set(i, 'good', e.target.value)} className={inp + ' block'} data-f="good" /></label>
+                      <label className="text-[10px] font-bold">Damaged<input type="number" min="0" value={r.damaged} onChange={e => set(i, 'damaged', e.target.value)} className={inp + ' block'} data-f="damaged" /></label>
+                      <label className="text-[10px] font-bold">Lost<input type="number" min="0" value={r.lost} onChange={e => set(i, 'lost', e.target.value)} className={inp + ' block'} data-f="lost" /></label>
+                    </div>
+                    {num(r.good) + d < r.out && <div className="text-[11px] font-bold text-amber-800">{r.out - num(r.good) - d} still out.</div>}
+                    {d > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input value={r.note} onChange={e => set(i, 'note', e.target.value)} placeholder="What happened? (broken legs, left at the venue...)" className="flex-1 min-w-[12rem] px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-xs" data-f="note" />
+                        <label className="text-[10px] font-bold">Charge to client (₱)<input type="number" min="0" value={r.charge === '' ? autoCharge(r) : r.charge} onChange={e => set(i, 'charge', e.target.value)} className={inp + ' block w-28'} data-f="charge" /></label>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {mode === 'in' && rows.length > 0 && (
+              <div className="rounded-xl bg-cream-50 border border-gold-400/50 p-3 text-xs space-y-0.5" data-testid="eq-charges">
+                <div className="flex justify-between"><span>Charges for damaged and lost items</span><strong className="font-mono">{eqMoney(totalCharge)}</strong></div>
+                {deposit > 0 && <div className="flex justify-between"><span>Security deposit held</span><span className="font-mono">{eqMoney(deposit)}</span></div>}
+                {deposit > 0 && (totalCharge <= deposit
+                  ? <div className="flex justify-between font-bold text-emerald-800"><span>Refund to client</span><span className="font-mono">{eqMoney(deposit - totalCharge)}</span></div>
+                  : <div className="flex justify-between font-bold text-red-700"><span>Client still owes</span><span className="font-mono">{eqMoney(totalCharge - deposit)}</span></div>)}
+                {totalCharge > 0 && <label className="flex items-start gap-2 pt-1.5 font-semibold text-espresso-900"><input type="checkbox" className="mt-0.5" checked={billNow} onChange={e => setBillNow(e.target.checked)} data-testid="eq-billnow" /> <span>Also put {eqMoney(totalCharge)} on the client's account in the POS now (it shows as unpaid). Collect it, or hold it against the deposit, in the POS as usual.</span></label>}
+                <div className="text-[10px] text-espresso-800/70 pt-1">The count is saved either way. The deposit refund itself is still handled at the POS.</div>
+              </div>
+            )}
+            {err && <div className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2" data-testid="eq-err">{err}</div>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-cream-100 text-xs font-bold">Cancel</button>
+              <button type="button" disabled={busy || rows.length === 0} onClick={submit} data-testid="eq-submit" className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">{busy ? 'Saving...' : mode === 'out' ? 'Release now' : 'Save the return'}</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /** The Equipment tab of a confirmed booking: what it needs, what is out, what came back, the charges, and the printable form. */
+    function EquipmentTab({ q, eq, canMove, onMove, onBillPending, onPrint }) {
+      const docNo = q.docNumber;
+      const needs = eqNeeds(q, eq.items);
+      const flow = id => eq.flow.find(f => f.doc_number === docNo && f.item_id === id) || { released: 0, good: 0, damaged: 0, lost: 0 };
+      const openRows = eq.open.filter(o => o.doc_number === docNo);
+      const log = eq.log.filter(r => String(r.doc_number) === String(docNo));
+      const pend = eq.pending.filter(p => p.doc_number === docNo);
+      const untracked = (q.selectedServiceLines || []).filter(l => !eqMatch(eq.items, l.name) && (q.bookingCategory === 'rental' ? l.subcategory === 'Rental' : false)).map(l => l.name);
+      const deposit = (q.bookingCategory === 'rental' && (q.securityDepositMode || 'refund') === 'refund') ? Math.max(0, Number(q.securityDeposit) || 0) : 0;
+      const charged = log.reduce((a, r) => a + (Number(r.charge) || 0), 0);
+      const toGo = needs.reduce((a, n) => a + Math.max(0, n.qty - flow(n.item.item_id).released), 0);
+      const th = 'px-2 py-1 text-[10px] uppercase text-espresso-800/80 text-right', td = 'px-2 py-1.5 text-xs border-t border-cream-100 text-right font-mono';
+      return (
+        <div className="space-y-4 step-in" data-testid="eq-tab">
+          <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
+              <div><h2 className="font-serif text-lg font-bold text-espresso-950">Equipment release and return</h2>
+                <div className="text-[11px] text-espresso-800/75">{docNo} · {eqDocName(q)}{(() => { const sp = evSpan(q); return sp ? ` · ${sp.from}${sp.to !== sp.from ? ' to ' + sp.to : ''}` : ''; })()}</div></div>
+              <div className="flex flex-wrap gap-2">
+                {canMove && toGo > 0 && <button type="button" onClick={() => onMove('out')} data-testid="eq-tab-release" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Release equipment</button>}
+                {canMove && openRows.length > 0 && <button type="button" onClick={() => onMove('in')} data-testid="eq-tab-return" className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">Take back and check</button>}
+                <button type="button" onClick={onPrint} data-testid="eq-tab-print" className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Print release / return form</button>
+              </div>
+            </div>
+            {needs.length === 0 ? (
+              <div className="text-xs text-espresso-800/75 py-2">{eq.items.length === 0 ? 'The equipment list is empty. The owner or manager adds equipment under Equipment, then Equipment list.' : 'None of the items on this quotation are on the equipment list. Quote items with the same name as the list so they can be released and checked.'}</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left"><thead><tr><th className={th + ' text-left'}>Item</th><th className={th}>Needed</th><th className={th}>Released</th><th className={th}>Back, good</th><th className={th}>Damaged</th><th className={th}>Lost</th><th className={th}>Still out</th></tr></thead>
+                  <tbody>{needs.map(n => { const f = flow(n.item.item_id), out = f.released - f.good - f.damaged - f.lost; return (
+                    <tr key={n.item.item_id} data-testid={'eq-tab-row-' + n.item.item_id}><td className="px-2 py-1.5 text-xs border-t border-cream-100 font-bold text-espresso-950">{n.item.name}</td><td className={td}>{n.qty}</td><td className={td}>{f.released}</td><td className={td}>{f.good}</td><td className={td + (f.damaged ? ' text-amber-800 font-bold' : '')}>{f.damaged}</td><td className={td + (f.lost ? ' text-red-700 font-bold' : '')}>{f.lost}</td><td className={td + (out > 0 ? ' font-bold' : '')}>{out}</td></tr>); })}</tbody></table>
+              </div>
+            )}
+            {untracked.length > 0 && <div className="text-[11px] text-espresso-800/70">Not on the equipment list, so not tracked here: {untracked.join(', ')}.</div>}
+            {openRows[0] && <div className="text-[11px] text-espresso-800">With <strong>{openRows[0].assigned_to || '?'}</strong>{openRows[0].due_date ? <> · due back <strong>{openRows[0].due_date}</strong></> : ''}</div>}
+          </section>
+          {(charged > 0 || deposit > 0) && (
+            <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-1.5 text-xs">
+              <h3 className="font-serif text-base font-bold text-espresso-950">Deposit and charges</h3>
+              {deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable bond)</span><span className="font-mono">{eqMoney(deposit)}</span></div>}
+              <div className="flex justify-between"><span>Damage and loss charges so far</span><span className="font-mono font-bold">{eqMoney(charged)}</span></div>
+              {deposit > 0 && (charged <= deposit ? <div className="flex justify-between font-bold text-emerald-800"><span>Refund to client</span><span className="font-mono">{eqMoney(deposit - charged)}</span></div> : <div className="flex justify-between font-bold text-red-700"><span>Client still owes</span><span className="font-mono">{eqMoney(charged - deposit)}</span></div>)}
+              {pend.map(p => (
+                <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2" data-testid="eq-tab-pending">
+                  <span><strong>{eqMoney(p.total)}</strong> not yet billed in the POS ({p.lines.join(', ')})</span>
+                  {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Bill it in the POS</button>}
+                </div>))}
+              {charged > 0 && pend.length === 0 && <div className="text-[11px] text-emerald-800 font-bold">All charges are billed in the POS.</div>}
+            </section>
+          )}
+          <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-2">
+            <h3 className="font-serif text-base font-bold text-espresso-950">What happened</h3>
+            {log.length === 0 && <div className="text-xs text-espresso-800/70">Nothing released yet.</div>}
+            <div className="overflow-x-auto"><table className="w-full text-left"><tbody>{log.slice(0, 60).map(r => (
+              <tr key={r.log_id}><td className="px-2 py-1 text-[11px] border-t border-cream-100 font-mono whitespace-nowrap">{String(r.timestamp).slice(0, 16).replace('T', ' ')}</td><td className="px-2 py-1 text-[11px] border-t border-cream-100 font-bold">{EQ_ACTION_LABEL[r.action] || r.action}</td><td className="px-2 py-1 text-[11px] border-t border-cream-100">{r.qty} × {r.item_name}</td><td className="px-2 py-1 text-[11px] border-t border-cream-100">{r.assigned_to ? `${r.assigned_to} · ` : ''}{r.actor}</td><td className="px-2 py-1 text-[11px] border-t border-cream-100">{r.note || r.condition}</td><td className="px-2 py-1 text-[11px] border-t border-cream-100 font-mono text-right">{Number(r.charge) > 0 ? eqMoney(r.charge) : ''}</td></tr>))}</tbody></table></div>
+          </section>
+        </div>
+      );
+    }
+
+    /** The small card on a confirmed booking: what it needs, what is out. */
+    function EquipmentDocCard({ q, eq, canMove, onMove, onBillPending }) {
+      const needs = eqNeeds(q, eq.items);
+      if (!needs.length) return null;
+      const docNo = q.docNumber;
+      const flow = id => eq.flow.find(f => f.doc_number === docNo && f.item_id === id) || { released: 0, good: 0, damaged: 0, lost: 0 };
+      const openRows = eq.open.filter(o => o.doc_number === docNo);
+      const toGo = needs.reduce((a, n) => a + Math.max(0, n.qty - flow(n.item.item_id).released), 0);
+      return (
+        <section id="equipment-panel" className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3" data-testid="eq-card">
+          <div className="flex items-center justify-between border-b border-cream-200 pb-3 gap-2">
+            <h2 className="font-serif text-lg font-bold text-espresso-950">Equipment for this booking</h2>
+            <span className="text-[11px] font-bold text-espresso-800">{openRows.length ? 'Out with the client' : toGo === 0 ? 'Everything is back' : 'Not released yet'}</span>
+          </div>
+          <div className="space-y-1">
+            {needs.map(n => { const f = flow(n.item.item_id), out = f.released - f.good - f.damaged - f.lost; return (
+              <div key={n.item.item_id} className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-cream-100 py-1">
+                <span className="font-bold text-espresso-950">{n.item.name}</span>
+                <span className="font-mono text-espresso-800">needs {n.qty} · released {f.released}{out > 0 ? ` · out ${out}` : ''}{f.damaged ? ` · damaged ${f.damaged}` : ''}{f.lost ? ` · lost ${f.lost}` : ''}</span>
+              </div>); })}
+          </div>
+          {eq.pending.filter(p => p.doc_number === docNo).map(p => (
+            <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs" data-testid="eq-pending-doc">
+              <span><strong>{eqMoney(p.total)}</strong> damage / loss not yet billed ({p.lines.join(', ')})</span>
+              {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Bill it in the POS</button>}
+            </div>))}
+          {canMove ? (
+            <div className="flex flex-wrap gap-2">
+              {toGo > 0 && <button type="button" onClick={() => onMove('out')} data-testid="eq-release-btn" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Release equipment</button>}
+              {openRows.length > 0 && <button type="button" onClick={() => onMove('in')} data-testid="eq-return-btn" className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">Take back and check</button>}
+            </div>
+          ) : <div className="text-[11px] text-espresso-800/70">Sign in to release or take back equipment.</div>}
+        </section>
+      );
+    }
+
+    /** The equipment screen: what is out and due, the stock list, the history. */
+    function EquipmentPanel({ eq, tab, setTab, onClose, quotes, isMgmt, canMove, today, onReload, onMove, onItemSave, onStockMove, onBillPending, onBuy, serviceItems }) {
+      const [edit, setEdit] = useState({});
+      const [buy, setBuy] = useState(null);   // the item being topped up with bought stock
+      const [add, setAdd] = useState({ name: '', category: '', qty_total: '', unit_value: '', location: '', use_for: 'rental' });
+      const [busy, setBusy] = useState('');
+      const [msg, setMsg] = useState('');
+      const items = eq.items;
+      const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+      const groups = useMemo(() => {
+        const g = {}; eq.open.forEach(o => { (g[o.doc_number] = g[o.doc_number] || { docNumber: o.doc_number, client: o.client, who: o.assigned_to, due: o.due_date, rows: [] }).rows.push(o); });
+        return Object.keys(g).map(k => g[k]).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
+      }, [eq.open]);
+      const toRelease = useMemo(() => {
+        const out = [];
+        (quotes || []).forEach(q => {
+          if (EV_ACTIVE.indexOf(q.quoteStatus) === -1) return;
+          const needs = eqNeeds(q, items); if (!needs.length) return;
+          const rest = needs.map(n => ({ n, left: n.qty - ((eq.flow.find(f => f.doc_number === q.docNumber && f.item_id === n.item.item_id) || {}).released || 0) })).filter(x => x.left > 0);
+          if (!rest.length) return;
+          const sp = evSpan(q); if (!sp) return;
+          const d = days(today, sp.from); if (d > 14) return;
+          out.push({ q, from: sp.from, to: sp.to, d, rest });
+        });
+        return out.sort((a, b) => a.from.localeCompare(b.from));
+      }, [quotes, items, eq.flow, today]);
+      const repair = items.filter(i => i.repair > 0);
+      const kindOf = d => { const q = (quotes || []).find(x => String(x.docNumber) === String(d)); return q && q.bookingCategory === 'rental' ? 'Rental' : 'Event'; };
+      const tabBtn = (k, l) => <button type="button" onClick={() => setTab(k)} data-testid={'eq-tab-' + k} className={`px-3.5 py-2 rounded-xl text-xs font-extrabold ${tab === k ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-900'}`}>{l}</button>;
+      const saveRow = async it => {
+        const e = edit[it.item_id]; if (!e) return; setBusy(it.item_id);
+        const out = await onItemSave({ item_id: it.item_id, name: it.name, category: e.category !== undefined ? e.category : it.category, qty_total: e.qty_total !== undefined ? e.qty_total : it.qty_total, unit_value: e.unit_value !== undefined ? e.unit_value : it.unit_value, location: e.location !== undefined ? e.location : it.location, notes: it.notes, active: e.active !== undefined ? e.active : it.active });
+        setBusy(''); if (out && out.ok) setEdit(s => { const n = { ...s }; delete n[it.item_id]; return n; });
+      };
+      const addItem = async () => { setBusy('add'); const out = await onItemSave({ ...add, qty_total: add.qty_total === '' ? NaN : add.qty_total }); setBusy(''); if (out && out.ok) setAdd({ name: '', category: '', qty_total: '', unit_value: '', location: '', use_for: add.use_for }); };
+      const buyId = useRef('EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      const doBuy = async () => {
+        const n = Math.floor(Number(buy.qty)); if (!(n > 0)) { setMsg('How many were bought? Type a number from 1.'); return; }
+        setBusy('buy'); const out = await onBuy({ batch_id: buyId.current, item_id: buy.item_id, qty: n, unit_cost: buy.cost, supplier: buy.supplier, ref: buy.ref, date: buy.date });
+        setBusy(''); if (out && out.ok) { setMsg(`Added ${n} to ${buy.name}.`); setBuy(null); buyId.current = 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } else setMsg((out && out.error) || 'Could not save.');
+      };
+      const priced = new Set((serviceItems || []).map(x => eqNorm(x.name)));
+      const importList = async () => {
+        const have = new Set(items.map(i => eqNorm(i.name)));
+        const list = (serviceItems || []).filter(s => s.subcategory === 'Rental' && !have.has(eqNorm(s.name))).map(s => ({ name: s.name, category: 'Rental', qty_total: 0, unit_value: 0, use_for: 'rental' }));
+        if (!list.length) { setMsg('Every rental item in your price list is already on the equipment list.'); return; }
+        setBusy('import'); const out = await onItemSave({ items: list }); setBusy('');
+        setMsg(out && out.ok ? `Added ${out.made.length} item(s) with 0 in stock. Type how many you own for each one.` : (out && out.error) || '');
+      };
+      const cell = 'px-2 py-1.5 text-xs border-t border-cream-100';
+      const inp = 'w-20 px-1.5 py-1 rounded border border-cream-300 text-xs font-mono text-right';
+      return (
+        <div className="fixed inset-0 z-[70] bg-cream-50 overflow-y-auto no-print" data-testid="eq-panel">
+          <div className="max-w-5xl mx-auto p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h1 className="font-serif text-2xl font-bold text-espresso-950">Equipment</h1><div className="text-[11px] text-espresso-800/75">What we own, who has it, what needs repair. {eq.error ? '' : `${items.length} item(s) on the list.`}</div></div>
+              <div className="flex gap-2"><button type="button" onClick={() => onReload(false)} className="px-3 py-2 rounded-xl bg-white border border-cream-200 text-xs font-bold">{eq.loading ? 'Refreshing...' : 'Refresh'}</button><button type="button" onClick={onClose} data-testid="eq-close" className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Close</button></div>
+            </div>
+            {eq.error && <div className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{eq.error}</div>}
+            <div className="flex gap-2">{tabBtn('monitor', 'What is out')}{tabBtn('stock', 'Equipment list')}{tabBtn('history', 'History')}</div>
+            {msg && <div className="text-xs font-bold text-espresso-900 bg-gold-100 border border-gold-300 rounded-lg px-3 py-2">{msg}</div>}
+
+            {tab === 'monitor' && (
+              <div className="space-y-4">
+                <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="eq-out-now">
+                  <h2 className="font-serif text-base font-bold text-espresso-950">Out with clients ({groups.length})</h2>
+                  {groups.length === 0 && <div className="text-xs text-espresso-800/70">Nothing is out right now.</div>}
+                  {groups.map(g => { const late = g.due && g.due < today ? days(g.due, today) : 0; const dueToday = g.due === today; return (
+                    <div key={g.docNumber} className={`rounded-xl border p-3 space-y-1 ${late ? 'border-red-300 bg-red-50' : dueToday ? 'border-amber-300 bg-amber-50' : 'border-cream-200'}`} data-testid={'eq-grp-' + g.docNumber}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs"><strong className="text-espresso-950">{g.client}</strong> <span className="font-mono text-espresso-800">{g.docNumber}</span> <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cream-100 text-[9px] font-bold">{kindOf(g.docNumber)}</span> · with {g.who || '?'}</div>
+                        <div className="flex items-center gap-2"><span className={`text-[11px] font-extrabold ${late ? 'text-red-700' : dueToday ? 'text-amber-800' : 'text-espresso-800'}`}>{late ? `OVERDUE ${late} day${late === 1 ? '' : 's'}` : dueToday ? 'Due back today' : g.due ? `Due back ${g.due}` : 'No due date'}</span>
+                          {canMove && <button type="button" onClick={() => onMove(g.docNumber, 'in')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-extrabold">Take back and check</button>}</div>
+                      </div>
+                      <div className="text-[11px] text-espresso-800">{g.rows.map(r => `${r.qty} × ${r.item_name}`).join(' · ')}</div>
+                    </div>); })}
+                </section>
+                <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="eq-to-release">
+                  <h2 className="font-serif text-base font-bold text-espresso-950">Going out soon ({toRelease.length})</h2>
+                  <div className="text-[11px] text-espresso-800/75">Confirmed bookings in the next 14 days that still have equipment to release.</div>
+                  {toRelease.length === 0 && <div className="text-xs text-espresso-800/70">Nothing waiting.</div>}
+                  {toRelease.map(t => (
+                    <div key={t.q.docNumber} className="rounded-xl border border-cream-200 p-3 flex flex-wrap items-center justify-between gap-2" data-testid={'eq-rel-' + t.q.docNumber}>
+                      <div className="text-xs"><strong className="text-espresso-950">{eqDocName(t.q)}</strong> <span className="font-mono text-espresso-800">{t.q.docNumber}</span> <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cream-100 text-[9px] font-bold">{t.q.bookingCategory === 'rental' ? 'Rental' : 'Event'}</span> · {t.from}{t.d < 0 ? <span className="font-extrabold text-red-700"> · started {-t.d} day(s) ago</span> : t.d === 0 ? <span className="font-extrabold text-amber-800"> · today</span> : ` · in ${t.d} day(s)`}
+                        <div className="text-[11px] text-espresso-800">{t.rest.map(x => `${x.left} × ${x.n.item.name}`).join(' · ')}</div></div>
+                      {canMove && <button type="button" onClick={() => onMove(t.q.docNumber, 'out')} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Release</button>}
+                    </div>))}
+                </section>
+                <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="eq-pending">
+                  <h2 className="font-serif text-base font-bold text-espresso-950">Charges to bill ({eq.pending.length})</h2>
+                  <div className="text-[11px] text-espresso-800/75">Damaged or lost equipment that was counted but not yet put on the client's account in the POS.</div>
+                  {eq.pending.length === 0 && <div className="text-xs text-espresso-800/70">Nothing waiting to be billed.</div>}
+                  {eq.pending.map(p => (
+                    <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-cream-100 pt-1.5" data-testid={'eq-pend-' + p.batch_id}>
+                      <span><strong>{p.client}</strong> <span className="font-mono">{p.doc_number}</span> · {p.lines.join(', ')} · <strong className="font-mono">{eqMoney(p.total)}</strong></span>
+                      {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Bill it in the POS</button>}
+                    </div>))}
+                </section>
+                <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="eq-repair">
+                  <h2 className="font-serif text-base font-bold text-espresso-950">Under repair ({repair.reduce((a, i) => a + i.repair, 0)})</h2>
+                  {repair.length === 0 && <div className="text-xs text-espresso-800/70">Nothing is being repaired.</div>}
+                  {repair.map(i => (
+                    <div key={i.item_id} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-cream-100 pt-1.5">
+                      <span><strong>{i.name}</strong> · {i.repair} waiting for repair</span>
+                      {canMove && <span className="flex gap-1.5">
+                        <button type="button" onClick={() => onStockMove(i, 'REPAIRED')} className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-extrabold" data-testid={'eq-fixed-' + i.item_id}>Repaired</button>
+                        {isMgmt && <button type="button" onClick={() => onStockMove(i, 'WRITEOFF')} className="px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-extrabold">Write off</button>}</span>}
+                    </div>))}
+                </section>
+              </div>
+            )}
+
+            {tab === 'stock' && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-3" data-testid="eq-stock">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left"><thead><tr className="text-[10px] uppercase text-espresso-800/80"><th className="px-2 py-1">Item</th><th className="px-2 py-1 text-right">We own</th><th className="px-2 py-1 text-right">Out</th><th className="px-2 py-1 text-right">Repair</th><th className="px-2 py-1 text-right">Lost</th><th className="px-2 py-1 text-right">In store</th><th className="px-2 py-1 text-right">Replace at (₱)</th><th className="px-2 py-1">Kept at</th><th></th></tr></thead>
+                    <tbody>{items.map(i => { const e = edit[i.item_id] || {}; const dirty = Object.keys(e).length > 0; return (
+                      <tr key={i.item_id} data-testid={'eq-row-' + i.item_id} className={i.active ? '' : 'opacity-50'}>
+                        <td className={cell}><div className="font-bold text-espresso-950">{i.name}</div><div className="text-[10px] text-espresso-800/70">{EQ_USE_LABEL[i.use_for] || 'Rental stock'}{i.category ? ' · ' + i.category : ''}</div>{(i.use_for || 'rental') === 'rental' && priced.size > 0 && !priced.has(eqNorm(i.name)) && <div className="text-[10px] font-bold text-amber-700">Not in your price list yet, so it cannot be quoted.</div>}</td>
+                        <td className={cell + ' text-right'}>{isMgmt ? <input type="number" min="0" className={inp} value={e.qty_total !== undefined ? e.qty_total : i.qty_total} onChange={ev => setEdit(s => ({ ...s, [i.item_id]: { ...s[i.item_id], qty_total: ev.target.value } }))} data-f="qty" /> : <span className="font-mono">{i.qty_total}</span>}</td>
+                        <td className={cell + ' text-right font-mono'}>{i.out}</td><td className={cell + ' text-right font-mono'}>{i.repair}</td><td className={cell + ' text-right font-mono'}>{i.lost}</td>
+                        <td className={cell + ' text-right font-mono font-bold ' + (i.available === 0 ? 'text-red-700' : 'text-emerald-800')}>{i.available}</td>
+                        <td className={cell + ' text-right'}>{isMgmt ? <input type="number" min="0" className={inp + ' w-24'} value={e.unit_value !== undefined ? e.unit_value : i.unit_value} onChange={ev => setEdit(s => ({ ...s, [i.item_id]: { ...s[i.item_id], unit_value: ev.target.value } }))} /> : <span className="font-mono">{Number(i.unit_value).toLocaleString()}</span>}</td>
+                        <td className={cell}>{isMgmt ? <input className="w-28 px-1.5 py-1 rounded border border-cream-300 text-xs" value={e.location !== undefined ? e.location : i.location} onChange={ev => setEdit(s => ({ ...s, [i.item_id]: { ...s[i.item_id], location: ev.target.value } }))} /> : i.location}</td>
+                        <td className={cell}>{isMgmt && !dirty && <button type="button" onClick={() => setBuy({ item_id: i.item_id, name: i.name, qty: '', cost: '', supplier: '', ref: '', date: '' })} data-testid={'eq-buy-' + i.item_id} className="px-2 py-1 rounded-lg bg-cream-100 text-[11px] font-bold whitespace-nowrap">Add stock (bought)</button>}{isMgmt && dirty && <button type="button" disabled={busy === i.item_id} onClick={() => saveRow(i)} data-testid={'eq-save-' + i.item_id} className="px-2.5 py-1 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Save</button>}</td>
+                      </tr>); })}
+                    </tbody></table>
+                  {items.length === 0 && <div className="text-xs text-espresso-800/70 py-3">No equipment yet. {isMgmt ? 'Add the first item below, or bring in the rental items from your price list.' : 'The owner or manager adds the list.'}</div>}
+                </div>
+                {isMgmt && buy && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2" data-testid="eq-buy-form">
+                    <div className="text-xs font-extrabold text-espresso-950">Add bought stock: {buy.name}</div>
+                    <div className="flex flex-wrap gap-2 items-end">
+                      <label className="text-[10px] font-bold">How many<input data-testid="eq-buy-qty" type="number" min="1" value={buy.qty} onChange={e => setBuy({ ...buy, qty: e.target.value })} className={inp + ' block'} /></label>
+                      <label className="text-[10px] font-bold">Cost each (₱)<input data-testid="eq-buy-cost" type="number" min="0" value={buy.cost} onChange={e => setBuy({ ...buy, cost: e.target.value })} className={inp + ' block w-24'} /></label>
+                      <label className="text-[10px] font-bold">Bought from<input value={buy.supplier} onChange={e => setBuy({ ...buy, supplier: e.target.value })} className="block w-36 px-2 py-1 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <label className="text-[10px] font-bold">Bill / receipt no.<input value={buy.ref} onChange={e => setBuy({ ...buy, ref: e.target.value })} className="block w-32 px-2 py-1 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <label className="text-[10px] font-bold">Date<input type="date" value={buy.date} onChange={e => setBuy({ ...buy, date: e.target.value })} className="block px-2 py-1 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <button type="button" disabled={busy === 'buy'} onClick={doBuy} data-testid="eq-buy-go" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Add to stock</button>
+                      <button type="button" onClick={() => setBuy(null)} className="px-3 py-2 rounded-xl bg-cream-100 text-xs font-bold">Cancel</button>
+                    </div>
+                    <div className="text-[10px] text-espresso-800/75">This raises the count and keeps who added it, when and the cost. Record the payment itself in the POS (Purchases / Payables) as usual.</div>
+                  </div>
+                )}
+                {isMgmt && (
+                  <div className="rounded-xl bg-cream-50 border border-cream-200 p-3 space-y-2">
+                    <div className="text-xs font-extrabold text-espresso-950">Add equipment</div>
+                    <div className="flex flex-wrap gap-2 items-end">
+                      <label className="text-[10px] font-bold flex-1 min-w-[10rem]">Name (same as in your price list)<input data-testid="eq-add-name" value={add.name} onChange={e => setAdd({ ...add, name: e.target.value })} className="block w-full px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <label className="text-[10px] font-bold">It is a<select data-testid="eq-add-use" value={add.use_for} onChange={e => setAdd({ ...add, use_for: e.target.value })} className="block px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal">{Object.keys(EQ_USE_LABEL).map(k => <option key={k} value={k}>{EQ_USE_LABEL[k]}</option>)}</select></label>
+                      <label className="text-[10px] font-bold">Group<input value={add.category} onChange={e => setAdd({ ...add, category: e.target.value })} className="block w-28 px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <label className="text-[10px] font-bold">We own<input data-testid="eq-add-qty" type="number" min="0" value={add.qty_total} onChange={e => setAdd({ ...add, qty_total: e.target.value })} className={inp + ' block'} /></label>
+                      <label className="text-[10px] font-bold">Replace at (₱)<input data-testid="eq-add-val" type="number" min="0" value={add.unit_value} onChange={e => setAdd({ ...add, unit_value: e.target.value })} className={inp + ' block w-24'} /></label>
+                      <label className="text-[10px] font-bold">Kept at<input value={add.location} onChange={e => setAdd({ ...add, location: e.target.value })} className="block w-28 px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                      <button type="button" disabled={busy === 'add'} onClick={addItem} data-testid="eq-add-go" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Add</button>
+                    </div>
+                    <button type="button" disabled={busy === 'import'} onClick={importList} data-testid="eq-import" className="text-[11px] font-bold underline text-espresso-900">Bring in the rental items from my price list</button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {tab === 'history' && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 overflow-x-auto" data-testid="eq-history">
+                <table className="w-full text-left"><thead><tr className="text-[10px] uppercase text-espresso-800/80"><th className="px-2 py-1">When</th><th className="px-2 py-1">Booking</th><th className="px-2 py-1">Item</th><th className="px-2 py-1">What</th><th className="px-2 py-1 text-right">Qty</th><th className="px-2 py-1">By</th><th className="px-2 py-1">Note</th><th className="px-2 py-1 text-right">Charge</th></tr></thead>
+                  <tbody>{eq.log.slice(0, 150).map(r => (
+                    <tr key={r.log_id}><td className={cell + ' font-mono'}>{String(r.timestamp).slice(0, 16).replace('T', ' ')}</td><td className={cell + ' font-mono'}>{r.doc_number || '-'}<div className="text-[10px] font-sans text-espresso-800/70">{r.client}</div></td><td className={cell}>{r.item_name}</td><td className={cell + ' font-bold'}>{EQ_ACTION_LABEL[r.action] || r.action}</td><td className={cell + ' text-right font-mono'}>{r.qty}</td><td className={cell}>{r.assigned_to ? `${r.assigned_to} (${r.actor})` : r.actor}</td><td className={cell}>{r.note || r.condition}</td><td className={cell + ' text-right font-mono'}>{Number(r.charge) > 0 ? eqMoney(r.charge) : ''}</td></tr>))}
+                  </tbody></table>
+                {eq.log.length === 0 && <div className="text-xs text-espresso-800/70 py-3">No movements yet.</div>}
+              </section>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     function App() {
       const initialDraftRef = useRef(readActiveDraft());
       const draft = initialDraftRef.current || {};
@@ -3863,6 +4292,113 @@
         return false;
       };
 
+      // ---- Equipment register ----
+      const [eqOpen, setEqOpen] = useState(false);
+      const [eqTab, setEqTab] = useState('monitor');
+      const [eqMove, setEqMove] = useState(null);   // { mode: 'out' | 'in', docNumber }
+      const [eq, setEq] = useState({ items: [], open: [], flow: [], log: [], pending: [], loaded: false, loading: false, error: '' });
+      const eqCanMove = !authInfo.authRequired || !!authUser;
+      const loadEquipment = async (silent = true) => {
+        if (!posUrl) return;
+        setEq(e => ({ ...e, loading: true }));
+        try {
+          const d = await fetchPosJson(posUrl, posKey, 'equipment');
+          setEq({ items: d.items || [], open: d.open || [], flow: d.flow || [], log: d.log || [], pending: d.pending || [], loaded: true, loading: false, error: '' });
+        } catch (e) {
+          const m = String((e && e.message) || e || '');
+          setEq(x => ({ ...x, loading: false, error: /unknown action|not found/i.test(m) ? 'The POS sheet script has not been updated for equipment yet. Paste the new POS script and deploy it.' : 'Could not load the equipment list: ' + m }));
+          if (!silent) showToast('Could not load equipment.');
+        }
+      };
+      useEffect(() => { if (posUrl && (!authInfo.authRequired || authUser)) loadEquipment(true); }, [posUrl, posKey, authUser]);
+      const eqSend = async (sheet, payload) => {
+        try { const out = await postPosAction(posUrl, posKey, sheet, payload); await loadEquipment(true); return out; }
+        catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+      };
+      const printEquipmentForm = () => {
+        const w = window.open('', '_blank');
+        if (!w) { showToast('Pop-up blocked. Allow pop-ups to print the form.'); return; }
+        const E = ledgerEsc, q = { ...eqCur, docNumber };
+        const needs = eqNeeds(q, eq.items);
+        const fl = id => eq.flow.find(f => f.doc_number === docNumber && f.item_id === id) || { released: 0, good: 0, damaged: 0, lost: 0 };
+        const logs = eq.log.filter(r => String(r.doc_number) === String(docNumber)).slice().reverse();
+        const outLog = logs.filter(r => r.action === 'OUT'), lastOut = outLog[outLog.length - 1];
+        const cond = id => outLog.filter(r => r.item_id === id && r.condition).map(r => r.condition).join('; ');
+        const notes = id => logs.filter(r => r.item_id === id && (r.action === 'DAMAGED' || r.action === 'LOST') && r.note).map(r => (r.action === 'LOST' ? 'Lost: ' : 'Damaged: ') + r.note).join('; ');
+        const sp = evSpan(q), dep = (bookingCategory === 'rental' && (securityDepositMode || 'refund') === 'refund') ? Math.max(0, Number(securityDeposit) || 0) : 0;
+        const charged = logs.reduce((a, r) => a + (Number(r.charge) || 0), 0);
+        const num = v => (v ? String(v) : '');
+        const rows = needs.map(n => { const f = fl(n.item.item_id); return `<tr><td>${E(n.item.name)}</td><td class="r">${n.qty}</td><td class="r">${num(f.released)}</td><td>${E(cond(n.item.item_id))}</td><td class="r">${num(f.good)}</td><td class="r">${num(f.damaged)}</td><td class="r">${num(f.lost)}</td><td class="r">${n.item.unit_value ? E(formatCurrency(n.item.unit_value)) : ''}</td><td>${E(notes(n.item.item_id))}</td></tr>`; }).join('') + '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+        const terms = bookingCategory === 'rental' && rentalTermsText ? E(rentalTermsText).replace(/\n/g, '<br>') : '';
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Equipment form - ${E(docNumber)}</title><style>
+          @page{size:A4 landscape;margin:12mm} body{font-family:Arial,Helvetica,sans-serif;color:#1d110c;font-size:11px}
+          h1{font-size:18px;margin:0} .sub{color:#6b5a50;letter-spacing:.08em;margin:2px 0 10px} .head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+          .box{border:1px solid #cdbf9f;border-radius:6px;padding:8px 10px;margin-bottom:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 16px} .box b{color:#6b5a50;font-weight:600}
+          table{width:100%;border-collapse:collapse} th{background:#f7f2e8;text-align:left;padding:5px 6px;font-size:9.5px;text-transform:uppercase;border:1px solid #cdbf9f} td{padding:6px;border:1px solid #cdbf9f;vertical-align:top} .r{text-align:right} tr{page-break-inside:avoid} tr.blank td{height:22px}
+          .money{margin:10px 0;display:flex;gap:24px} .terms{margin-top:8px;color:#4b3d34;font-size:10px;line-height:1.45}
+          .sig{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:26px} .sig div{border-top:1px solid #1d110c;padding-top:3px;font-size:10px;color:#4b3d34}
+        </style></head><body>
+          <div class="head"><div><h1>${E(businessProfile.businessName || 'EYNS HOTEL & RESTAURANT')}</h1><div class="sub">EQUIPMENT RELEASE &amp; RETURN FORM</div></div><div style="text-align:right"><strong style="font-size:14px">${E(docNumber)}</strong><br>${E(businessProfile.address || '')}<br>Printed ${E(formatPrettyDate(todayIsoDate))}</div></div>
+          <div class="box"><div><b>Client:</b> ${E(eqDocName(q))}</div><div><b>Contact:</b> ${E(clientContact || '')}</div><div><b>Use / event:</b> ${E(occasion || 'Equipment rental')}</div>
+            <div><b>Place of use:</b> ${E(eventVenue || '')}</div><div><b>Dates:</b> ${sp ? E(sp.from + (sp.to !== sp.from ? ' to ' + sp.to : '')) : ''}</div><div><b>Due back:</b> ${E((lastOut && lastOut.due_date) || (sp && sp.to) || '')}</div>
+            <div><b>Released to:</b> ${E((lastOut && lastOut.assigned_to) || '')}</div><div><b>Released on:</b> ${lastOut ? E(String(lastOut.timestamp).slice(0, 10)) : ''}</div><div><b>Released by:</b> ${E((lastOut && lastOut.actor) || '')}</div></div>
+          <table><thead><tr><th>Item</th><th class="r">Qty needed</th><th class="r">Qty released</th><th>Condition when released</th><th class="r">Returned good</th><th class="r">Damaged</th><th class="r">Lost</th><th class="r">Replacement value each</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="money">${dep ? `<div><b>Security deposit held:</b> ${E(formatCurrency(dep))}</div>` : ''}<div><b>Charges for damaged / lost items:</b> ${charged ? E(formatCurrency(charged)) : '__________'}</div>${dep ? `<div><b>${charged > dep ? 'Client still owes' : 'Refund to client'}:</b> ${charged ? E(formatCurrency(Math.abs(dep - charged))) : '__________'}</div>` : ''}</div>
+          ${terms ? `<div class="terms"><strong>Terms:</strong><br>${terms}</div>` : ''}
+          <div class="sig"><div>Released by (EYNS staff) / date</div><div>Received by (client or representative) / date</div><div>Returned by (client) / date</div><div>Received and checked by (EYNS staff) / date</div></div>
+          <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
+        </body></html>`);
+        w.document.close();
+      };
+      const eqSendMove = payload => eqSend('Equipment_Move', payload);
+      const eqBill = payload => eqSend('Equipment_Bill', payload);
+      const eqBuy = async payload => { const out = await eqSend('Equipment_Buy', payload); if (out && out.ok) showToast('Stock added.'); return out; };
+      const eqBillPending = async p => {
+        const q = savedQuotes.find(x => String(x.docNumber) === String(p.doc_number));
+        const acct = (q && (q.posAccountName || q.clientOrg || q.clientName)) || p.client;
+        const v = window.prompt(`Put this on ${acct}'s account in the POS: ${p.lines.join(', ')}.\nThe amount is ${formatCurrency(p.total)}. Change it if needed (type 0 to waive the charge).`, String(p.total));
+        if (v === null) return;
+        const amt = Math.round(Number(v) * 100) / 100;
+        if (!(amt >= 0) || !isFinite(amt)) { showToast('Type an amount, 0 or more.'); return; }
+        if (Math.abs(amt - p.total) > 0.004) {
+          if (!isOwner) { showToast('Only the owner or manager can change the amount.'); return; }
+          const c = await eqSend('Equipment_Charge', { doc_number: p.doc_number, batch_id: p.batch_id, total: amt });
+          if (!(c && c.ok)) { showToast((c && c.error) || 'Could not change the amount.'); return; }
+          if (amt === 0) { showToast('Charge waived.'); return; }
+        }
+        const b = await eqBill({ doc_number: p.doc_number, batch_id: p.batch_id, client_name: acct, contact_name: (q && q.clientName) || '' });
+        showToast(b && b.ok ? `${formatCurrency(b.total || amt)} billed (${b.txn_id}).` : ((b && b.error) || 'Could not bill.'));
+      };
+      const eqSaveItem = async payload => { const out = await eqSend('Equipment_Item_Save', payload); showToast(out.ok ? 'Equipment list saved.' : (out.error || 'Could not save.')); return out; };
+      const eqStockMove = async (item, action) => {
+        const n = Math.floor(Number(window.prompt(action === 'REPAIRED' ? `How many ${item.name} are repaired? (up to ${item.repair})` : `How many ${item.name} to write off? (up to ${item.repair})`, String(item.repair)) || 0));
+        if (!(n > 0)) return;
+        const note = action === 'WRITEOFF' ? (window.prompt('Why is it written off?', 'Beyond repair') || '') : '';
+        const out = await eqSend('Equipment_Move', { batch_id: 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), moves: [{ action, item_id: item.item_id, qty: n, note }] });
+        showToast(out.ok ? 'Saved.' : (out.error || 'Could not save.'));
+      };
+      const eqDocFor = docNo => { const q = savedQuotes.find(x => String(x.docNumber) === String(docNo)); return q ? { docNumber: q.docNumber, q } : null; };
+      // The quotation being built, shaped like a saved one, so one set of functions answers for both.
+      const eqCur = useMemo(() => ({ posAccountName, docNumber, quoteStatus, eventDate, eventDays, rentalReturnDate, paxCount, clientName, clientOrg, bookingCategory, securityDeposit, securityDepositMode, selectedServiceLines: computedServiceLines.map(l => ({ name: l.name, qty: l.qty, billingType: l.billingType })) }),
+        [posAccountName, docNumber, quoteStatus, eventDate, eventDays, rentalReturnDate, paxCount, clientName, clientOrg, bookingCategory, securityDeposit, securityDepositMode, computedServiceLines]);
+      const eqHasNeeds = useMemo(() => eq.loaded && eqNeeds(eqCur, eq.items).length > 0, [eq, eqCur]);
+      /** Per equipment item on this quote: how many we own, how many are free on these dates, how many it needs. */
+      const eqCheck = useMemo(() => {
+        if (!eq.loaded || !eq.items.length) return null;
+        const span = evSpan(eqCur);
+        const needs = eqNeeds(eqCur, eq.items);
+        const reserved = span ? eqReserved(eq.items, savedQuotes, span, docNumber, eq.open) : null;
+        const by = {}; let short = 0;
+        needs.forEach(n => {
+          const r = reserved && reserved[n.item.item_id];
+          const free = n.item.qty_total - n.item.lost - n.item.repair - (r ? r.qty : 0);
+          const miss = Math.max(0, n.qty - free);
+          if (miss > 0) short++;
+          by[n.item.item_id] = { need: n.qty, free: Math.max(0, free), stock: n.item.qty_total, miss, docs: r ? r.docs : [], dated: !!span };
+        });
+        return { by, short, dated: !!span };
+      }, [eq, eqCur, savedQuotes, docNumber]);
+
       const refreshPosData = async (silent = false) => {
         setPosStatus(p => ({ ...p, loading: true }));
         try {
@@ -4027,6 +4563,8 @@
         if (eventClose) return;
         if (!eventPosting) { showToast('Post the bill to the POS first.'); return; }
         if (!flowPaid) { showToast('The event is not fully paid yet. Close it once the balance is paid.'); return; }
+        const eqStill = eq.open.filter(o => String(o.doc_number) === String(docNumber));
+        if (eqStill.length) { showToast('Equipment is still out for this booking (' + eqStill.map(o => o.qty + ' ' + o.item_name).join(', ') + '). Take it back and check it first.'); return; }
         if (!evCloseForm.equipmentBack) { showToast('Tick that equipment and rentals were returned and counted.'); return; }
         const todayIso = new Date().toISOString().slice(0, 10);
         if (eventDate && eventDate > todayIso && !window.confirm(`The event date (${formatPrettyDate(eventDate)}) has not happened yet. Close it anyway?`)) return;
@@ -4562,6 +5100,8 @@
       const handleCancelEvent = async () => {
         if (eventPosting) { showToast('This event is already billed. Void the billing first (Billing tab), then cancel.'); return; }
         if (authInfo.authRequired && !isOwner) { showToast('Only the owner can cancel a confirmed event.'); return; }
+        const eqOut = eq.open.filter(o => String(o.doc_number) === String(docNumber));
+        if (eqOut.length) { showToast('Equipment is still out for this booking (' + eqOut.map(o => o.qty + ' ' + o.item_name).join(', ') + '). Take it back first, then cancel.'); return; }
         const fields = [{ key: 'reason', label: 'Why is it cancelled?', type: 'text' }];
         const v = await askForm({ title: `Cancel ${docNumber}?`, cancelable: true, submit: 'Cancel this event', note: hubCollected > 0.004 ? `${formatCurrency(hubCollected)} was collected. Reservation fees and downpayments are not refundable, so it stays held in the POS. The owner decides later whether it is kept as credit or recognized as income.` : 'The quotation is locked as Cancelled and kept in History. Nothing is deleted.', fields });
         if (!v) return;
@@ -5434,6 +5974,11 @@
                   Clear
                 </button>
               </div>
+              {eqCheck && eqCheck.short > 0 && (
+                <div className="text-[11px] font-bold text-red-800 bg-red-50 border border-red-300 rounded-lg px-3 py-2" data-testid="eq-short-banner">
+                  Not enough equipment free on these dates for {eqCheck.short} item{eqCheck.short === 1 ? '' : 's'}. See the red lines below. You can still save the quote, but this would be over-promised.
+                </div>
+              )}
               {(isMultiDay ? [...computedServiceLines].sort((a, b) => a.day - b.day) : computedServiceLines).map((line, li, arr) => (
                 <React.Fragment key={line.key}>
                   {isMultiDay && (li === 0 || arr[li - 1].day !== line.day) && (
@@ -5451,6 +5996,15 @@
                             ? <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-bold" title="This line was saved earlier. The item is not in the price list that is loaded now.">Not in current price list</span>
                             : <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold">Price list</span>)}
                       </div>
+                      {eq.loaded && eq.items.length > 0 && (() => {
+                        const it = eqMatch(eq.items, line.name);
+                        if (!it) return bookingCategory === 'rental' ? <div className="text-[10px] text-espresso-800/60 mt-0.5" data-testid="eq-badge-none">Not on the equipment list, so stock is not checked.</div> : null;
+                        const c = eqCheck && eqCheck.by[it.item_id];
+                        if (!c) return null;
+                        return c.miss > 0
+                          ? <div className="text-[10px] font-extrabold text-red-700 mt-0.5" data-testid={'eq-badge-' + it.item_id} title={c.docs.length ? 'Held by ' + c.docs.join(', ') : ''}>Short by {c.miss}: we own {c.stock}, only {c.free} free{c.dated ? ' on these dates' : ''}, this quote needs {c.need}.{c.docs.length ? ' Held by ' + c.docs.join(', ') + '.' : ''}</div>
+                          : <div className="text-[10px] font-bold text-emerald-800 mt-0.5" data-testid={'eq-badge-' + it.item_id}>In stock: {c.free} free{c.dated ? ' on these dates' : ''} of {c.stock}.{c.dated ? '' : ' Set the event date to check.'}</div>;
+                      })()}
                       <div className="text-[11px] text-espresso-800/75 font-mono">
                         {formatWholeCurrency(line.price)} ({billingBadgeLabel(line.billingType)}) × {line.qty}
                         {line.billingType === 'per_pax' ? ` × ${line.dayPax}p` : ''}
@@ -5592,6 +6146,11 @@
                   <i className="fa-solid fa-folder-open text-gold-600"></i>
                   <span className="hidden md:inline">Saved ({savedQuotes.length})</span>
                 </button>
+                <HeaderMenu icon="🧰" label="Equipment" dot={eq.open.some(o => o.due_date && o.due_date < todayIsoDate) || eq.pending.length > 0 ? 'warn' : ''} items={[
+                  { label: 'What is out', hint: 'monitor', onClick: () => { setEqTab('monitor'); setEqOpen(true); loadEquipment(false); } },
+                  { label: 'Equipment list', hint: 'stock, value', onClick: () => { setEqTab('stock'); setEqOpen(true); loadEquipment(false); } },
+                  { label: 'History', hint: 'who, when', onClick: () => { setEqTab('history'); setEqOpen(true); loadEquipment(false); } }
+                ]} />
                 <HeaderMenu icon="🧭" label="Apps" items={appSwitchItems()} />
                 <HeaderMenu strong icon="📒" label="Clients & A/R" items={[
                   { label: 'Client List', hint: 'directory', onClick: () => { setLedgerShowAll(true); setLedgerView('directory'); setIsLedgerOpen(true); refreshPosData(true); } },
@@ -5963,7 +6522,7 @@
                   </section>
 
                   <nav className="bg-white rounded-2xl p-1.5 border border-cream-200 shadow-sm flex gap-1 overflow-x-auto">
-                    {[['home', 'Overview'], ['quotation', 'Quotation'], ['beo', 'BEO'], ['billing', 'Billing'], ['history', 'History']].map(([k, label]) => (
+                    {[['home', 'Overview'], ['quotation', 'Quotation'], ['beo', 'BEO'], ...(bookingCategory === 'rental' || eqHasNeeds ? [['equipment', 'Equipment']] : []), ['billing', 'Billing'], ['history', 'History']].map(([k, label]) => (
                       <button key={k} type="button" onClick={() => openHub(k)} className={`flex-1 min-w-[84px] px-2.5 py-2 rounded-xl text-xs font-extrabold transition ${hubTab === k ? 'bg-espresso-950 text-gold-300 shadow' : 'text-espresso-800 hover:bg-cream-100'}`}>{label}</button>
                     ))}
                   </nav>
@@ -5971,6 +6530,7 @@
                   {hubTab === 'home' && (
                     <div className="space-y-4 step-in">
                       <p className="text-xs text-espresso-800/80 px-1">This quotation is locked. From here you can make the team BEO, or record payments. They are separate. You can do either one first.</p>
+                      {eq.loaded && docNumber && <EquipmentDocCard q={eqCur} eq={eq} canMove={eqCanMove} onMove={mode => setEqMove({ mode, docNumber })} onBillPending={eqBillPending} />}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
                           <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-clipboard-check text-gold-600"></i><span>Team BEO</span></div>
@@ -6167,6 +6727,11 @@
                     </div>
                   )}
 
+                  {hubTab === 'equipment' && (bookingCategory === 'rental' || eqHasNeeds) && (
+                    eq.loaded
+                      ? <EquipmentTab q={{ ...eqCur, docNumber }} eq={eq} canMove={eqCanMove} onMove={mode => setEqMove({ mode, docNumber })} onBillPending={eqBillPending} onPrint={printEquipmentForm} />
+                      : <div className="bg-white rounded-2xl p-5 border border-cream-200 text-xs text-espresso-800/80" data-testid="eq-tab-unavailable">{eq.error || 'Loading the equipment list...'}</div>
+                  )}
                   {hubTab === 'billing' && (
                     <div className="space-y-5 step-in">
                       <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3">
@@ -10099,6 +10664,8 @@
             </div>
           )}
 
+          {eqOpen && <EquipmentPanel eq={eq} tab={eqTab} setTab={setEqTab} onClose={() => setEqOpen(false)} quotes={savedQuotes} isMgmt={isOwner} canMove={eqCanMove} today={todayIsoDate} onReload={loadEquipment} onMove={(d, mode) => setEqMove({ mode, docNumber: d })} onItemSave={eqSaveItem} onStockMove={eqStockMove} onBillPending={eqBillPending} onBuy={eqBuy} serviceItems={serviceItems} />}
+          {eqMove && (() => { const doc = String(eqMove.docNumber) === String(docNumber) ? { docNumber, q: eqCur } : eqDocFor(eqMove.docNumber); return doc ? <EquipmentMoveModal key={eqMove.mode + eqMove.docNumber} mode={eqMove.mode} doc={doc} eq={eq} today={todayIsoDate} onClose={() => setEqMove(null)} onSend={eqSendMove} onBill={eqBill} onDone={showToast} /> : null; })()}
           {isAuditOpen && (
             <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl max-w-6xl w-full p-5 border border-cream-200 shadow-2xl space-y-3 max-h-[92vh] overflow-y-auto">
