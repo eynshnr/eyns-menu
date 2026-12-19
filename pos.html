@@ -213,6 +213,8 @@
     <form id="pm-form" class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3" autocomplete="off">
       <h3 id="pm-title" class="text-lg font-extrabold text-emerald-950">How was it paid?</h3>
       <p id="pm-text" class="text-sm font-bold text-slate-700"></p>
+      <label id="pm-amt-wrap" class="hidden block text-xs font-bold text-slate-700">Amount the client paid
+        <input id="pm-amt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="mt-1 w-full px-3 py-2.5 rounded-xl border-2 border-emerald-900/30 text-lg font-extrabold font-mono"></label>
       <label class="block text-xs font-bold text-slate-700">How was it paid
         <select id="pm-method" class="mt-1 w-full px-3 py-2.5 rounded-xl border-2 border-emerald-900/30 bg-white font-bold text-sm">
           <option value="Cash">Cash (goes in the drawer)</option>
@@ -350,6 +352,7 @@
             <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
             <button id="control-btn" onclick="openControlModal()" class="hidden more-item" title="Owner control: devices, till, start fresh"><i class="fa-solid fa-sliders"></i><span>Control</span></button>
             <div class="border-t border-stone-200 my-1"></div>
+            <button onclick="setWorkOffline(!workOffline())" id="work-off-btn" class="more-item" title="Bad wifi? Work offline stops the till from waiting for the internet. Sales save on this tablet and are sent when you switch it off."><i class="fa-solid fa-plane"></i><span>Work offline</span></button>
             <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="more-item" title="Pull latest data from Google Sheets"><i id="sheets-refresh-icon" class="fa-solid fa-arrows-rotate"></i><span>Sync now</span></button>
             <button onclick="confirmResetLocalCache()" class="more-item more-danger" title="Reset Local Cache & Re-Sync"><i class="fa-solid fa-rotate-right"></i><span>Reset local cache</span></button>
           </div>
@@ -1983,7 +1986,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-157</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-159</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2391,6 +2394,9 @@
               </button>
               <button type="button" onclick="openSiIssue()" class="px-3.5 py-1.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold text-xs shadow-xs">
                 <i class="fa-solid fa-file-signature mr-1"></i> Issue Service Invoice for slips
+              </button>
+              <button type="button" id="ca-onacct-btn" onclick="receiveOnAccount()" title="Client pays any amount (sulong). It is applied to the oldest charges first." class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-xs">
+                <i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment on account
               </button>
               <button type="button" onclick="settleAllClientAr()" class="px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs">
                 <i class="fa-solid fa-check-double mr-1"></i> Pay everything open
@@ -3419,6 +3425,7 @@ const eynsPush = (() => {
       return n;
     }
     async function syncFromGoogleSheets(showToastOnComplete = false) {
+      if (!showToastOnComplete && workOffline()) return;   // Work offline: background refreshes stay off
       const url = DEFAULT_WEBHOOK_URL;
       const refreshIcon = document.getElementById('sheets-refresh-icon');
       const menuBadge = document.getElementById('menu-source-badge');
@@ -3431,10 +3438,10 @@ const eynsPush = (() => {
       const syncStartedAt = Date.now();
       try {
         const sep = url.includes('?') ? '&' : '?';
-        const response = await fetch(`${url}${sep}action=bootstrap${authTokenParam()}&_t=${Date.now()}`, {
+        const response = await fetchT(`${url}${sep}action=bootstrap${authTokenParam()}&_t=${Date.now()}`, {
           method: 'GET',
           redirect: 'follow'
-        });
+        }, 30000);
 
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
@@ -3931,10 +3938,32 @@ const eynsPush = (() => {
     // =========================================================================
     const OFFU_KEY = 'eyns_pos_offline_users_v1', ONLINE_KEY = 'eyns_pos_last_online', AUTHREQ_KEY = 'eyns_pos_auth_required', OFFLINE_DAYS = 7;
     let netOkAt = 0, netFailAt = 0, _netWrote = 0, _pinMem = null, _offTries = 0, _offLockUntil = 0;
+    // ---- A slow or half-dead connection must never freeze the till ----
+    // Every call to the sheet has a time limit, a "Work offline" switch stops all background calls, and after a failure the till
+    // stops trying for a minute (it keeps selling and saving on this tablet; the outbox sends everything later).
+    const WORKOFF_KEY = 'eyns_pos_work_offline';
+    function workOffline() { try { return localStorage.getItem(WORKOFF_KEY) === '1'; } catch (e) { return false; } }
+    function netShaky() { return netFailAt > netOkAt && Date.now() - netFailAt < 60000; }
+    async function fetchT(url, opts, ms) {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms || 15000);
+      try { const r = await fetch(url, Object.assign({}, opts || {}, { signal: ctl.signal })); const txt = await r.text(); return { ok: r.ok, status: r.status, json: () => JSON.parse(txt), text: () => txt }; }
+      finally { clearTimeout(tm); }
+    }
+    function setWorkOffline(on) {
+      try { localStorage.setItem(WORKOFF_KEY, on ? '1' : '0'); } catch (e) {}
+      try { renderOfflineBar(); updateWorkOffUi(); } catch (e) {}
+      if (on) showToast('Work offline is ON. The till will not wait for the internet. Everything saves on this tablet.', 'warning');
+      else { showToast('Work offline is OFF. Sending what was saved…'); try { flushOutbox(true); } catch (e) {} try { syncFromGoogleSheets(false); } catch (e) {} }
+    }
+    function updateWorkOffUi() {
+      const b = document.getElementById('work-off-btn'); if (!b) return; const on = workOffline();
+      b.querySelector('span').textContent = on ? 'Work offline: ON (tap to go online)' : 'Work offline';
+      b.classList.toggle('bg-amber-100', on);
+    }
     function markOnline() { netOkAt = Date.now(); if (netOkAt - _netWrote > 30000) { _netWrote = netOkAt; try { localStorage.setItem(ONLINE_KEY, String(netOkAt)); } catch (e) {} } try { renderOfflineBar(); } catch (e) {} }
     function markFail() { netFailAt = Date.now(); try { renderOfflineBar(); } catch (e) {} }
     function lastOnlineAt() { try { return Number(localStorage.getItem(ONLINE_KEY)) || 0; } catch (e) { return 0; } }
-    function offlineNow() { return (typeof navigator !== 'undefined' && navigator.onLine === false) || netFailAt > netOkAt; }
+    function offlineNow() { return workOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false) || netFailAt > netOkAt; }
     const _b64 = u8 => btoa(String.fromCharCode.apply(null, Array.from(u8)));
     const _unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
     async function pinHash(pin, saltB64) {
@@ -4063,10 +4092,11 @@ const eynsPush = (() => {
         const lo = lastOnlineAt(), left = lo ? Math.max(0, OFFLINE_DAYS - (Date.now() - lo) / 86400000) : 0;
         const ago = lo ? (() => { const m = Math.round((Date.now() - lo) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; })() : 'never';
         cls = (stale || left < 2) ? 'bg-rose-700' : 'bg-amber-700';
-        msg = `OFFLINE MODE: selling and saving on this tablet. ${n} change${n === 1 ? '' : 's'} not sent yet. Last online ${ago}. Offline sign-in works ${left >= 1 ? Math.floor(left) + ' more day' + (Math.floor(left) === 1 ? '' : 's') : left > 0 ? 'less than a day' : 'no longer'}.` + (stale ? ' Unsent for over a day: press Backup now.' : '');
+        msg = workOffline() ? `WORK OFFLINE is ON: selling and saving on this tablet only. ${n} change${n === 1 ? '' : 's'} not sent yet. Turn it off in More to send them.` : `OFFLINE MODE: selling and saving on this tablet. ${n} change${n === 1 ? '' : 's'} not sent yet. Last online ${ago}. Offline sign-in works ${left >= 1 ? Math.floor(left) + ' more day' + (Math.floor(left) === 1 ? '' : 's') : left > 0 ? 'less than a day' : 'no longer'}.` + (stale ? ' Unsent for over a day: press Backup now.' : '');
       } else if (stateSlim) { cls = 'bg-amber-700'; msg = 'This tablet is running low on storage, so older records are trimmed here. They stay safe in the sheet and return on the next sync.'; }
       else if (stale) { cls = 'bg-rose-700'; msg = `${n} change${n === 1 ? '' : 's'} have been unsent for over a day. Connect and sign in, or press Backup now.`; }
       else { _storageChars = storageChars(); if (_storageChars > 2000000) { cls = 'bg-amber-700'; msg = 'Tablet storage is getting full. Press Backup now, then tell the owner.'; } }
+      try { updateWorkOffUi(); } catch (e) {}
       bar.classList.toggle('hidden', !msg); bar.classList.toggle('flex', !!msg);
       bar.className = bar.className.replace(/bg-(rose|amber)-700/g, '').trim() + (cls ? ' ' + cls : '');
       tx.textContent = msg;
@@ -4380,16 +4410,17 @@ const eynsPush = (() => {
     async function sendOne(item, approval) {
       const sess = authSession.get();
       const data = approval ? { ...item.data, approval } : item.data;
-      const r = await fetch(DEFAULT_WEBHOOK_URL, {
+      const r = await fetchT(DEFAULT_WEBHOOK_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ sheet: item.sheet, timestamp: item.ts, token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || ''), data })
-      });
+      }, 20000);
       return r.json();
     }
 
     async function flushOutbox(manual) {
       if (flushing) return;
+      if (!manual && workOffline()) return;   // Work offline: nothing is sent until it is switched off or Send is tapped
       flushing = true; try { updateOutboxPill(); } catch (e) {}
       try {
         for (;;) {
@@ -4470,6 +4501,7 @@ const eynsPush = (() => {
         document.getElementById('pm-title').textContent = o.title || 'How was it paid?';
         document.getElementById('pm-text').textContent = o.text || '';
         sel.value = 'Cash'; ref.value = ''; msg.className = 'hidden'; msg.textContent = '';
+        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = '';
         const sync = () => { const c = sel.value !== 'Cash'; document.getElementById('pm-ref-wrap').classList.toggle('hidden', !c); document.getElementById('pm-ref-lbl').textContent = sel.value === 'Check' ? 'Check number and bank' : 'Bank and reference number'; };
         sel.onchange = sync; sync();
         m.classList.remove('hidden'); setTimeout(() => sel.focus(), 60);
@@ -4478,8 +4510,15 @@ const eynsPush = (() => {
         f.onsubmit = e => {
           e.preventDefault();
           const method = sel.value, r = ref.value.trim();
+          let amount;
+          if (o.askAmount) {
+            amount = Math.round((Number(amtIn.value) || 0) * 100) / 100;
+            const bad = m => { msg.textContent = m; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; };
+            if (!(amount > 0)) { bad('Type the amount the client paid.'); return; }
+            if (amount > o.askAmount.max + 0.004) { bad('That is more than the client owes (' + formatPHP(o.askAmount.max) + '). Type the amount actually paid, up to the open balance.'); return; }
+          }
           if (method !== 'Cash' && r.length < 4) { msg.textContent = method === 'Check' ? 'Type the check number and bank.' : 'Type the bank and reference number.'; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; return; }
-          done({ method, ref: method === 'Cash' ? '' : r, label: method === 'GCash' ? 'Bank Payment' : method });
+          done({ method, ref: method === 'Cash' ? '' : r, label: method === 'GCash' ? 'Bank Payment' : method, amount });
         };
       });
     }
@@ -4521,7 +4560,7 @@ const eynsPush = (() => {
     let numberBusy = false;
     async function issueNumberFromSheet(prefix, count) {
       const sess = authSession.get();
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 7000); // a dead connection must not freeze the till
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000); // a dead connection must not freeze the till
       try {
         const r = await fetch(DEFAULT_WEBHOOK_URL, {
           method: 'POST', signal: ctl.signal,
@@ -4548,9 +4587,13 @@ const eynsPush = (() => {
         // Service Invoice numbers are NOT issued by the app: the cashier types the number from the BIR booklet (askSiNumber).
         for (const prefix of wanted) {
           // Send everything sold so far first, so the sheet never hands out a number we already used offline.
-          if (readOutbox().length) { try { await flushOutbox(false); } catch (e) {} }
+          // Never wait long for the internet at Bill Out: the send gets 4 seconds. If anything is still unsent, or the connection is
+          // known to be shaky or switched off, the POS tablet carries on with its own next number (the same safe offline path).
           let out = null, offline = false;
-          try { out = await issueNumberFromSheet(prefix); } catch (e) { offline = true; }
+          const skipNet = workOffline() || (netShaky() && isClaimedTill());
+          if (!skipNet && readOutbox().length) { try { await Promise.race([flushOutbox(false), new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }
+          if (skipNet || (readOutbox().length && isClaimedTill())) offline = true;
+          else { try { out = await issueNumberFromSheet(prefix); markOnline(); } catch (e) { offline = true; markFail(); } }
           if (out && out.code === 'LOGIN_REQUIRED') {
             authSession.clear();
             await requireSignIn();
@@ -4578,7 +4621,7 @@ const eynsPush = (() => {
     }
     // Keep the next Order Slip and Invoice numbers ready in the background, so Bill Out never waits for the sheet.
     function prefetchNumbers() {
-      if (!isClaimedTill() || !navigator.onLine || numberBusy || document.visibilityState !== 'visible') return;
+      if (!isClaimedTill() || !navigator.onLine || numberBusy || document.visibilityState !== 'visible' || workOffline() || netShaky()) return;
       if (appState.osHeld) return;
       if (authSession.get() === undefined) return;
       ensureNumbers({ os: true }, true).catch(() => {});
@@ -4640,7 +4683,7 @@ const eynsPush = (() => {
     }
     setInterval(() => { if (readOutbox().length) flushOutbox(false); }, 20000);
     // Keep order numbers in step with other devices: pull the sheet every 45 s while the till is idle.
-    setInterval(() => { if (!readOutbox().length && authSession.get() !== undefined && document.visibilityState === 'visible') syncFromGoogleSheets(false); }, 45000);
+    setInterval(() => { if (!readOutbox().length && authSession.get() !== undefined && document.visibilityState === 'visible' && !workOffline() && !netShaky()) syncFromGoogleSheets(false); }, 45000);
     window.addEventListener('online', () => flushOutbox(false));
 
     // =========================================================================
@@ -8671,26 +8714,35 @@ const eynsPush = (() => {
     }
 
     // Records ONE payment (cash, bank or check; one A/R Collection + Service Invoice) covering the given unpaid charges. billing is optional.
-    async function settleArCharges(clientName, unpaidTxs, billing) {
+    // opts.onAccount: "sulong" payment. The client pays any amount; it is applied to the oldest charges first, the last one may stay partly paid.
+    async function settleArCharges(clientName, unpaidTxs, billing, opts) {
+      opts = opts || {};
       { const bm = siBlockMsg(unpaidTxs.map(t => t.id)); if (bm) { showToast(bm.replace('Do this from the invoice', 'Receive the payment on the invoice'), 'warning'); return; } }
-      const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
-      const pm = await askArPayMethod({ title: `Payment from ${clientName}`, text: `${formatPHP(openBalance)} covering ${unpaidTxs.length} unpaid invoice(s)/slip(s), received today.` }); if (!pm) return;
+      unpaidTxs = unpaidTxs.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+      const fullBalance = r2(unpaidTxs.reduce((s, t) => s + arRemaining(t), 0));
+      const pm = await askArPayMethod(opts.onAccount
+        ? { title: `Payment on account: ${clientName}`, text: `Open balance ${formatPHP(fullBalance)} on ${unpaidTxs.length} charge(s). Type what the client paid today. It goes to the oldest charges first.`, askAmount: { max: fullBalance } }
+        : { title: `Payment from ${clientName}`, text: `${formatPHP(fullBalance)} covering ${unpaidTxs.length} unpaid invoice(s)/slip(s), received today.` }); if (!pm) return;
+      const openBalance = opts.onAccount ? r2(Math.min(pm.amount, fullBalance)) : fullBalance;   // what is being paid now
+      // who gets how much, oldest first
+      const alloc = {}; { let left = openBalance; unpaidTxs.forEach(t => { if (left <= 0.004) return; const a = r2(Math.min(arRemaining(t), left)); if (a > 0.004) { alloc[t.id] = a; left = r2(left - a); } }); }
+      const touched = opts.onAccount ? unpaidTxs.filter(t => alloc[t.id]) : unpaidTxs;
       if (!tapLock('arsettle', 3000)) return;
-      const allHave = unpaidTxs.every(u => u.laterSi && u.laterSi.number);
+      const allHave = touched.every(u => u.laterSi && u.laterSi.number);
       let siTag = '';
-      if (allHave) siTag = Array.from(new Set(unpaidTxs.map(u => u.laterSi.number))).join(', ');
+      if (allHave) siTag = Array.from(new Set(touched.map(u => u.laterSi.number))).join(', ');
       else { const r = await askSiNumber({ title: `Service Invoice for the A/R payment: ${clientName}`, amount: openBalance, canSkip: true }); if (!r) return; siTag = r.skip ? '' : r.si; }
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
-      if (siTag && !allHave) unpaidTxs.forEach(u => attachArSi(u, siTag));
-      const crId = `CR-CONS-${Date.now().toString().slice(-4)}${siTag ? ' / ' + siTag : ''}`;
+      if (siTag && !allHave) touched.forEach(u => attachArSi(u, siTag));
+      const crId = `CR-${opts.onAccount ? 'ACCT' : 'CONS'}-${Date.now().toString().slice(-4)}${siTag ? ' / ' + siTag : ''}`;
 
       const owedMap = {};
-      unpaidTxs.forEach(tx => {
-        const owed = arRemaining(tx);
+      touched.forEach(tx => {
+        const owed = opts.onAccount ? alloc[tx.id] : arRemaining(tx);
         owedMap[tx.id] = owed;
         tx.arPaid = (Number(tx.arPaid) || 0) + owed;
-        tx.arStatus = 'Paid';
+        if (arRemainingAfter(tx) <= 0.004) tx.arStatus = 'Paid';
         tx.collectedMethod = pm.label;
         tx.collectedDate = today;
         if (tx.backEntry) backNotePay(tx, `PAY-${crId}-${tx.id}`, today, owed, pm.method, pm.ref || crId, true);
@@ -8712,10 +8764,10 @@ const eynsPush = (() => {
         date: today,
         time: timeNow,
         source: 'A/R Collection',
-        subType: 'Consolidated A/R Payment',
+        subType: opts.onAccount ? 'A/R Payment on Account' : 'Consolidated A/R Payment',
         salesClassification: 'A/R Payment Received',
-        detail: `Consolidated A/R Settlement — ${clientName}${billing ? ' (' + billing.id + ')' : ''} (${unpaidTxs.map(u => u.id).join(', ')})${pm.ref ? ' - ' + pm.label + ' ' + pm.ref : ''}`,
-        items: unpaidTxs.map(u => ({ name: `A/R Invoice ${u.id} (${u.date})`, qty: 1, price: owedMap[u.id] })),
+        detail: `${opts.onAccount ? 'Payment on account' : 'Consolidated A/R Settlement'} — ${clientName}${billing ? ' (' + billing.id + ')' : ''} (${touched.map(u => u.id).join(', ')})${pm.ref ? ' - ' + pm.label + ' ' + pm.ref : ''}`,
+        items: touched.map(u => ({ name: `A/R ${opts.onAccount ? 'payment toward' : 'Invoice'} ${u.id} (${u.date})`, qty: 1, price: owedMap[u.id] })),
         grossAmount: openBalance,
         vatLess: 0,
         scDiscount: 0,
@@ -8733,7 +8785,17 @@ const eynsPush = (() => {
       inspectClientStatement(clientName);
       renderSalesSummary();
       openOrderSlipReceipt(colRecord);
-      showToast(`${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
+      showToast(opts.onAccount ? `${formatPHP(openBalance)} received from ${clientName}. Still open: ${formatPHP(r2(fullBalance - openBalance))}.` : `${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
+    }
+    function arRemainingAfter(t) { return Math.max(0, receivedNow(t) - (Number(t.arPaid) || 0)); }
+    // "Sulong": the client pays in rounds, in amounts that do not match any bill, and clears the balance later (for example by year end).
+    function receiveOnAccount() {
+      if (!requireTill()) return;
+      if (!selectedClientAccountName) { showToast('Pick the client first.', 'warning'); return; }
+      const stats = getClientConsolidatedSummary(selectedClientAccountName);
+      const usable = stats.unpaidTxs.filter(t => !siBlockMsg([t.id]));
+      if (!usable.length) { showToast(stats.unpaidTxs.length ? 'These charges are on a Service Invoice. Receive the payment on the invoice.' : `${selectedClientAccountName} has no open unpaid balance.`, 'warning'); return; }
+      settleArCharges(selectedClientAccountName, usable, null, { onAccount: true });
     }
 
     // =========================================================================
@@ -12092,6 +12154,7 @@ const eynsPush = (() => {
       document.getElementById('denom-title').textContent = `End shift · ${appState.cashier || ''} · ${_denomDate}`;
       document.getElementById('denom-intro').textContent = 'Count every bill and coin in the drawer now, after any cash-out to management. The POS compares it with what should be there since the last count.';
       document.getElementById('denom-shift-extra').classList.remove('hidden'); document.getElementById('denom-save-btn').textContent = 'Save shift count';
+      try { const nUn = readOutbox().length; if (nUn) { document.getElementById('denom-intro').textContent += '  WARNING: ' + nUn + ' change' + (nUn === 1 ? ' is' : 's are') + ' NOT sent to the sheet yet' + (workOffline() ? ' (Work offline is ON)' : '') + '. Connect and tap the saved/unsent pill before you leave, or press Backup now.'; showToast(nUn + ' change' + (nUn === 1 ? '' : 's') + ' not sent to the sheet yet. Connect and send before you leave.', 'warning'); if (!workOffline()) flushOutbox(false); } } catch (e) {}
       document.getElementById('denom-note').value = ''; document.getElementById('denom-lastshift').checked = false;
       document.getElementById('denom-rows').innerHTML = DENOMS.map(d => {
         const label = [1000, 500, 200, 100, 50].includes(d) ? `₱${d} bill` : d === 20 ? '₱20 (bill or coin)' : d === 0.25 ? '25¢ coin' : `₱${d} coin`;
