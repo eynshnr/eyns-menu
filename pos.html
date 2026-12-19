@@ -67,6 +67,9 @@
     .more-item:hover { background: #EDF2EA; }
     .more-item i { width: 1.1rem; text-align: center; color: #2E7D57; }
     .more-item.hidden { display: none; }
+    .more-h { padding: .55rem .7rem .15rem; font-size: .62rem; font-weight: 800; letter-spacing: .04em; color: #7A8B80; border-top: 1px solid #EDEAE0; margin-top: .25rem; }
+    #app-switch + .more-h { border-top: 0; margin-top: 0; }
+    @media (min-width: 640px) { .more-item.dup-pill { display: none; } }
     .more-danger, .more-danger i { color: #8F3A33; }
     @media (prefers-reduced-motion: reduce) { #order-pane, #order-bar.pulse { transition: none; animation: none; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -278,7 +281,7 @@
 
   <!-- Persistent Top Navigation Bar -->
   <header style="border-bottom:3px solid;border-image:linear-gradient(90deg,#E6BF6E,#2E7D57,#1F6444) 1" class="bg-white text-espresso-900 shadow-sm sticky lg:static top-0 z-40 border-b border-cream-200 no-print">
-    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 pt-1.5 pb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <div class="flex items-center gap-2.5 min-w-0">
         <img src="assets/logo.png" alt="EYNS logo" class="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow shrink-0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
         <div style="display:none" class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-emerald-950 items-center justify-center font-extrabold text-lg shadow-inner shrink-0">E</div>
@@ -287,38 +290,27 @@
       </div>
 
       <!-- Main Module Tabs -->
-      <nav class="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-start">
-        <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
+      <nav class="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 w-full mb-1.5">
+        <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
           <i class="fa-solid fa-utensils"></i><span>Orders &amp; Menu</span>
         </button>
-        <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
+        <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
           <i class="fa-solid fa-bed"></i><span>Hotel Rooms</span>
           <span id="badge-occupied-rooms" class="px-1.5 py-0.2 rounded-full text-[10px] bg-gold-300/60 text-espresso-900 font-mono">0</span>
         </button>
-        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Daily Purchases, Bills Payment, Staff Advances">
+        <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Daily Purchases, Bills Payment, Staff Advances">
           <i class="fa-solid fa-vault"></i><span>Cash &amp; Expenses</span>
         </button>
-        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 lg:flex-none flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="End of day: count the drawer, print the daily summary, close the day">
+        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="End of day: count the drawer, print the daily summary, close the day">
           <i class="fa-solid fa-file-invoice-dollar"></i><span>End of Day</span>
         </button>
       </nav>
 
       <!-- Right Status Controls -->
-      <div class="flex items-center gap-1.5 order-2 lg:order-3">
+      <div class="flex items-center gap-1.5 order-2 ml-auto">
         <div class="hidden 2xl:flex flex-col items-end text-right pr-2 border-r border-cream-200 leading-tight">
           <span id="live-clock" class="font-mono text-xs font-bold text-gold-600">--:--:-- --</span>
           <span id="live-date" class="text-[10px] text-espresso-700/70">Loading date...</span>
-        </div>
-
-        <div class="flex items-center gap-1.5 bg-cream-100 border border-cream-200 px-2 py-1 rounded-xl text-xs">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <select id="cashier-select" onchange="updateCashier(this.value)" class="bg-transparent font-semibold text-espresso-900 focus:outline-none cursor-pointer max-w-[11rem]" title="Who is on shift">
-            <option value="Maria Clara (AM)" class="text-slate-900">Maria Clara (AM)</option>
-            <option value="Jose Rizalino (PM)" class="text-slate-900">Jose Rizalino (PM)</option>
-            <option value="Admin / Manager" class="text-slate-900">Admin / Manager</option>
-          </select>
-          <button onclick="openShiftCount()" class="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold" title="Count the drawer by bills and coins and see if it tallies">End shift</button>
-          <button onclick="switchUser()" class="px-2 py-0.5 rounded-lg bg-emerald-800 hover:bg-espresso-700 text-white font-bold" title="Sign out and let the next person sign in">Switch user</button>
         </div>
 
         <button onclick="openSheetsModal()" id="sheets-sync-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-xs font-semibold text-cream-100 transition" title="Google Sheets connection">
@@ -326,34 +318,49 @@
           <span class="hidden md:inline" id="sheets-status-label">Sheets: Live</span>
         </button>
 
+        <div class="flex items-center gap-1.5 bg-cream-100 border border-cream-200 pl-2.5 pr-1 py-1 rounded-xl text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <select id="cashier-select" onchange="updateCashier(this.value)" class="bg-transparent font-semibold text-espresso-900 focus:outline-none cursor-pointer max-w-[11rem]" title="Who is on shift">
+            <option value="Maria Clara (AM)" class="text-slate-900">Maria Clara (AM)</option>
+            <option value="Jose Rizalino (PM)" class="text-slate-900">Jose Rizalino (PM)</option>
+            <option value="Admin / Manager" class="text-slate-900">Admin / Manager</option>
+          </select>
+          <button onclick="openShiftCount()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold" title="Count the drawer by bills and coins and see if it tallies">End shift</button>
+          <button onclick="switchUser()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-cream-200 border border-cream-300 text-espresso-900 font-bold flex items-center gap-1" title="Sign out and let the next person sign in" aria-label="Switch user"><i class="fa-solid fa-right-left text-[10px]"></i><span class="hidden md:inline">Switch user</span></button>
+        </div>
+
+        
+
         <div class="relative">
           <button id="more-btn" type="button" onclick="toggleMoreMenu(event)" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-200 text-espresso-900 text-xs font-bold transition" title="Client A/R, payables, inventory, suppliers and more">
             <i class="fa-solid fa-bars"></i><span class="hidden md:inline">More</span>
             <span id="more-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span>
           </button>
-          <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
+          <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-64 max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
             <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
-            <button id="push-btn" onclick="pushToggleUi()" class="hidden more-item" title="Get a notification on this device when someone needs your approval, or a void or refund is made"><i class="fa-solid fa-bell"></i><span id="push-btn-t">Turn on notifications</span></button>
-            <button id="offline-ready-btn" onclick="openOfflineReady()" title="Check that this tablet can sell with no internet and no power at the shop"><i class="fa-solid fa-plug-circle-check"></i><span>Is this tablet ready? (offline)</span></button>
-            <button id="menu-edit-btn" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
-            <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
-            <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
+            <div class="more-h">Clients &amp; events</div>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
             <button onclick="openEventsBoard()" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
-            <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
-              <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
-            <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
-            <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
             <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
+            <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
+            <div class="more-h">Money &amp; stock</div>
+            <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span> <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
+            <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
+            <button id="menu-edit-btn" class="more-item" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
+            <div class="more-h">Find &amp; reports</div>
+            <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
             <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
-            <button id="control-btn" onclick="openControlModal()" class="hidden more-item" title="Owner control: devices, till, start fresh"><i class="fa-solid fa-sliders"></i><span>Control</span></button>
-            <div class="border-t border-stone-200 my-1"></div>
+            <div class="more-h">This tablet</div>
+            <button id="push-btn" onclick="pushToggleUi()" class="hidden more-item" title="Get a notification on this device when someone needs your approval, or a void or refund is made"><i class="fa-solid fa-bell"></i><span id="push-btn-t">Turn on notifications</span></button>
+            <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
+            <button id="offline-ready-btn" class="more-item" onclick="openOfflineReady()" title="Check that this tablet can sell with no internet and no power at the shop"><i class="fa-solid fa-plug-circle-check"></i><span>Is this tablet ready? (offline)</span></button>
             <button onclick="setWorkOffline(!workOffline())" id="work-off-btn" class="more-item" title="Bad wifi? Work offline stops the till from waiting for the internet. Sales save on this tablet and are sent when you switch it off."><i class="fa-solid fa-plane"></i><span>Work offline</span></button>
             <button onclick="syncFromGoogleSheets(true)" id="sheets-refresh-btn" class="more-item" title="Pull latest data from Google Sheets"><i id="sheets-refresh-icon" class="fa-solid fa-arrows-rotate"></i><span>Sync now</span></button>
+            <button id="control-btn" onclick="openControlModal()" class="hidden more-item" title="Owner control: devices, till, start fresh"><i class="fa-solid fa-sliders"></i><span>Control</span></button>
             <button onclick="confirmResetLocalCache()" class="more-item more-danger" title="Reset Local Cache & Re-Sync"><i class="fa-solid fa-rotate-right"></i><span>Reset local cache</span></button>
           </div>
         </div>
@@ -1986,7 +1993,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-159</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-160</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4146,7 +4153,7 @@ const eynsPush = (() => {
             const r = await fetch(DEFAULT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: v.name, pin: v.pin }, timestamp: new Date().toISOString() }) });
             const out = await r.json();
             if (!out.ok) { note = out.error || 'Could not sign in.'; continue; }
-            if (out.user.role === 'sales') { note = 'Sales accounts use the Quotation Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
+            if (out.user.role === 'sales') { note = 'Sales accounts use the Events Builder, not the POS. Sign in with a cashier or owner account.'; continue; }
             if (out.user.role === 'staff') { note = 'This account is for the Employee portal only. Sign in with a cashier or owner account.'; continue; }
             try { localStorage.setItem('eyns_pos_last_user', out.user.name); localStorage.setItem('eyns_pos_last_username', v.name); } catch (e) {}
             const _s = { token: out.token, user: out.user, exp: Date.now() + (out.hours || 12) * 3600 * 1000 - 60000 };
@@ -4903,7 +4910,7 @@ const eynsPush = (() => {
           <div><p class="font-bold text-slate-700 mb-1">By type of event</p>${evTypeArr.length ? evTypeArr.map(([k, a]) => `<div class="flex justify-between py-1 border-b border-stone-100"><span class="font-semibold text-slate-800">${escHtml(k)} <span class="text-slate-500 font-normal">(${a.n})</span></span><span class="font-mono">${P(a.v)}</span></div>`).join('') : '<p class="text-slate-400 italic">No events billed in this period.</p>'}</div>
           <div><p class="font-bold text-slate-700 mb-1">Coming up</p>${upcoming.length ? upcoming.slice(0, 6).map(c => `<div class="flex justify-between py-1 border-b border-stone-100"><span class="truncate"><span class="font-semibold text-slate-800">${escHtml(c.clientName || '')}</span> <span class="text-slate-500">${escHtml(c.type || '')}</span></span><span class="font-mono shrink-0 ml-2">${escHtml(c.targetDate)} · ${P(c.amount)}</span></div>`).join('') : '<p class="text-slate-400 italic">No dated events with a deposit held.</p>'}</div>
         </div>
-        <p class="text-[10px] text-slate-500 mt-2">An event counts as a sale when it is billed. Quotations still being drafted in the Quotation Builder are not shown here.</p>`);
+        <p class="text-[10px] text-slate-500 mt-2">An event counts as a sale when it is billed. Quotations still being drafted in the Events Builder are not shown here.</p>`);
 
       // ---- Finances ----
       const sales = restoTot + hotelTot;
@@ -6133,9 +6140,10 @@ const eynsPush = (() => {
     function renderAppSwitch() {
       const box = document.getElementById('app-switch'); if (!box) return;
       let hidden = []; try { hidden = JSON.parse(localStorage.getItem('eyns_home_hidden') || '[]') || []; } catch (e) {}
+      // Events and Staff already sit in the top-bar switch on a tablet or PC (the .dup-pill rule hides these two there); a phone has no top-bar switch.
       box.innerHTML = '<span class="px-2.5 pt-1 pb-0.5 text-[10px] font-bold text-slate-400">Go to another app</span>'
         + APP_LINKS.filter(a => !hidden.includes(a.id)).concat([{ label: 'All apps', icon: 'fa-grip', href: 'apps.html' }])
-          .map(a => `<button type="button" onclick="goToApp('${a.href}')" class="more-item"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></button>`).join('');
+          .map(a => `<button type="button" onclick="goToApp('${a.href}')" class="more-item${a.id === 'quote' || a.id === 'hr' ? ' dup-pill' : ''}"><i class="fa-solid ${a.icon}"></i><span>${a.label}</span></button>`).join('');
     }
     // The same app switch sits in the top bar of the POS and the Events builder: one tap to jump between them.
     function renderAppPills() {
