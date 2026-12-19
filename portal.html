@@ -399,7 +399,8 @@ async function loadBeo(quiet) {
   BEO.events.forEach(ev => ev.teams.forEach(t => { const k = bkey(ev.doc, t.team); live[k] = 1; if (t.state === 'submitted') { delete BEOE[k]; return; } if (!BEOE[k]) BEOE[k] = saved[k] && saved[k].v ? saved[k] : { v: beoSheetOf(ev, t), dirty: false }; else if (!BEOE[k].dirty) BEOE[k] = { v: beoSheetOf(ev, t), dirty: false }; }));
   Object.keys(BEOE).forEach(k => { if (!live[k]) delete BEOE[k]; });
   const need = BEO.events.reduce((n, ev) => n + ev.teams.filter(t => t.state !== 'submitted').length, 0);
-  $('t-beo').classList.toggle('hidden', !BEO.events.length && !(BEO.crew || []).length); $('t-beo').textContent = 'My events' + (need ? ' (' + need + ')' : '');
+  const eqNeed = (BEO.equipment || []).filter(j => j.lines.some(l => l.released < l.need || l.out > 0)).length;
+  $('t-beo').classList.toggle('hidden', !BEO.events.length && !(BEO.crew || []).length && !(BEO.equipment || []).length); $('t-beo').textContent = 'My events' + ((need + eqNeed) ? ' (' + (need + eqNeed) + ')' : '');
   if (!$('p-beo').classList.contains('hidden') || !quiet) renderBeo();
 }
 function beoDetails(ev, team) {
@@ -429,20 +430,64 @@ function beoTeamHtml(ev, t) {
   }
   const v = BEOE[k].v, ev_ = (a, i, f, val) => `oninput="beoSet('${kq}','${a}',${i},'${f}',this.value)"`;
   h += '<div class="bh">Crew: who works, their job, and call time</div><div class="note" style="margin-bottom:6px">Pick names from the list so staff get their call time on their phone once the office approves. A name typed in another way is only printed.</div>' + v.crew.map((c, i) => `<div class="br c3"><input type="text" list="staff-dl" placeholder="Name" aria-label="Name" value="${esc(c.name)}" maxlength="60" ${ev_('crew', i, 'name')}><input type="text" placeholder="Job" aria-label="Job" value="${esc(c.role)}" maxlength="40" ${ev_('crew', i, 'role')}><input type="text" placeholder="Call" aria-label="Call time" value="${esc(c.call)}" maxlength="20" ${ev_('crew', i, 'call')}><button class="x" aria-label="Remove" onclick="beoDel('${kq}','crew',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','crew')">+ Add a person</button>`;
-  h += '<div class="bh">Tools and equipment needed</div>' + v.tools.map((c, i) => `<div class="br c2"><input type="text" placeholder="Item" aria-label="Item" value="${esc(c.item)}" maxlength="80" ${ev_('tools', i, 'item')}><input type="text" placeholder="Qty" aria-label="How many" value="${esc(c.qty)}" maxlength="20" ${ev_('tools', i, 'qty')}><button class="x" aria-label="Remove" onclick="beoDel('${kq}','tools',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','tools')">+ Add an item</button>`;
+  h += '<div class="bh">Tools and equipment needed</div>' + v.tools.map((c, i) => `<div class="br c2"><input type="text" placeholder="Item" list="tool-dl" aria-label="Item" value="${esc(c.item)}" maxlength="80" ${ev_('tools', i, 'item')}><input type="text" placeholder="Qty" aria-label="How many" value="${esc(c.qty)}" maxlength="20" ${ev_('tools', i, 'qty')}><button class="x" aria-label="Remove" onclick="beoDel('${kq}','tools',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','tools')">+ Add an item</button>`;
   h += '<div class="bh">Checklist: tick what is done</div>' + v.checks.map((c, i) => `<div class="br ck"><input type="checkbox" aria-label="Done" ${c.done ? 'checked' : ''} onchange="beoTick('${kq}',${i},this.checked)"><textarea rows="2" maxlength="100" aria-label="Checklist item" style="min-height:46px;padding:8px 10px" ${ev_('checks', i, 'text')}>${esc(c.text)}</textarea><button class="x" aria-label="Remove" onclick="beoDel('${kq}','checks',${i})">×</button></div>`).join('') + `<button class="btn ghost sm" onclick="beoAdd('${kq}','checks')">+ Add a line</button>`;
   h += '<div class="bh">Notes for the office</div><textarea maxlength="1500" aria-label="Notes" oninput="beoSetNotes(\'' + kq + '\',this.value)">' + esc(v.notes) + '</textarea>';
   h += `<div class="bd"><button class="btn ghost" onclick="beoSave('${kq}',false)">Save</button><button class="btn" onclick="beoSave('${kq}',true)">Send to the office</button></div><div class="note" style="margin-top:6px">Save keeps it here so you can finish later. Send tells the office and locks it.</div>`;
   return h + '</div>';
 }
+// ---- equipment lead: count the equipment out to the client and back ----
+const EQB = {};   // one batch id per attempt, kept until it succeeds, so pressing twice or retrying never counts twice
+const eqNum = v => Math.max(0, Math.floor(Number(v) || 0));
+function eqJobsHtml() {
+  const jobs = BEO.equipment || []; if (!jobs.length) return '';
+  return '<div class="note" style="margin:6px 0 10px">Equipment you are in charge of. Count it out when it leaves and back when it returns.</div>' + jobs.map((j, ji) => {
+    const e = j.event, anyOut = j.lines.some(l => l.out > 0), toGo = j.lines.some(l => l.released < l.need);
+    const who = (j.lines.find(l => l.who) || {}).who || '', due = (j.lines.find(l => l.due) || {}).due || j.end;
+    const rows = j.lines.map((l, i) => `<tr><td><b>${esc(l.name)}</b><div class="note">Needs ${l.need} · released ${l.released} · back ${l.good}${l.damaged ? ' · damaged ' + l.damaged : ''}${l.lost ? ' · lost ' + l.lost : ''}${l.out ? ' · <b>out ' + l.out + '</b>' : ''}</div></td></tr>`).join('');
+    let h = `<div class="bv" style="border-color:var(--saffron)" data-eqj="${ji}"><div class="note" style="font-weight:800">Equipment lead</div><h4>${esc(e.occasion || 'Event')}${e.client ? ' · ' + esc(e.client) : ''}</h4><div class="meta"><b>${esc(bdate(j.date))}${j.end && j.end !== j.date ? ' to ' + esc(bdate(j.end)) : ''}</b>${e.venue ? '<br>' + esc(e.venue) : ''}</div><table class="ro">${rows}</table>`;
+    if (anyOut) h += `<div class="note" style="margin-top:6px">With <b>${esc(who || '?')}</b>${due ? ' · due back <b>' + esc(due) + '</b>' : ''}</div>`;
+    if (toGo) h += `<div class="bh">Release: how many are leaving now</div><label class="note">Who is taking the equipment?<input type="text" id="eqw-${ji}" maxlength="60" placeholder="Name of the person who signs for it" value="${esc(who)}"></label><label class="note">Due back<input type="date" id="eqd-${ji}" value="${esc(due || '')}"></label>` +
+      j.lines.map((l, i) => { const rest = Math.max(0, Math.min(l.need - l.released, l.free)); return l.released < l.need ? `<div class="br c2"><div><b>${esc(l.name)}</b><div class="note">free in store ${l.free}</div></div><input type="number" inputmode="numeric" min="0" id="eqo-${ji}-${i}" value="${rest}" aria-label="Release ${esc(l.name)}"></div>` : ''; }).join('') +
+      `<div class="bd"><button class="btn" onclick="eqRelease(${ji})">Release now</button></div>`;
+    if (anyOut) h += `<div class="bh">Taking it back: count what came back</div>` + j.lines.map((l, i) => l.out > 0 ? `<div class="br"><div><b>${esc(l.name)}</b> <span class="note">out ${l.out}</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><label class="note">Good<input type="number" inputmode="numeric" min="0" id="eqg-${ji}-${i}" value="${l.out}"></label><label class="note">Damaged<input type="number" inputmode="numeric" min="0" id="eqx-${ji}-${i}" value="0"></label><label class="note">Lost<input type="number" inputmode="numeric" min="0" id="eql-${ji}-${i}" value="0"></label></div><input type="text" id="eqn-${ji}-${i}" maxlength="200" placeholder="If damaged or lost: what happened?"></div>` : '').join('') + `<div class="bd"><button class="btn" onclick="eqReturn(${ji})">Save the return</button></div>`;
+    return h + '</div>';
+  }).join('');
+}
+async function eqSend(ji, mode, moves, extra) {
+  const j = (BEO.equipment || [])[ji]; if (!j) return;
+  const bk = j.doc + '|' + mode + '|' + JSON.stringify(moves) + JSON.stringify(extra || {}); if (!EQB[bk]) EQB[bk] = 'PB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const o = await call('portal_equipment_move', Object.assign({ doc: j.doc, batch_id: EQB[bk], moves }, extra || {}));
+  if (!o.ok) { toast(o.error || 'Could not save. Try again.', true); return; }
+  delete EQB[bk]; toast(mode === 'out' ? 'Released.' : (o.damaged ? 'Return saved. The office was told about the damaged or lost items.' : 'Return saved.')); await loadBeo(true);
+}
+function eqRelease(ji) {
+  const j = BEO.equipment[ji], moves = [];
+  j.lines.forEach((l, i) => { const el = document.getElementById('eqo-' + ji + '-' + i); const q = el ? eqNum(el.value) : 0; if (q > 0) moves.push({ action: 'OUT', item_id: l.item_id, qty: q }); });
+  if (!moves.length) { toast('Put a number in at least one line.', true); return; }
+  const who = ($('eqw-' + ji).value || '').trim(); if (!who) { toast('Type the name of the person taking the equipment.', true); return; }
+  if (!confirm('Release this equipment to ' + who + '?')) return;
+  eqSend(ji, 'out', moves, { assigned_to: who, due_date: $('eqd-' + ji).value || '' });
+}
+function eqReturn(ji) {
+  const j = BEO.equipment[ji], moves = [];
+  for (let i = 0; i < j.lines.length; i++) { const l = j.lines[i]; if (!(l.out > 0)) continue;
+    const g = eqNum(document.getElementById('eqg-' + ji + '-' + i).value), d = eqNum(document.getElementById('eqx-' + ji + '-' + i).value), x = eqNum(document.getElementById('eql-' + ji + '-' + i).value), n = (document.getElementById('eqn-' + ji + '-' + i).value || '').trim();
+    if (g + d + x > l.out) { toast(l.name + ': you counted ' + (g + d + x) + ' but only ' + l.out + ' went out.', true); return; }
+    if ((d || x) && !n) { toast(l.name + ': write what happened to the damaged or lost ones.', true); return; }
+    if (g) moves.push({ action: 'IN', item_id: l.item_id, qty: g }); if (d) moves.push({ action: 'DAMAGED', item_id: l.item_id, qty: d, note: n }); if (x) moves.push({ action: 'LOST', item_id: l.item_id, qty: x, note: n }); }
+  if (!moves.length) { toast('Count what came back first.', true); return; }
+  if (!confirm('Save this return?')) return;
+  eqSend(ji, 'in', moves, {});
+}
 function renderBeo() {
   const box = $('p-beo'); if (!BEO) return;
-  if (!BEO.events.length && !(BEO.crew || []).length) { box.innerHTML = '<div class="empty">No events yet.<br>When the office makes you the lead of a team for an event, it shows up here.</div>'; return; }
-  const dl = '<datalist id="staff-dl">' + (BEO.staff || []).map(n => '<option value="' + esc(n) + '"></option>').join('') + '</datalist>';
+  if (!BEO.events.length && !(BEO.crew || []).length && !(BEO.equipment || []).length) { box.innerHTML = '<div class="empty">No events yet.<br>When the office makes you the lead of a team for an event, it shows up here.</div>'; return; }
+  const dl = '<datalist id="staff-dl">' + (BEO.staff || []).map(n => '<option value="' + esc(n) + '"></option>').join('') + '</datalist><datalist id="tool-dl">' + (BEO.toolNames || []).map(n => '<option value="' + esc(n) + '"></option>').join('') + '</datalist>';
   const crewHtml = (BEO.crew || []).map(c => { const e = c.event; return `<div class="bv" style="border-color:var(--saffron)"><div class="note" style="font-weight:800">You are on the crew</div><h4>${esc(e.occasion || 'Event')}${e.client ? ' · ' + esc(e.client) : ''}</h4><div class="meta"><b>${esc(bdate(c.date))}${e.endDate && e.endDate !== c.date ? ' to ' + esc(bdate(e.endDate)) : ''}</b>${e.time ? ', ' + esc(e.time) : ''}${e.venue ? '<br>' + esc(e.venue) : ''}</div>
     <div style="margin-top:8px;font-size:15px"><b>${esc(c.label)} team</b>${c.lead ? ' · Lead: ' + esc(c.lead) : ''}<br>Your job: <b>${esc(c.role || 'crew')}</b>${c.call ? ' · Call time: <b>' + esc(c.call) + '</b>' : ''}</div>
     <details ${BEOOPEN['c' + c.doc + c.team] ? 'open' : ''} ontoggle="BEOOPEN['c${esc(c.doc).replace(/'/g, '')}${c.team}']=this.open"><summary>Event details</summary>${beoDetails({ event: e })}</details></div>`; }).join('');
-  box.innerHTML = dl + (crewHtml ? '<div class="note" style="margin-bottom:10px">Events where you are on the crew.</div>' + crewHtml : '') + (BEO.events.length ? '<div class="note" style="margin:10px 0">Events where you lead a team. Fill in your part of the BEO: your crew, the tools you need and a checklist.</div>' : '') + BEO.events.map(ev => {
+  box.innerHTML = dl + eqJobsHtml() + (crewHtml ? '<div class="note" style="margin-bottom:10px">Events where you are on the crew.</div>' + crewHtml : '') + (BEO.events.length ? '<div class="note" style="margin:10px 0">Events where you lead a team. Fill in your part of the BEO: your crew, the tools you need and a checklist.</div>' : '') + BEO.events.map(ev => {
     const e = ev.event, others = ['kitchen', 'styling', 'catering'].filter(t => !ev.teams.some(x => x.team === t) && ev.leadNames[t]).map(t => t[0].toUpperCase() + t.slice(1) + ': ' + ev.leadNames[t]).join(' · ');
     return `<div class="bv"><h4>${esc(e.occasion || 'Event')}${e.client ? ' · ' + esc(e.client) : ''}</h4><div class="meta"><b>${esc(bdate(ev.date))}${e.endDate && e.endDate !== ev.date ? ' to ' + esc(bdate(e.endDate)) : ''}</b>${e.time ? ', ' + esc(e.time) : ''}${e.venue ? '<br>' + esc(e.venue) : ''}${e.pax ? ' · ' + e.pax + ' guests' : ''}</div>${others ? '<div class="note" style="margin-top:3px">Other leads: ' + esc(others) + '</div>' : ''}
       <details data-k="${esc(ev.doc)}" ${BEOOPEN[ev.doc] ? 'open' : ''} ontoggle="BEOOPEN['${esc(ev.doc).replace(/'/g, '')}']=this.open"><summary>Event details</summary>${beoDetails(ev)}</details>${ev.teams.map(t => beoTeamHtml(ev, t)).join('')}</div>`;
