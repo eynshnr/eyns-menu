@@ -96,12 +96,18 @@
       .modal-x { position:absolute; top:.6rem; right:.6rem; z-index:5; padding:.45rem .8rem; border-radius:.75rem; background:#fff; color:#065f46; font-weight:800; font-size:.75rem; box-shadow:0 2px 8px rgba(0,0,0,.25); }
     @media print { .modal-x { display:none; } }
     .thermal-preview { max-width: 302px !important; padding: .5rem !important; font-size: 11px; }
+      @keyframes duePulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
   <div id="offline-bar" class="hidden sticky top-0 z-[260] no-print px-3 py-2 text-[12px] font-bold text-white flex flex-wrap items-center gap-x-3 gap-y-1">
     <i class="fa-solid fa-triangle-exclamation"></i><span id="offline-bar-text" class="flex-1 min-w-[200px]"></span>
     <button type="button" onclick="downloadBackup()" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-extrabold">Backup now</button>
+  </div>
+  <div id="due-bar" class="hidden sticky top-0 z-[255] no-print px-3 py-2 text-[13px] font-extrabold text-white flex flex-wrap items-center gap-x-3 gap-y-1">
+    <i class="fa-solid fa-bell"></i><span id="due-bar-text" class="flex-1 min-w-[200px]"></span>
+    <button type="button" onclick="openDueModal()" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-[12px] font-extrabold">See what is due</button>
+    <button type="button" onclick="dueSnoozeAll(60)" class="px-3 py-1.5 rounded-lg bg-white/25 hover:bg-white/35 text-[12px] font-extrabold">Quiet for 1 hour</button>
   </div>
   <div id="boot-loading" class="hidden fixed inset-0 z-[290] bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex flex-col items-center gap-3 text-sm font-bold text-emerald-950 max-w-xs text-center">
@@ -337,6 +343,7 @@
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span>
               <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
+            <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
             <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
             <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
             <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
@@ -1976,7 +1983,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-155</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-157</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2912,6 +2919,14 @@
     </div>
   </div>
 
+  <div id="due-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
+      <div class="bg-rose-800 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 class="text-base font-extrabold">Equipment due back</h3><p class="text-[11px] text-rose-100">Rentals and event equipment still out with a client. Returns are counted in the Events app or the staff portal.</p></div><button type="button" onclick="closeModal('due-modal')" class="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-bold">Close</button></div>
+      <div id="due-body" class="p-4 overflow-y-auto space-y-2.5 text-xs"></div>
+      <div class="p-3 border-t border-stone-200 shrink-0 bg-stone-50 flex items-center justify-between gap-2"><label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" id="due-sound" onchange="dueSoundSet(this.checked)"> Sound on this device</label><button type="button" onclick="dueTestSound()" class="px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-bold">Test sound</button></div>
+    </div>
+  </div>
+
   <div id="offline-ready-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col border border-stone-200 overflow-hidden">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0"><div><h3 class="text-base font-extrabold">Is this tablet ready for no internet?</h3><p class="text-[11px] text-emerald-200">Do this while you still have internet. Every line should be green.</p></div><button onclick="closeModal('offline-ready-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800">&times;</button></div>
@@ -3247,6 +3262,7 @@ const eynsPush = (() => {
     if (!Array.isArray(appState.billings)) appState.billings = [];                       // saved client billing statements (BS-0001...)
     if (!appState.billingItems || typeof appState.billingItems !== 'object' || Array.isArray(appState.billingItems)) appState.billingItems = {};   // charge id -> { state: 'Billed'|'Held', billingId, note }
     if (!Array.isArray(appState.tableRes)) appState.tableRes = [];                       // restaurant table reservations
+    if (!Array.isArray(appState.equipmentOut)) appState.equipmentOut = [];                // equipment out with clients (for the due-back alarm)
     if (!Array.isArray(appState.eventBookings)) appState.eventBookings = [];             // confirmed events sent by the Events Builder (read-only here)
     if (!Array.isArray(appState.backAr)) appState.backAr = [];                           // past A/R entries (receivable only: never counted as sales)
     let currentRole = 'owner'; // 'owner' when the sheet is still in setup mode; set from the sign-in otherwise
@@ -3551,6 +3567,7 @@ const eynsPush = (() => {
               eventId: String(r.event_id || ''), tableSeats: Number(r.table_seats) || 0, tableShape: String(r.table_shape || ''), seats: arr(r.seats_json).map(z => ({ no: Number(z.no), name: String(z.name || '') })) };
           });
         }
+        if (Array.isArray(payload.equipmentOut)) { appState.equipmentOut = payload.equipmentOut.map(j => ({ doc_number: String(j.doc_number || ''), client: String(j.client || ''), assigned_to: String(j.assigned_to || ''), due_date: String(j.due_date || '').slice(0, 10), items: (j.items || []).map(i => ({ name: String(i.name || ''), qty: Number(i.qty) || 0 })) })); try { dueCheck(); } catch (e) {} }
         if (Array.isArray(payload.eventBookings)) {
           appState.eventBookings = payload.eventBookings.filter(r => r.doc_number && String(r.status) !== 'Removed').map(r => ({
             id: String(r.doc_number), status: String(r.status || ''), client: String(r.client || ''), org: String(r.org || ''), contact: String(r.contact || ''), occasion: String(r.occasion || ''),
@@ -3978,6 +3995,64 @@ const eynsPush = (() => {
         return true;
       }
     }
+    // ---- Equipment due-back alarm: a bar that cannot be missed, a beep, and a list. Nothing here changes any record. ----
+    // Overdue (due date before today): beeps every 20 minutes. Due today: beeps every hour. "Quiet" and "Remind me" are kept on this device only.
+    const DUE_SNOOZE_KEY = 'eyns_due_snooze', DUE_SOUND_KEY = 'eyns_due_sound';
+    function dueSnoozeMap() { try { return JSON.parse(localStorage.getItem(DUE_SNOOZE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function dueSnoozeSave(m) { try { const now = Date.now(); Object.keys(m).forEach(k => { if (m[k] < now) delete m[k]; }); localStorage.setItem(DUE_SNOOZE_KEY, JSON.stringify(m)); } catch (e) {} }
+    function dueSoundOn() { try { return localStorage.getItem(DUE_SOUND_KEY) !== 'off'; } catch (e) { return true; } }
+    function dueSoundSet(on) { try { localStorage.setItem(DUE_SOUND_KEY, on ? 'on' : 'off'); } catch (e) {} }
+    let dueAudio = null, dueLastBeep = 0;
+    function dueUnlockAudio() { try { if (!dueAudio) { const C = window.AudioContext || window.webkitAudioContext; if (C) dueAudio = new C(); } if (dueAudio && dueAudio.state === 'suspended') dueAudio.resume(); } catch (e) {} }
+    document.addEventListener('pointerdown', dueUnlockAudio, { passive: true });
+    function dueBeep() {
+      try {
+        dueUnlockAudio(); if (!dueAudio || dueAudio.state !== 'running') return false;
+        const t0 = dueAudio.currentTime + 0.05;
+        [0, 0.28, 0.56].forEach((d, i) => { const o = dueAudio.createOscillator(), g = dueAudio.createGain(); o.type = 'square'; o.frequency.value = i === 2 ? 1175 : 880; g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.22); o.connect(g); g.connect(dueAudio.destination); o.start(t0 + d); o.stop(t0 + d + 0.25); });
+        return true;
+      } catch (e) { return false; }
+    }
+    function dueTestSound() { dueUnlockAudio(); if (!dueBeep()) showToast('This tablet blocked the sound. Tap anywhere on the screen once, then press Test sound again.', 'warning'); }
+    /** The jobs that are overdue or due today, from the last sync. A job with no return date is listed at the bottom but never sounds. */
+    function dueJobs() {
+      const today = getTodayDateStr(), snz = dueSnoozeMap(), now = Date.now();
+      return (appState.equipmentOut || []).map(j => {
+        const d = String(j.due_date || '').slice(0, 10), key = j.doc_number + '|' + d;
+        const days = /^\d{4}-\d{2}-\d{2}$/.test(d) ? Math.round((Date.parse(today) - Date.parse(d)) / 86400000) : null;
+        return Object.assign({}, j, { due: d, key, days, level: days == null ? 'nodate' : days > 0 ? 'overdue' : days === 0 ? 'today' : 'later', snoozed: (snz[key] || 0) > now });
+      }).sort((a, b) => (b.days == null ? -9e9 : b.days) - (a.days == null ? -9e9 : a.days));
+    }
+    function dueCheck(fromTimer) {
+      const bar = document.getElementById('due-bar'), tx = document.getElementById('due-bar-text'); if (!bar || !tx) return;
+      const ov = document.getElementById('auth-overlay'); if (authSession.get() === undefined || (ov && !ov.classList.contains('hidden'))) { bar.classList.add('hidden'); return; }
+      const jobs = dueJobs(), live = jobs.filter(j => (j.level === 'overdue' || j.level === 'today') && !j.snoozed);
+      const over = live.filter(j => j.level === 'overdue'), today = live.filter(j => j.level === 'today');
+      if (!live.length) { bar.classList.add('hidden'); } else {
+        const who = j => `${j.client || j.doc_number}`;
+        const bits = []; if (over.length) bits.push(`${over.length} OVERDUE: ${over.slice(0, 2).map(who).join(', ')}${over.length > 2 ? ' +' + (over.length - 2) + ' more' : ''}`); if (today.length) bits.push(`${today.length} due back today: ${today.slice(0, 2).map(who).join(', ')}${today.length > 2 ? ' +' + (today.length - 2) + ' more' : ''}`);
+        tx.textContent = 'Equipment to collect. ' + bits.join('. ') + '.';
+        bar.className = 'sticky top-0 z-[255] no-print px-3 py-2 text-[13px] font-extrabold text-white flex flex-wrap items-center gap-x-3 gap-y-1 ' + (over.length ? 'bg-rose-700' : 'bg-amber-600'); if (over.length) bar.style.animation = 'duePulse 1.4s ease-in-out infinite'; else bar.style.animation = '';
+        const gap = over.length ? 20 * 60000 : 60 * 60000;
+        if (dueSoundOn() && Date.now() - dueLastBeep >= gap) { if (dueBeep()) dueLastBeep = Date.now(); }
+      }
+      const m = document.getElementById('due-modal'); if (m && !m.classList.contains('hidden')) renderDueModal();
+    }
+    function dueSnooze(key, mins) { const m = dueSnoozeMap(); m[key] = Date.now() + mins * 60000; dueSnoozeSave(m); dueCheck(); }
+    function dueSnoozeAll(mins) { const m = dueSnoozeMap(); dueJobs().forEach(j => { if (j.level === 'overdue' || j.level === 'today') m[j.key] = Date.now() + mins * 60000; }); dueSnoozeSave(m); dueCheck(); showToast('Quiet for ' + (mins >= 60 ? mins / 60 + ' hour' : mins + ' min') + '. The alarm comes back after that.'); }
+    function openDueModal() { renderDueModal(); openModal('due-modal'); }
+    function renderDueModal() {
+      const jobs = dueJobs(), el = document.getElementById('due-body'); if (!el) return;
+      const sb = document.getElementById('due-sound'); if (sb) sb.checked = dueSoundOn();
+      const tomorrowMins = Math.max(60, Math.round((new Date(new Date().setHours(24, 0, 0, 0)) - Date.now()) / 60000) + 8 * 60);
+      const tag = j => j.level === 'overdue' ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold">${j.days} day${j.days === 1 ? '' : 's'} late</span>` : j.level === 'today' ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold">Due today</span>' : j.level === 'later' ? `<span class="px-2 py-0.5 rounded-full bg-stone-100 text-slate-700 font-bold">Due in ${-j.days} day${j.days === -1 ? '' : 's'}</span>` : '<span class="px-2 py-0.5 rounded-full bg-stone-100 text-slate-600 font-bold">No return date</span>';
+      el.innerHTML = jobs.length ? jobs.map(j => `<div class="rounded-xl border ${j.level === 'overdue' ? 'border-rose-300 bg-rose-50/50' : j.level === 'today' ? 'border-amber-300 bg-amber-50/50' : 'border-stone-200'} p-3">
+        <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-extrabold text-sm text-slate-900 break-words">${escHtml(j.client || j.doc_number)}</div><div class="text-[11px] text-slate-500">${escHtml(j.doc_number)}${j.assigned_to ? ' · with ' + escHtml(j.assigned_to) : ''}${j.due ? ' · due back ' + escHtml(prettyDay(j.due)) : ''}</div></div>${tag(j)}</div>
+        <div class="mt-1.5 text-slate-700">${(j.items || []).map(i => escHtml(i.name) + ' × ' + Number(i.qty)).join(', ')}</div>
+        ${(j.level === 'overdue' || j.level === 'today') ? `<div class="mt-2 flex flex-wrap gap-1.5">${j.snoozed ? '<span class="text-[11px] font-bold text-slate-500 self-center">Quiet for now</span>' : `<button type="button" onclick="dueSnooze('${escHtml(j.key).replace(/'/g, "\\'")}',60)" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-bold">Remind me in 1 hour</button><button type="button" onclick="dueSnooze('${escHtml(j.key).replace(/'/g, "\\'")}',${tomorrowMins})" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-bold">Client was called: tomorrow</button>`}</div>` : ''}
+      </div>`).join('') : '<div class="p-4 text-center text-slate-500 font-semibold">No equipment is out with a client right now.</div>';
+    }
+    setInterval(() => dueCheck(true), 30000);
     function renderOfflineBar() {
       const bar = document.getElementById('offline-bar'), tx = document.getElementById('offline-bar-text'); if (!bar || !tx) return;
       const n = readOutbox().length; let msg = '', cls = '';
@@ -12627,6 +12702,12 @@ const eynsPush = (() => {
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
       if (!evb.month) evb.month = getTodayDateStr().slice(0, 7);
       openModal('evb-modal'); renderEventsBoard();
+      evbRefresh();   // the Events Builder may have revised a quotation since the last 45-second refresh
+    }
+    let evbRefreshing = false;
+    async function evbRefresh() {
+      if (evbRefreshing) return; evbRefreshing = true;
+      try { if (!readOutbox().length) { await syncFromGoogleSheets(false); const m = document.getElementById('evb-modal'); if (m && !m.classList.contains('hidden')) renderEventsBoard(); } } catch (x) {} finally { evbRefreshing = false; }
     }
     function evbMode(m) { evb.mode = m; evb.day = ''; renderEventsBoard(); }
     function evbShift(n) { const [y, m] = evb.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); evb.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); evb.day = ''; renderEventsBoard(); }
@@ -12763,7 +12844,8 @@ const eynsPush = (() => {
       return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (evbTagged(c, e) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
         .map(c => ({ id: String(c.id), amount: Number(c.amount) || 0, date: c.date, basis: c.basis || c.type || 'Payment', method: c.method || '', linked: String(c.notes || '').includes(e.id) }));
     }
-    function evbPull(id) {
+    async function evbPull(id) {
+      if (evbFind(id) && !readOutbox().length) { showToast('Getting the latest bill…'); try { await syncFromGoogleSheets(false); } catch (x) {} }   // never show an old bill: the quotation may have been revised
       const e = evbFind(id); if (!e) return;
       evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
@@ -12850,7 +12932,7 @@ const eynsPush = (() => {
     async function evbSend(e, mode, who, si, deps, acct) {
       const b = e.bill || {};
       const payload = {
-        doc_number: e.id, date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: evbTotalOf(e),
+        doc_number: e.id, booking_total: scR2(e.total), date: evbb.date, client_name: who, contact_name: b.contactName || '', department: b.department || '', total: evbTotalOf(e),
         description: b.description || `${e.occasion || 'Event'}${e.client ? ' — ' + e.client : ''}`, lines: evbb.adj ? evbb.adj.lines.map(l => ({ name: String(l.name).trim(), qty: Number(l.qty) || 0, price: scR2(l.price) })).filter(l => l.name && l.qty > 0) : (Array.isArray(b.lines) ? b.lines : []),
         room_amount: evbb.adj ? scR2((Number(b.roomAmount) || 0) * Math.min(1, evbTotalOf(e) / Math.max(1, Number(e.total) || 1))) : (Number(b.roomAmount) || 0),
         quote_total: scR2(!evbb.adj && b.specialReason && Number(b.listTotal) > 0 ? Number(b.listTotal) : e.total),
@@ -12878,6 +12960,7 @@ const eynsPush = (() => {
           try { renderEventsBoard(); } catch (x) {}
           return;
         }
+        if (out && out.code === 'STALE_BILL') { showToast(out.error, 'error'); closeModal('evb-bill-modal'); try { renderEventsBoard(); evbPull(e.id); } catch (x) {} return; }
         showToast((out && out.error) || 'Could not post this event.', 'error'); return;
       }
     }
