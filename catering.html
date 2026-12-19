@@ -1568,7 +1568,8 @@
       const cleanUrl = String(scriptUrl || '').trim();
       if (!cleanUrl) return [];
       const sep = cleanUrl.includes('?') ? '&' : '?';
-      const res = await fetch(`${cleanUrl}${sep}_ts=${Date.now()}`, {
+      const sess = posAuth.get();   // the Quotes_Log script only answers signed-in staff
+      const res = await fetch(`${cleanUrl}${sep}${sess ? 'token=' + encodeURIComponent(sess.token) + '&' : ''}_ts=${Date.now()}`, {
         method: 'GET',
         cache: 'no-store'
       });
@@ -1585,7 +1586,8 @@
     async function postCloudQuoteAction(scriptUrl, payload) {
       const cleanUrl = String(scriptUrl || '').trim();
       if (!cleanUrl) return { ok: false, skipped: true };
-      const serialized = JSON.stringify(payload);
+      const qSess = posAuth.get();
+      const serialized = JSON.stringify(qSess ? Object.assign({}, payload, { token: qSess.token }) : payload);
       try {
         const res = await fetch(cleanUrl, {
           method: 'POST',
@@ -4241,7 +4243,7 @@
         try { localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT); } catch (e) {}
         window.location.reload();
       };
-      const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [], rooms: [], reservations: [] })); showToast('Signed out.'); };
+      const handleSignOut = () => { posAuth.clear(); setAuthUser(null); setPosData(p => ({ ...p, arLedger: [], arPayments: [], collections: [], transactions: [], cashOuts: [], clientContacts: [], rooms: [], reservations: [] })); showToast('Signed out.'); setTimeout(() => { try { window.location.reload(); } catch (e) {} }, 400); };
 
       const handleChangePin = async () => {
         const v = await askForm({ title: 'Change my PIN', cancelable: true, submit: 'Change PIN', fields: [{ key: 'old_pin', label: 'Current PIN', type: 'password' }, { key: 'new_pin', label: 'New PIN (6 to 8 digits)', type: 'password' }] });
@@ -11110,12 +11112,71 @@
       }
     }
 
+    // ---- Staff sign-in gate: nothing loads (no saved quotes, no prices, no clients) until a staff member has signed in. A client who opens this page sees only this screen. ----
+    function SignInGate() {
+      const [phase, setPhase] = useState('checking');   // checking | login | offline | open
+      const [name, setName] = useState(() => { try { return localStorage.getItem('eyns_sso_username') || localStorage.getItem('eyns_pos_last_username') || ''; } catch (e) { return ''; } });
+      const [pin, setPin] = useState('');
+      const [err, setErr] = useState('');
+      const [busy, setBusy] = useState(false);
+      const gUrl = (() => { try { return localStorage.getItem(POS_URL_STORAGE_KEY) || POS_BRIDGE_DEFAULT; } catch (e) { return POS_BRIDGE_DEFAULT; } })();
+      const gKey = (() => { try { return localStorage.getItem(POS_KEY_STORAGE_KEY) || ''; } catch (e) { return ''; } })();
+      const check = async () => {
+        setPhase('checking');
+        if (posAuth.get()) { setPhase('open'); return; }
+        try { const info = await pingPos(gUrl, gKey); setPhase(info && info.authRequired ? 'login' : 'open'); }
+        catch (e) { setPhase('offline'); }
+      };
+      useEffect(() => { check(); }, []);
+      const submit = async ev => {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        if (busy) return;
+        if (!name.trim() || !pin) { setErr('Type your username and PIN.'); return; }
+        setBusy(true); setErr('');
+        try { await posLogin(gUrl, gKey, name.trim(), pin); try { localStorage.setItem('eyns_pos_last_username', name.trim()); } catch (e) {} setPhase('open'); }
+        catch (e) { setErr((e && e.message) || 'Could not sign in.'); setPin(''); }
+        finally { setBusy(false); }
+      };
+      if (phase === 'open') return <App />;
+      return (
+        <div className="min-h-screen bg-espresso-950 flex items-center justify-center p-5">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-gold-300/40 p-6">
+            <div className="text-center mb-4">
+              <div className="mx-auto w-12 h-12 rounded-xl bg-espresso-950 text-gold-300 font-serif text-2xl font-bold flex items-center justify-center">E</div>
+              <h1 className="mt-3 font-serif text-xl font-bold text-espresso-950">EYNS Events Builder</h1>
+              <p className="text-xs text-espresso-800/70 mt-1">For EYNS staff only. Sign in to continue.</p>
+            </div>
+            {phase === 'checking' && <p className="text-center text-sm text-espresso-800/80 py-4">Checking…</p>}
+            {phase === 'offline' && (
+              <div className="text-center">
+                <p className="text-sm text-espresso-900 font-semibold">Cannot reach the EYNS server to check your sign-in.</p>
+                <p className="text-xs text-espresso-800/70 mt-1">Connect to the internet and try again.</p>
+                <button type="button" onClick={check} className="mt-4 w-full px-4 py-3 rounded-xl bg-espresso-950 text-gold-300 text-sm font-extrabold">Try again</button>
+              </div>
+            )}
+            {phase === 'login' && (
+              <form onSubmit={submit} className="space-y-3">
+                <label className="block text-xs font-bold text-espresso-900">Username
+                  <input type="text" autoComplete="username" autoCapitalize="none" value={name} onChange={e => setName(e.target.value)} className="mt-1 w-full px-3 py-2.5 rounded-xl border border-espresso-950/25 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-espresso-900">PIN
+                  <input type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={e => setPin(e.target.value)} className="mt-1 w-full px-3 py-2.5 rounded-xl border border-espresso-950/25 text-sm" />
+                </label>
+                {err && <p className="text-xs font-bold text-red-700">{err}</p>}
+                <button type="submit" disabled={busy} className="w-full px-4 py-3 rounded-xl bg-espresso-950 text-gold-300 text-sm font-extrabold disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
+              </form>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     function mountApp() {
       const container = document.getElementById('root');
       if (!container) return;
       ReactDOM.createRoot(container).render(
         <AppErrorBoundary>
-          <App />
+          <SignInGate />
         </AppErrorBoundary>
       );
     }
