@@ -1993,7 +1993,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-160</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-161</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2285,9 +2285,10 @@
           <p class="text-slate-700">Clears all sales, payments, collections, purchases, cash-box entries, supplier bills and the audit log, and restarts the numbers at OS-1001, SI-0501 and COL-001. A backup copy of the whole spreadsheet is saved to your Google Drive first. Every device clears its own saved copy the next time it connects. Menu, rooms and staff accounts are kept.</p>
           <div id="ctl-warn" class="hidden p-2.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 font-bold"></div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-clients" checked /> Also clear clients and point persons</label>
-            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-suppliers" checked /> Also clear the Supplier's List</label>
-            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-quotes" checked /> Also clear the Quotes_Log tab</label>
+            <label class="flex items-center gap-2 font-semibold sm:col-span-3"><input type="checkbox" id="ctl-keepar" checked onchange="document.getElementById('ctl-clients').disabled=this.checked; if(this.checked) document.getElementById('ctl-clients').checked=false;" /> Keep the Past A/R entries I typed in (with their payments and clients)</label>
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-clients" disabled /> Also clear clients and point persons</label>
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-suppliers" /> Also clear the Supplier's List</label>
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="ctl-quotes" /> Also clear the Quotes_Log tab</label>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
             <div><label class="block font-bold text-slate-700 mb-1">Type START FRESH</label><input type="text" id="ctl-confirm" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none" /></div>
@@ -4315,7 +4316,7 @@ const eynsPush = (() => {
       if (!tapLock('startfresh', 15000)) return;
       const btn = document.getElementById('ctl-go'); btn.disabled = true; btn.textContent = 'Working… (making a backup copy first)';
       try {
-        const out = await directPost('Start_Fresh', { confirm: confirmText, pin, clients: document.getElementById('ctl-clients').checked, suppliers: document.getElementById('ctl-suppliers').checked, quotes: document.getElementById('ctl-quotes').checked });
+        const out = await directPost('Start_Fresh', { confirm: confirmText, pin, keepAR: document.getElementById('ctl-keepar').checked, clients: document.getElementById('ctl-clients').checked, suppliers: document.getElementById('ctl-suppliers').checked, quotes: document.getElementById('ctl-quotes').checked });
         if (!out || !out.ok) { showToast((out && out.error) || 'Could not start fresh. Nothing was deleted.', 'error'); return; }
         alert('Done. A backup copy of the whole spreadsheet was saved in your Google Drive:\n' + out.backup + '\n\nThis device and the others will now clear their saved copy.');
         checkEpoch(out.epoch);
