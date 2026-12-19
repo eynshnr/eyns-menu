@@ -1,9 +1,261 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>EYNS apps have moved</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F2E21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EYNS Apps">
+<link rel="manifest" href="apps.webmanifest">
+<link rel="icon" href="icon-home-192.png">
+<link rel="apple-touch-icon" href="icon-home-192.png">
+<title>EYNS Apps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Figtree:wght@400;600;700;800&display=swap">
+<style>
+  :root { --cacao:#1A2621; --cacao2:#2D3D36; --paprika:#1F6444; --paprika2:#12302A; --saffron:#D4A545; --cream:#F4F5F0; --cream2:#E6E8DF; --line:#E6E8DF; --mute:#64736B; --ok:#1F7A4D; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:#0F2E21; color:var(--cacao); font:16px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; }
+  header { position:relative; z-index:1; background:linear-gradient(180deg,rgba(7,20,14,.55),rgba(7,20,14,0)); padding-top:env(safe-area-inset-top); }
+  .bar { max-width:880px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:12px; }
+  .logo { width:44px; height:44px; border-radius:13px; background:#fff; object-fit:contain; padding:3px; box-shadow:0 1px 4px rgba(26,38,33,.18); flex:none; }
+  .logo.fb { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#D4A545,#B58630); color:var(--cacao); font-weight:800; font-size:22px; padding:0; }
+  .bar h1 { margin:0; font:600 19px/1.15 Fraunces,Georgia,serif; color:#fff; letter-spacing:.2px; } .bar small { display:block; color:rgba(255,255,255,.78); font-size:13px; }
+  .sp { flex:1; }
+  .pill { font-size:12.5px; font-weight:700; padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.16); color:#fff; border:1px solid rgba(255,255,255,.28); white-space:nowrap; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  .pill.off { background:#FFF1CC; color:#8A5A00; }
+  main { position:relative; z-index:1; flex:1; width:100%; max-width:880px; margin:0 auto; padding:22px 20px calc(30px + env(safe-area-inset-bottom)); }
+  h2 { margin:0 0 4px; font:500 clamp(28px,5.2vw,40px)/1.12 Fraunces,Georgia,serif; color:#fff; text-shadow:0 2px 18px rgba(7,20,14,.45); }
+  .lead { margin:0 0 20px; color:rgba(255,255,255,.86); text-shadow:0 1px 10px rgba(7,20,14,.5); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  a.tile { display:flex; gap:14px; align-items:center; text-decoration:none; color:inherit; background:rgba(255,255,255,.93); border:1.5px solid rgba(255,255,255,.55); border-radius:20px; padding:18px; min-height:104px; transition:border-color .15s, box-shadow .15s; }
+  a.tile:hover { border-color:var(--saffron); box-shadow:0 6px 18px rgba(31,100,68,.14); }
+  a.tile:focus-visible, button:focus-visible { outline:3px solid rgba(212,165,69,.65); outline-offset:2px; }
+  a.tile:active { transform:scale(.99); }
+  .ic { width:58px; height:58px; border-radius:16px; display:flex; align-items:center; justify-content:center; flex:none; color:#fff; }
+  .ic svg { width:30px; height:30px; }
+  .t b { display:block; font-size:18px; line-height:1.2; } .t span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  .t em { display:inline-block; font-style:normal; font-size:12px; font-weight:700; color:var(--ok); background:#E3F4EA; border-radius:999px; padding:1px 8px; margin-top:6px; }
+  .tile.hide { display:none; }
+  body.edit .tile.hide { display:flex; opacity:.5; }
+  .pick { display:none; margin-left:auto; width:26px; height:26px; accent-color:var(--paprika); flex:none; }
+  body.edit .pick { display:block; }
+  body.edit a.tile { cursor:pointer; }
+  .foot { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:22px; }
+  .btn { border:1.5px solid #D4D8CB; background:#fff; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; min-height:44px; }
+  .btn:hover { background:var(--cream2); }
+  .foot .note { color:rgba(255,255,255,.8); text-shadow:0 1px 8px rgba(7,20,14,.55); } .btn.pri { background:var(--paprika); border-color:var(--paprika); color:#fff; } .btn.pri:hover { background:var(--paprika2); }
+  .note { color:var(--mute); font-size:13.5px; }
+  .empty { background:rgba(255,255,255,.93); border:1.5px dashed #D4D8CB; border-radius:16px; padding:22px; text-align:center; color:var(--mute); display:none; }
+  .empty.on { display:block; }
+  .acct { background:rgba(255,255,255,.93); border:1.5px solid rgba(255,255,255,.6); border-radius:22px; padding:18px 20px; margin:0 0 18px; box-shadow:0 18px 50px rgba(7,20,14,.32); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  .acct.on { border-color:#BFE3CF; background:rgba(244,251,247,.95); }
+  .acc-t b { display:block; font:600 22px/1.2 Fraunces,Georgia,serif; } .acc-t span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  .acc-f { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; margin-top:12px; }
+  .acc-f label { display:block; font-size:13px; font-weight:700; color:var(--cacao2); }
+  .acc-f input { display:block; width:100%; margin-top:4px; min-height:46px; border:1.5px solid #D4D8CB; border-radius:12px; padding:8px 12px; font:inherit; background:#fff; color:var(--cacao); }
+  .acc-f input:focus { outline:3px solid rgba(212,165,69,.55); border-color:var(--saffron); }
+  .acc-f .btn { min-width:110px; }
+  .err { margin:8px 0 0; min-height:1.2em; color:#B3261E; font-size:14px; font-weight:600; }
+  .acc-out { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .acc-out > div { flex:1; min-width:200px; } .acc-out b { display:block; font-size:17px; } .acc-out span { display:block; color:var(--mute); font-size:14px; margin-top:2px; }
+  @media (max-width:560px) { .acc-f { grid-template-columns:1fr; } }
+  .warn { display:block; margin-top:8px; background:#FFF1CC; color:#7A4E00; border-radius:10px; padding:8px 12px; font-size:14px; font-weight:600; }
+  .hero { position:fixed; inset:0; z-index:0; overflow:hidden; background:radial-gradient(120% 90% at 85% 0%,#2f6048 0%,#17402f 46%,#0f2e21 100%); }
+  .hero i { position:absolute; inset:-2%; background-size:cover; background-position:center; opacity:0; transform:scale(1); transition:opacity 1.8s ease; will-change:opacity,transform; }
+  .hero i.on { opacity:1; transform:scale(1.09); transition:opacity 1.8s ease, transform 12s linear; }
+  .hero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(7,20,14,.62) 0%,rgba(7,20,14,.14) 26%,rgba(7,20,14,.34) 54%,rgba(7,20,14,.84) 86%,rgba(7,20,14,.94) 100%); }
+  .keep { display:flex; gap:10px; align-items:flex-start; margin-top:12px; font-size:13.5px; color:var(--mute); line-height:1.35; }
+  .keep input { width:20px; height:20px; margin:1px 0 0; accent-color:var(--paprika); flex:none; }
+  /* signed out: the sign-in card sits in the middle of the picture */
+  body.out main { display:flex; flex-direction:column; justify-content:center; padding-bottom:calc(60px + env(safe-area-inset-bottom)); }
+  body.out #acct { max-width:520px; margin-left:auto; margin-right:auto; }
+  body.out h2, body.out .lead { text-align:center; }
+  body.out .grid, body.out .foot, body.out .empty { display:none !important; }
+  body.out .acc-f { grid-template-columns:1fr; }
+  body.out .acc-f .btn { width:100%; background:var(--paprika); border-color:var(--paprika); color:#fff; font-size:17px; min-height:50px; }
+  body.out .acc-f .btn:hover { background:var(--paprika2); }
+  @media (prefers-reduced-motion:reduce) { .hero i, .hero i.on { transition:opacity .01s; transform:none; } }
+  .hidden, .tile.noacc, body.edit .tile.noacc { display:none !important; }
+</style>
+</head>
+<body class="out">
+<div class="hero" id="hero" aria-hidden="true"></div>
+<header><div class="bar">
+  <img class="logo" src="assets/logo.png" alt="EYNS logo" onerror="this.outerHTML='<div class=&quot;logo fb&quot;>E</div>'">
+  <div><h1>EYNS Hotel &amp; Restaurant</h1><small>Catanauan, Quezon</small></div>
+  <span class="sp"></span><span class="pill" id="net" role="status">Online</span>
+</div></header>
+<main>
+  <h2 id="hi">Which app do you need?</h2>
+  <p class="lead" id="lead">Tap one to open it.</p>
+  <section class="acct" id="acct">
+    <form id="in" class="hidden" autocomplete="on">
+      <div class="acc-t"><b>Sign in once</b><span>The POS, Events Builder, employee and portal apps then open without asking again.</span></div>
+      <div class="acc-f">
+        <label>Username<input id="u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label>PIN<input id="p" name="password" type="password" inputmode="numeric" autocomplete="current-password"></label>
+        <button class="btn pri" id="go" type="submit">Sign in</button>
+      </div>
+      <label class="keep"><input type="checkbox" id="keep" checked> Keep me signed in on this device until I sign out. Untick this on a shared tablet or computer.</label>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+    <div class="acc-out hidden" id="outbox">
+      <div><b id="who"></b><span id="ready"></span><span class="warn hidden" id="warn"></span></div>
+      <button class="btn" id="so" type="button">Sign out</button>
+    </div>
+  </section>
+  <div class="grid" id="grid">
+    <a class="tile" data-id="pos" href="pos.html">
+      <span class="ic" style="background:linear-gradient(135deg,#D4A545,#2E7D57)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+      <span class="t"><b>POS</b><span>Sales, rooms, cash and reports</span><em>Works offline</em></span><input class="pick" type="checkbox" aria-label="Show POS"></a>
+    <a class="tile" data-id="quote" href="catering.html">
+      <span class="ic" style="background:linear-gradient(135deg,#2E7D57,#1F6444)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+      <span class="t"><b>Events</b><span>Quotes, BEO, rentals and billing</span></span><input class="pick" type="checkbox" aria-label="Show Events"></a>
+    <a class="tile" data-id="hr" href="employee.html">
+      <span class="ic" style="background:linear-gradient(135deg,#2D3D36,#1A2621)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>
+      <span class="t"><b>Employee management</b><span>Payroll, schedule and requests (owner)</span></span><input class="pick" type="checkbox" aria-label="Show Employee management"></a>
+    <a class="tile" data-id="portal" href="portal.html">
+      <span class="ic" style="background:linear-gradient(135deg,#1F9D6B,#13704C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg></span>
+      <span class="t"><b>Employee portal</b><span>My schedule and change requests</span></span><input class="pick" type="checkbox" aria-label="Show Employee portal"></a>
+  </div>
+  <div class="empty" id="empty">Every app is hidden. Press <b>Choose my apps</b> to show them again.</div>
+  <div class="foot"><button class="btn" id="edit" onclick="toggleEdit()">Choose my apps</button><span class="note" id="hint">Hide the apps this device does not use. This is saved on this device only.</span></div>
+</main>
 <script>
-  // The staff apps moved to their own site. Old home-screen icons and bookmarks land here and are sent on.
-  try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); } catch (e) {}
-  location.replace('https://eynshnr.github.io/eyns-apps/apps.html' + location.search + location.hash);
-</script></head>
-<body style="font-family:sans-serif;padding:2rem">This app moved. <a href="https://eynshnr.github.io/eyns-apps/apps.html">Open it here</a>, then add the new one to your home screen.</body></html>
+(function () {
+  const KEY = 'eyns_home_hidden', $ = id => document.getElementById(id);
+  const get = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { return []; } };
+  const put = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} };
+  const tiles = [...document.querySelectorAll('a.tile')];
+  function paint() {
+    const h = get(); let shown = 0;
+    tiles.forEach(t => { const off = h.indexOf(t.dataset.id) >= 0; t.classList.toggle('hide', off); const c = t.querySelector('.pick'); c.checked = !off; if (!off && !t.classList.contains('noacc')) shown++; });
+    $('empty').classList.toggle('on', shown === 0 && !document.body.classList.contains('edit'));
+  }
+  window.toggleEdit = function () {
+    const on = !document.body.classList.contains('edit'); document.body.classList.toggle('edit', on);
+    $('edit').textContent = on ? 'Done' : 'Choose my apps'; $('edit').classList.toggle('pri', on);
+    $('hint').textContent = on ? 'Tick the apps to show on this device.' : 'Hide the apps this device does not use. This is saved on this device only.';
+    $('hi').textContent = on ? 'Choose your apps' : 'Which app do you need?'; paint();
+  };
+  tiles.forEach(t => t.querySelector('.pick').addEventListener('change', e => {
+    const id = t.dataset.id, h = get().filter(x => x !== id); if (!e.target.checked) h.push(id); put(h); paint();
+  }));
+  // in edit mode a tap anywhere on a tile ticks it (the link itself is switched off)
+  tiles.forEach(t => t.addEventListener('click', e => { if (!document.body.classList.contains('edit')) return; e.preventDefault(); const c = t.querySelector('.pick'); if (e.target !== c) { c.checked = !c.checked; c.dispatchEvent(new Event('change')); } }));
+  // Tapping a tile hands the current sign-in to the app that opens, so an owner (whose sign-in stays in one tab) is not asked again.
+  tiles.forEach(t => t.addEventListener('click', () => {
+    if (document.body.classList.contains('edit')) return;
+    try { const s = eynsSso.read(); if (s) localStorage.setItem('eyns_sso_handoff', JSON.stringify({ until: Date.now() + 15000, v: s })); } catch (e) {}
+  }));
+  function net() {
+    const on = navigator.onLine !== false, p = $('net'); p.textContent = on ? 'Online' : 'No internet'; p.classList.toggle('off', !on);
+    $('lead').textContent = on ? (document.body.classList.contains('out') ? 'Sign in once. Your apps open without asking again.' : 'Tap one to open it.') : 'No internet right now. The POS still works. The other apps need internet.';
+  }
+  // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only, unless they ticked "Keep me signed in on this device". ----
+  const eynsSso = (() => {
+    const K = 'eyns_sso_v1';
+    const rd = st => { try { const v = JSON.parse(st.getItem(K) || 'null'); return v && v.who ? v : null; } catch (e) { return null; } };
+    const read = () => { let v = null; try { v = rd(sessionStorage); } catch (e) {} if (!v) { try { v = rd(localStorage); } catch (e) {} } return v; };
+    return {
+      read,
+      get(part) { const v = read(), p = v && v[part]; return p && p.token && p.exp > Date.now() ? p : null; },
+      put(who, role, parts) {
+        who = String(who || '').trim().toLowerCase(); if (!who) return;
+        let b = read(); if (!b || b.who !== who) b = { who: who };
+        if (role) b.role = (b.role === 'owner' || role === 'owner') ? 'owner' : (b.role === 'manager' || role === 'manager') ? 'manager' : role;
+        Object.assign(b, parts); const s = JSON.stringify(b);
+        try { sessionStorage.setItem(K, s); } catch (e) {}
+        try { if (!b.keep && (b.role === 'owner' || b.role === 'manager')) localStorage.removeItem(K); else localStorage.setItem(K, s); } catch (e) {}
+      },
+      clear() { try { sessionStorage.removeItem(K); } catch (e) {} try { localStorage.removeItem(K); } catch (e) {} }
+    };
+  })();
+
+  // ---- sign in once ----
+  const POS_URL = 'https://script.google.com/macros/s/AKfycbxbI-kLMfQlt3r4SsRVdZfa3GoPKPKTWCiV96IOhBxro0-05GXaQeoFQbAt_8K3tg5K/exec';
+  const EMP_DEFAULT = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
+  const lsg = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const lss = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  async function post(url, body) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 30000);
+    try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal }); return await r.json(); }
+    catch (e) { return { ok: false, net: true, error: 'Cannot reach the server. Check the internet connection.' }; }
+    finally { clearTimeout(tm); }
+  }
+  const exp = o => Date.now() + (o.hours || 12) * 3600 * 1000 - 60000;
+  function forgetAppSessions() {
+    ['eyns_emp_tok', 'eyns_emp_who', 'eyns_portal_tok', 'eyns_pos_session_v1'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
+    try { localStorage.removeItem('eyns_pos_session_v1'); } catch (e) {}
+  }
+  // What each position may open. Owner (admin): everything. Cashier: POS and the employee portal. Sales: Events Builder and the portal.
+  // Everyone else (all-around, cook and so on, who have no POS account): the employee portal only.
+  const ACCESS = { owner: ['pos', 'quote', 'hr', 'portal'], cashier: ['pos', 'portal'], sales: ['quote', 'portal'] };
+  const NAMES = { pos: 'POS', quote: 'Events', hr: 'Employee management', portal: 'Employee portal' };
+  function paintAcct() {
+    const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
+    const on = !!(live && live.length);
+    const allowed = on ? (ACCESS[s.role] || ['portal']) : null;
+    tiles.forEach(t => t.classList.toggle('noacc', !!allowed && allowed.indexOf(t.dataset.id) < 0));
+    document.body.classList.toggle('out', !on); if (!document.body.classList.contains('edit')) $('hi').textContent = on ? 'Which app do you need?' : 'Welcome to EYNS'; net(); $('acct').classList.toggle('on', on); $('in').classList.toggle('hidden', on); $('outbox').classList.toggle('hidden', !on);
+    if (on) {
+      const ROLE = { owner: 'Owner', cashier: 'Cashier', sales: 'Sales' };
+      $('who').textContent = 'Signed in as ' + (s.name || s.who) + (ROLE[s.role] ? ' (' + ROLE[s.role] + ')' : '');
+      $('ready').textContent = 'You can open: ' + allowed.map(k => NAMES[k]).join(', ') + '.' + (s.keep ? ' You stay signed in on this device until you sign out.' : '');
+      const w = $('warn'); w.classList.toggle('hidden', !s.posError); w.textContent = s.posError ? 'The POS did not accept this sign-in (' + s.posError.replace(/\.$/, '') + '). Sign out and try again with your username and PIN. If it keeps happening, ask the office to check your account.' : '';
+    } else { $('u').value = $('u').value || lsg('eyns_sso_username'); $('keep').checked = lsg('eyns_keep_pref') !== '0'; }
+    paint();
+  }
+  $('in').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const name = $('u').value.trim(), pin = $('p').value, err = $('err'); err.textContent = '';
+    if (!name || !pin) { err.textContent = 'Enter your username and PIN.'; return; }
+    if (navigator.onLine === false) { err.textContent = 'No internet right now. Sign in inside the POS instead, or try again later.'; return; }
+    const keep = $('keep').checked; lss('eyns_keep_pref', keep ? '1' : '0');
+    $('go').disabled = true; $('go').textContent = 'Signing in…';
+    let [a, c] = await Promise.all([
+      post(POS_URL, { sheet: 'Auth_Login', data: { name, pin, keep }, timestamp: new Date().toISOString() }),
+      post(lsg('eyns_portal_api') || EMP_DEFAULT, { action: 'portal_login', data: { name, pin, keep } })
+    ]);
+    if (!a.ok && a.net) a = await post(POS_URL, { sheet: 'Auth_Login', data: { name, pin, keep }, timestamp: new Date().toISOString() });   // the server can be slow to wake: one more try
+    let e = { ok: false };
+    if (a.ok && a.user && (a.user.role === 'owner' || a.user.role === 'manager')) e = await post(lsg('eyns_emp_api_v1') || EMP_DEFAULT, { action: 'login', data: { name, pin, keep } });
+    $('go').disabled = false; $('go').textContent = 'Sign in'; $('p').value = '';
+    if (!a.ok && !c.ok) { err.textContent = a.net ? a.error : (a.code === 'LOCKED' ? a.error : (c.code === 'LOCKED' ? c.error : (a.error || c.error || 'Could not sign in.'))); return; }
+    forgetAppSessions();
+    const parts = { name: (a.ok && a.user.name) || (c.ok && c.name) || name, posError: a.ok ? '' : (a.error || 'no answer'), keep: keep };
+    if (a.ok) parts.pos = { token: a.token, user: a.user, exp: exp(a) };
+    if (e.ok) parts.emp = { token: e.token, name: e.user.name, exp: exp(e) };
+    if (c.ok) parts.portal = { token: c.token, name: c.name, exp: exp(c) };
+    eynsSso.put(name, a.ok ? a.user.role : 'staff', parts);
+    lss('eyns_sso_username', name.toLowerCase()); lss('eyns_pos_last_username', name); lss('eyns_portal_username', name);
+    paintAcct();
+  });
+  $('so').addEventListener('click', () => { eynsSso.clear(); forgetAppSessions(); paintAcct(); });
+  addEventListener('pageshow', paintAcct); addEventListener('storage', paintAcct);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') paintAcct(); });
+  // ---- background: the same photo slideshow as the catering info page. Photos are optional; without them the green gradient shows. ----
+  (function () {
+    const hero = $('hero'), still = matchMedia('(prefers-reduced-motion: reduce)').matches; let layers = [], at = -1;
+    function show(n) { if (!layers.length) return; layers.forEach((l, i) => l.classList.toggle('on', i === n)); at = n; }
+    function add(n) {
+      return new Promise(res => {
+        const im = new Image(); im.onload = () => { const l = document.createElement('i'); l.style.backgroundImage = 'url(assets/hero-' + n + '.jpg)'; hero.appendChild(l); layers.push(l); if (layers.length === 1) requestAnimationFrame(() => show(0)); res(true); }; im.onerror = () => res(false);
+        im.src = 'assets/hero-' + n + '.jpg';
+      });
+    }
+    (async () => {
+      if (!still) setInterval(() => { if (layers.length > 1) show((at + 1) % layers.length); }, 7000);
+      for (let n = 1; n <= 12; n++) { if (n > 1) await new Promise(r => setTimeout(r, 1500)); if (!(await add(n)) && n > 1) break; if (still && layers.length) return; }
+    })();
+  })();
+  addEventListener('online', net); addEventListener('offline', net); net(); paint(); paintAcct();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
