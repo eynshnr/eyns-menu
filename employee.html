@@ -593,7 +593,7 @@ function boCardFrom(q) {
 }
 async function boFetchQuotes() {
   const u = boUrl(); if (!u) { BOS.qerr = 'No Quotes_Log address is set.'; return null; }
-  try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + '_ts=' + Date.now(), { cache: 'no-store' }); const o = await r.json(); if (!o || o.ok === false) throw new Error((o && o.error) || 'The sheet returned an error'); BOS.qerr = ''; return Array.isArray(o.quotes) ? o.quotes : []; }
+  try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN || '') + '&_ts=' + Date.now(), { cache: 'no-store' }); const o = await r.json(); if (!o || o.ok === false) throw new Error((o && o.error) || 'The sheet returned an error'); BOS.qerr = ''; return Array.isArray(o.quotes) ? o.quotes : []; }
   catch (e) { BOS.qerr = 'Could not read the events list (' + (e && e.message || e) + ').'; return null; }
 }
 async function boLoad(force) {
