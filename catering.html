@@ -1655,13 +1655,29 @@
     const EQ_USE_LABEL = { rental: 'Rental stock', styling: 'Styling tool', catering: 'Catering tool', kitchen: 'Kitchen tool', other: 'Other' };
     const EQ_ACTION_LABEL = { BOUGHT: 'Bought', ADJUSTED: 'Count changed', OUT: 'Released', IN: 'Returned', DAMAGED: 'Back damaged', LOST: 'Lost', REPAIRED: 'Repaired', WRITEOFF: 'Written off' };
     const eqNorm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    function eqMatch(items, name) { const k = eqNorm(name); if (!k) return null; return (items || []).find(i => i.active && (i.use_for || 'rental') === 'rental' && eqNorm(i.name) === k) || null; }
+    /** True when two item names are probably the same thing typed differently ("Chair" / "Monobloc chairs"). */
+    function eqSimilar(a, b) {
+      const x = eqNorm(a).replace(/s$/, ''), y = eqNorm(b).replace(/s$/, ''); if (!x || !y) return false; if (x === y) return true;
+      const sh = x.length <= y.length ? x : y, lg = x.length <= y.length ? y : x; if (sh.length >= 4 && lg.indexOf(sh) !== -1) return true;
+      const dp = Array.from({ length: x.length + 1 }, (_, i) => [i]); for (let j = 1; j <= y.length; j++) dp[0][j] = j;
+      for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+      return 1 - dp[x.length][y.length] / Math.max(x.length, y.length) >= 0.75;
+    }
+    // The services catalog can link a service (by its id) to an equipment item. That link wins; otherwise the names are compared.
+    const EQ_LINKS = { byId: {} };
+    function eqMatch(items, x) {
+      const obj = x && typeof x === 'object', name = obj ? x.name : x, sid = obj ? String(x.id || '') : '';
+      const lk = sid && EQ_LINKS.byId[sid];
+      if (lk) { const it = (items || []).find(i => i.item_id === lk && i.active && (i.use_for || 'rental') === 'rental'); if (it) return it; }
+      const k = eqNorm(name); if (!k) return null;
+      return (items || []).find(i => i.active && (i.use_for || 'rental') === 'rental' && eqNorm(i.name) === k) || null;
+    }
     function eqLineQty(l, q) { const n = Math.max(0, Math.floor(Number(l.qty) || 0)); return l.billingType === 'per_pax' ? n * Math.max(0, Math.floor(Number(q.paxCount) || 0)) : n; }
     /** What a quotation needs from the register: [{ item, qty }]. A line counts when its name matches an item on the equipment list. */
     function eqNeeds(q, items) {
       // Rentals and catering events draw on the same stock room, so both count. Only quoted lines that match an item on the equipment list are tracked.
       const m = {};
-      (q.selectedServiceLines || []).forEach(l => { const it = eqMatch(items, l.name); if (!it) return; const n = eqLineQty(l, q); if (n > 0) (m[it.item_id] = m[it.item_id] || { item: it, qty: 0 }).qty += n; });
+      (q.selectedServiceLines || []).forEach(l => { const it = eqMatch(items, l); if (!it) return; const n = eqLineQty(l, q); if (n > 0) (m[it.item_id] = m[it.item_id] || { item: it, qty: 0 }).qty += n; });
       return Object.keys(m).map(k => m[k]);
     }
     /** Per item: how many other firm (Confirmed / Fully Paid) bookings hold it on these dates, plus anything still physically out from a booking that is not counted (late returns). */
@@ -1814,7 +1830,7 @@
       const openRows = eq.open.filter(o => o.doc_number === docNo);
       const log = eq.log.filter(r => String(r.doc_number) === String(docNo));
       const pend = eq.pending.filter(p => p.doc_number === docNo);
-      const untracked = (q.selectedServiceLines || []).filter(l => !eqMatch(eq.items, l.name) && (q.bookingCategory === 'rental' ? l.subcategory === 'Rental' : false)).map(l => l.name);
+      const untracked = (q.selectedServiceLines || []).filter(l => !eqMatch(eq.items, l) && (q.bookingCategory === 'rental' ? l.subcategory === 'Rental' : false)).map(l => l.name);
       const deposit = (q.bookingCategory === 'rental' && (q.securityDepositMode || 'refund') === 'refund') ? Math.max(0, Number(q.securityDeposit) || 0) : 0;
       const charged = log.reduce((a, r) => a + (Number(r.charge) || 0), 0);
       const toGo = needs.reduce((a, n) => a + Math.max(0, n.qty - flow(n.item.item_id).released), 0);
@@ -1904,7 +1920,151 @@
     }
 
     /** The equipment screen: what is out and due, the stock list, the history. */
-    function EquipmentPanel({ eq, tab, setTab, onClose, quotes, isMgmt, canMove, today, onReload, onMove, onItemSave, onStockMove, onBillPending, onBuy, serviceItems }) {
+    // ---- Services catalog: what we sell, its price and how it is billed. Owner and manager edit it; everyone signed in can read it. ----
+    const CAT_CATEGORIES = ['Rental', 'Suppliers', 'Catering'];
+    const CAT_BILLINGS = [['per_piece', 'Per piece'], ['per_pax', 'Per guest'], ['per_day', 'Per day'], ['fixed', 'Fixed / lot']];
+    function CatalogPanel({ rows, sheetRows, eqItems, isMgmt, onSave, onItemSave, onClose }) {
+      const [q, setQ] = useState('');
+      const [cat, setCat] = useState('All');
+      const [edit, setEdit] = useState({});
+      const [busy, setBusy] = useState('');
+      const [msg, setMsg] = useState('');
+      const [add, setAdd] = useState({ name: '', category: 'Rental', price: '', billing_type: 'per_piece', description: '', link: 'create', qty: '', val: '' });
+      const [paste, setPaste] = useState('');
+      const stock = (eqItems || []).filter(i => i.active && (i.use_for || 'rental') === 'rental');
+      const stockName = id => { const i = (eqItems || []).find(x => x.item_id === id); return i ? i.name : ''; };
+      const list = (rows || []).filter(r => (cat === 'All' || r.category === cat) && (!q.trim() || (r.name + ' ' + r.description).toLowerCase().includes(q.trim().toLowerCase())));
+      const val = (r, f) => (edit[r.service_id] && edit[r.service_id][f] !== undefined ? edit[r.service_id][f] : r[f]);
+      const setE = (r, f, v) => setEdit(s => ({ ...s, [r.service_id]: { ...(s[r.service_id] || {}), [f]: v } }));
+      const saveRow = async r => {
+        const e = edit[r.service_id]; if (!e) return; setBusy(r.service_id); setMsg('');
+        try {
+          const out = await onSave({ service_id: r.service_id, name: val(r, 'name'), category: val(r, 'category'), price: val(r, 'price'), billing_type: val(r, 'billing_type'), description: r.description, equipment_item_id: val(r, 'equipment_item_id'), active: val(r, 'active') });
+          if (out && out.ok) { setEdit(s => { const n = { ...s }; delete n[r.service_id]; return n; }); setMsg('Saved ' + val(r, 'name') + '. The price change is in the activity log.'); } else setMsg((out && out.error) || 'Could not save.');
+        } catch (er) { setMsg(String((er && er.message) || er)); }
+        setBusy('');
+      };
+      const importSheet = async () => {
+        const src = (sheetRows || []).filter(s => s && s.name);
+        if (!src.length) { setMsg('The Google Sheet has not loaded. Open Setup, Sheets Sync, press Check Sheets Sync, then try again.'); return; }
+        const byName = {}; stock.forEach(i => { byName[eqNorm(i.name)] = i.item_id; });
+        const items = src.map(s => ({ service_id: String(s.id || '').trim() || undefined, name: s.name, category: s.subcategory, price: s.price, billing_type: s.billingType, description: s.description || '', equipment_item_id: s.subcategory === 'Rental' ? (byName[eqNorm(s.name)] || '') : '', active: true }));
+        setBusy('import'); setMsg('');
+        try {
+          const out = await onSave({ _import: true, items });
+          setMsg(out && out.ok ? `Imported ${out.made.length} item(s) from the Google Sheet.` + (out.skipped.length ? ` Skipped ${out.skipped.length}: ${out.skipped.slice(0, 3).map(x => x.name + ' (' + x.reason + ')').join('; ')}` : '') + ' From now on the app catalog is used and the Google Sheet is no longer read.' : (out && out.error) || 'Could not import.');
+        } catch (er) { setMsg(String((er && er.message) || er)); }
+        setBusy('');
+      };
+      const parsePaste = () => {
+        const out = [];
+        String(paste || '').split(/\r?\n/).forEach(line => {
+          if (!line.trim()) return;
+          const cols = line.indexOf('\t') !== -1 ? line.split('\t') : line.split(/\s*[,|]\s*/);
+          const name = (cols[0] || '').trim(); if (!name) return;
+          if (/^(item|name|service)/i.test(name) && /price|rate/i.test(cols[2] || '')) return;
+          out.push({ name, category: (cols[1] || 'Rental').trim(), price: Number(String(cols[2] || '0').replace(/[^0-9.\-]/g, '')), billing_type: (cols[3] || 'per_piece').trim(), description: (cols[4] || '').trim(), active: true });
+        });
+        return out;
+      };
+      const pasted = parsePaste();
+      const doPaste = async () => {
+        if (!pasted.length) return; setBusy('paste'); setMsg('');
+        try { const out = await onSave({ _import: true, items: pasted }); setMsg(out && out.ok ? `Added ${out.made.length} item(s).` + (out.skipped.length ? ` Skipped ${out.skipped.length}: ${out.skipped.slice(0, 4).map(x => x.name + ' (' + x.reason + ')').join('; ')}` : '') : (out && out.error) || 'Could not add.'); if (out && out.ok && !out.skipped.length) setPaste(''); }
+        catch (er) { setMsg(String((er && er.message) || er)); }
+        setBusy('');
+      };
+      const addOne = async () => {
+        const name = add.name.trim(); if (!name) { setMsg('Give the item a name.'); return; }
+        if (add.price === '' || !(Number(add.price) >= 0)) { setMsg('Type the price, 0 or more.'); return; }
+        setBusy('add'); setMsg('');
+        try {
+          let link = add.link === 'none' || add.link === 'create' ? '' : add.link;
+          if (add.link === 'create') {
+            if (add.qty === '' || !(Number(add.qty) >= 0)) { setMsg('How many do you own? Type a number, 0 or more. Or choose "Do not track stock".'); setBusy(''); return; }
+            const eo = await onItemSave({ name, category: add.category === 'Rental' ? 'Rental' : add.category, qty_total: Number(add.qty), unit_value: add.val === '' ? 0 : Number(add.val), use_for: 'rental' });
+            if (!(eo && eo.ok && eo.made && eo.made[0])) { setMsg((eo && eo.error) || 'Could not add the equipment item.'); setBusy(''); return; }
+            link = eo.made[0];
+          }
+          const out = await onSave({ name, category: add.category, price: Number(add.price), billing_type: add.billing_type, description: add.description, equipment_item_id: link, active: true });
+          if (out && out.ok) { setMsg(`${name} added to the catalog.`); setAdd({ name: '', category: add.category, price: '', billing_type: add.billing_type, description: '', link: add.category === 'Rental' ? 'create' : 'none', qty: '', val: '' }); } else setMsg((out && out.error) || 'Could not add.');
+        } catch (er) { setMsg(String((er && er.message) || er)); }
+        setBusy('');
+      };
+      const cell = 'px-2 py-1.5 text-xs border-t border-cream-100 align-top';
+      const inp = 'w-full px-1.5 py-1 rounded border border-cream-300 text-xs';
+      return (
+        <div className="fixed inset-0 z-[70] bg-cream-50 overflow-y-auto no-print" data-testid="cat-panel">
+          <div className="max-w-6xl mx-auto p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h1 className="font-serif text-2xl font-bold text-espresso-950">Services catalog</h1><div className="text-[11px] text-espresso-800/75">What we sell in quotations: rentals, suppliers and catering services. {rows.length ? `${rows.length} item(s). Prices are read from here, not from the Google Sheet.` : ''}</div></div>
+              <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold" data-testid="cat-close">Close</button>
+            </div>
+            {msg && <div className="text-xs font-bold text-espresso-900 bg-gold-100 border border-gold-300 rounded-lg px-3 py-2" data-testid="cat-msg">{msg}</div>}
+
+            {rows.length === 0 && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-5 space-y-3" data-testid="cat-start">
+                <h2 className="font-serif text-lg font-bold text-espresso-950">Start the catalog</h2>
+                <p className="text-xs text-espresso-800/85">Right now your prices still come from the Event Services Google Sheet ({(sheetRows || []).length} item(s) loaded). Bring them in once and the app takes over. Quotations you already saved keep their prices.</p>
+                {isMgmt ? <button type="button" disabled={busy === 'import'} onClick={importSheet} data-testid="cat-import" className="px-4 py-2.5 rounded-xl bg-espresso-950 text-gold-300 text-sm font-extrabold">{busy === 'import' ? 'Importing…' : `Import ${(sheetRows || []).length} item(s) from the Google Sheet`}</button> : <p className="text-xs font-bold text-amber-900">The owner or manager starts the catalog.</p>}
+                <p className="text-[11px] text-espresso-800/70">Rental items that already have the same name as an item on your equipment list are linked to it automatically.</p>
+              </section>
+            )}
+
+            {rows.length > 0 && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-3" data-testid="cat-list">
+                <div className="flex flex-wrap items-center gap-2">
+                  {['All', ...CAT_CATEGORIES].map(c => <button key={c} type="button" onClick={() => setCat(c)} data-testid={'cat-filter-' + c} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold ${cat === c ? 'bg-espresso-950 text-gold-300' : 'bg-cream-100 text-espresso-900'}`}>{c}</button>)}
+                  <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" data-testid="cat-search" className="ml-auto w-48 px-3 py-1.5 rounded-xl border border-cream-300 text-xs" />
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left"><thead><tr className="text-[10px] uppercase text-espresso-800/80"><th className="px-2 py-1">Item</th><th className="px-2 py-1">Category</th><th className="px-2 py-1 text-right">Price (₱)</th><th className="px-2 py-1">Billed</th><th className="px-2 py-1">Equipment</th><th className="px-2 py-1">Shown</th><th className="px-2 py-1"></th></tr></thead>
+                    <tbody>{list.map(r => { const dirty = !!edit[r.service_id]; return (
+                      <tr key={r.service_id} data-testid={'cat-row-' + r.service_id} className={r.active ? '' : 'opacity-60'}>
+                        <td className={cell + ' min-w-[11rem]'}>{isMgmt ? <input className={inp} value={val(r, 'name')} onChange={e => setE(r, 'name', e.target.value)} data-testid={'cat-name-' + r.service_id} /> : <span className="font-bold">{r.name}</span>}<div className="text-[9px] text-espresso-800/60">{r.service_id}</div></td>
+                        <td className={cell}>{isMgmt ? <select className={inp} value={val(r, 'category')} onChange={e => setE(r, 'category', e.target.value)}>{CAT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}</select> : r.category}</td>
+                        <td className={cell + ' text-right w-28'}>{isMgmt ? <input type="number" min="0" className={inp + ' text-right font-mono'} value={val(r, 'price')} onChange={e => setE(r, 'price', e.target.value)} data-testid={'cat-price-' + r.service_id} /> : <span className="font-mono">{formatCurrency(r.price)}</span>}</td>
+                        <td className={cell}>{isMgmt ? <select className={inp} value={val(r, 'billing_type')} onChange={e => setE(r, 'billing_type', e.target.value)}>{CAT_BILLINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : (CAT_BILLINGS.find(b => b[0] === r.billing_type) || [])[1]}</td>
+                        <td className={cell + ' min-w-[9rem]'}>{isMgmt ? <select className={inp} value={val(r, 'equipment_item_id')} onChange={e => setE(r, 'equipment_item_id', e.target.value)} data-testid={'cat-eq-' + r.service_id}><option value="">Not tracked</option>{(eqItems || []).filter(i => (i.use_for || 'rental') === 'rental' || i.item_id === val(r, 'equipment_item_id')).map(i => <option key={i.item_id} value={i.item_id}>{i.name}</option>)}</select> : (stockName(r.equipment_item_id) || 'Not tracked')}</td>
+                        <td className={cell}>{isMgmt ? <input type="checkbox" checked={!!val(r, 'active')} onChange={e => setE(r, 'active', e.target.checked)} data-testid={'cat-active-' + r.service_id} /> : (r.active ? 'Yes' : 'Hidden')}</td>
+                        <td className={cell}>{isMgmt && dirty && <button type="button" disabled={busy === r.service_id} onClick={() => saveRow(r)} data-testid={'cat-save-' + r.service_id} className="px-2.5 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold whitespace-nowrap">Save</button>}</td>
+                      </tr>); })}
+                    </tbody></table>
+                  {list.length === 0 && <div className="text-xs text-espresso-800/70 py-3">No items match.</div>}
+                </div>
+                <div className="text-[10px] text-espresso-800/70">"Shown" off hides an item from new quotations. Old quotations keep what they had. Every price change is recorded with your name.</div>
+              </section>
+            )}
+
+            {isMgmt && rows.length > 0 && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-3" data-testid="cat-add">
+                <h2 className="font-serif text-base font-bold text-espresso-950">Add an item</h2>
+                <div className="flex flex-wrap gap-2 items-end">
+                  <label className="text-[10px] font-bold flex-1 min-w-[10rem]">Name<input data-testid="cat-add-name" value={add.name} onChange={e => setAdd({ ...add, name: e.target.value })} className="block w-full px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal" /></label>
+                  <label className="text-[10px] font-bold">Category<select data-testid="cat-add-cat" value={add.category} onChange={e => setAdd({ ...add, category: e.target.value, link: e.target.value === 'Rental' ? 'create' : 'none' })} className="block px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal">{CAT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+                  <label className="text-[10px] font-bold">Price (₱)<input data-testid="cat-add-price" type="number" min="0" value={add.price} onChange={e => setAdd({ ...add, price: e.target.value })} className="block w-24 px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-mono text-right font-normal" /></label>
+                  <label className="text-[10px] font-bold">Billed<select data-testid="cat-add-bill" value={add.billing_type} onChange={e => setAdd({ ...add, billing_type: e.target.value })} className="block px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal">{CAT_BILLINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                  <label className="text-[10px] font-bold">Stock<select data-testid="cat-add-link" value={add.link} onChange={e => setAdd({ ...add, link: e.target.value })} className="block px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-normal"><option value="create">Create an equipment item</option><option value="none">Do not track stock</option>{stock.map(i => <option key={i.item_id} value={i.item_id}>Use: {i.name}</option>)}</select></label>
+                  {add.link === 'create' && <><label className="text-[10px] font-bold">We own<input data-testid="cat-add-qty" type="number" min="0" value={add.qty} onChange={e => setAdd({ ...add, qty: e.target.value })} className="block w-20 px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-mono text-right font-normal" /></label><label className="text-[10px] font-bold">Replace at (₱)<input type="number" min="0" value={add.val} onChange={e => setAdd({ ...add, val: e.target.value })} className="block w-24 px-2 py-1.5 rounded-lg border border-cream-300 text-xs font-mono text-right font-normal" /></label></>}
+                  <button type="button" disabled={busy === 'add'} onClick={addOne} data-testid="cat-add-go" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Add</button>
+                </div>
+              </section>
+            )}
+
+            {isMgmt && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="cat-paste">
+                <h2 className="font-serif text-base font-bold text-espresso-950">Paste many rows</h2>
+                <div className="text-[11px] text-espresso-800/75">Copy rows from a spreadsheet: <strong>Name, Category, Price, Billed</strong> (Billed: per piece, per guest, per day or fixed). One item per line. Items already in the catalog are skipped.</div>
+                <textarea data-testid="cat-paste-box" value={paste} onChange={e => setPaste(e.target.value)} rows={4} className="w-full px-3 py-2 rounded-xl border border-cream-300 text-xs font-mono" placeholder={'Round table\tRental\t100\tper piece\nChafing dish\tRental\t150\tper piece'} />
+                <div className="flex items-center gap-3"><button type="button" disabled={!pasted.length || busy === 'paste'} onClick={doPaste} data-testid="cat-paste-go" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold disabled:opacity-50">Add {pasted.length || ''} row(s)</button><span className="text-[11px] text-espresso-800/70">{pasted.length ? `${pasted.length} row(s) ready` : 'Nothing to add yet'}</span></div>
+              </section>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function EquipmentPanel({ eq, tab, setTab, onClose, quotes, isMgmt, canMove, today, onReload, onMove, onItemSave, onStockMove, onBillPending, onBuy, serviceItems, catalogActive, onLink }) {
       const [edit, setEdit] = useState({});
       const [buy, setBuy] = useState(null);   // the item being topped up with bought stock
       const [add, setAdd] = useState({ name: '', category: '', qty_total: '', unit_value: '', location: '', use_for: 'rental' });
@@ -1945,6 +2105,44 @@
         setBusy(''); if (out && out.ok) { setMsg(`Added ${n} to ${buy.name}.`); setBuy(null); buyId.current = 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } else setMsg((out && out.error) || 'Could not save.');
       };
       const priced = new Set((serviceItems || []).map(x => eqNorm(x.name)));
+      // Price list check: what you sell versus what you own.
+      const [fix, setFix] = useState({});
+      const matchInfo = useMemo(() => {
+        const sell = (serviceItems || []).filter(sv => sv.subcategory === 'Rental');
+        const noItem = sell.filter(sv => !eqMatch(items, sv));
+        const linkedIds = new Set(Object.keys(EQ_LINKS.byId).map(k => EQ_LINKS.byId[k]));
+        const noPrice = items.filter(i => i.active && (i.use_for || 'rental') === 'rental' && !linkedIds.has(i.item_id) && !sell.some(sv => eqNorm(sv.name) === eqNorm(i.name)));
+        const rows = noItem.map(sv => {
+          const sameName = items.find(i => eqNorm(i.name) === eqNorm(sv.name));   // exists, but as another kind (tool) or hidden
+          const near = sameName ? null : noPrice.find(i => eqSimilar(i.name, sv.name));
+          return { sv, sameName, near };
+        });
+        return { sell, rows, noPrice: noPrice.filter(i => !rows.some(r => r.near && r.near.item_id === i.item_id)), nearCount: rows.filter(r => r.near).length, total: rows.length + noPrice.filter(i => !rows.some(r => r.near && r.near.item_id === i.item_id)).length };
+      }, [serviceItems, items]);
+      const fx = (k, f) => (fix[k] && fix[k][f] !== undefined ? fix[k][f] : '');
+      const setFx = (k, f, v) => setFix(st => ({ ...st, [k]: { ...(st[k] || {}), [f]: v } }));
+      const fixAdd = async r => {
+        const k = 'a:' + eqNorm(r.sv.name), n = Math.floor(Number(fx(k, 'qty')));
+        if (!(n >= 0) || fx(k, 'qty') === '') { setMsg('How many ' + r.sv.name + ' do you own? Type a number, 0 or more.'); return; }
+        setBusy(k); const out = await onItemSave({ name: r.sv.name, category: 'Rental', qty_total: n, unit_value: fx(k, 'val') === '' ? 0 : Number(fx(k, 'val')), use_for: 'rental' });
+        if (catalogActive && out && out.ok && out.made && out.made[0]) await onLink(r.sv, out.made[0]);   // tie the price-list item to the new equipment by id
+        setBusy('');
+        setMsg(out && out.ok ? `${r.sv.name} added with ${n} in stock.` : (out && out.error) || 'Could not save.');
+      };
+      const fixRename = async r => {
+        const it = r.near; setBusy('r:' + it.item_id);
+        const out = await onItemSave({ item_id: it.item_id, name: r.sv.name, category: it.category, qty_total: it.qty_total, unit_value: it.unit_value, location: it.location, notes: it.notes, active: it.active }); setBusy('');
+        setMsg(out && out.ok ? `Renamed "${it.name}" to "${r.sv.name}". It now matches the price list.` : (out && out.error) || 'Could not rename.');
+      };
+      const fixLink = async r => {
+        setBusy('l:' + r.sv.id); const out = await onLink(r.sv, r.near.item_id); setBusy('');
+        setMsg(out && out.ok ? `${r.sv.name} is now linked to ${r.near.name}. Renaming either one will not break the stock check.` : (out && out.error) || 'Could not link.');
+      };
+      const fixType = async r => {
+        const it = r.sameName; setBusy('t:' + it.item_id);
+        const out = await onItemSave({ item_id: it.item_id, name: it.name, category: it.category, qty_total: it.qty_total, unit_value: it.unit_value, location: it.location, notes: it.notes, active: true, use_for: 'rental' }); setBusy('');
+        setMsg(out && out.ok ? `${it.name} is now rental stock and is checked on quotes.` : (out && out.error) || 'Could not change it.');
+      };
       const importList = async () => {
         const have = new Set(items.map(i => eqNorm(i.name)));
         const list = (serviceItems || []).filter(s => s.subcategory === 'Rental' && !have.has(eqNorm(s.name))).map(s => ({ name: s.name, category: 'Rental', qty_total: 0, unit_value: 0, use_for: 'rental' }));
@@ -1962,7 +2160,7 @@
               <div className="flex gap-2"><button type="button" onClick={() => onReload(false)} className="px-3 py-2 rounded-xl bg-white border border-cream-200 text-xs font-bold">{eq.loading ? 'Refreshing...' : 'Refresh'}</button><button type="button" onClick={onClose} data-testid="eq-close" className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Close</button></div>
             </div>
             {eq.error && <div className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{eq.error}</div>}
-            <div className="flex gap-2">{tabBtn('monitor', 'What is out')}{tabBtn('stock', 'Equipment list')}{tabBtn('history', 'History')}</div>
+            <div className="flex gap-2">{tabBtn('monitor', 'What is out')}{tabBtn('stock', 'Equipment list')}{tabBtn('match', matchInfo.total > 0 ? `Price list check (${matchInfo.total})` : 'Price list check')}{tabBtn('history', 'History')}</div>
             {msg && <div className="text-xs font-bold text-espresso-900 bg-gold-100 border border-gold-300 rounded-lg px-3 py-2">{msg}</div>}
 
             {tab === 'monitor' && (
@@ -2015,6 +2213,56 @@
               </div>
             )}
 
+            {tab === 'match' && (
+              <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-4" data-testid="eq-match">
+                <div className="text-[11px] text-espresso-800/80">Your <strong>price list</strong> ({catalogActive ? 'the services catalog' : 'the Event Services sheet'}) says what you sell. Your <strong>equipment list</strong> says what you own. A rental only gets its "short by" check when both use the same name.</div>
+                {!(serviceItems || []).length && <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">The price list has not loaded yet. Open Sheets Sync and press Check Sheets Sync, then come back.</div>}
+                {(serviceItems || []).length > 0 && matchInfo.total === 0 && <div className="text-sm font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-3" data-testid="eq-match-ok">Everything matches. All {matchInfo.sell.length} rental item(s) in the price list are on the equipment list, and every rental on the equipment list has a price.</div>}
+                {matchInfo.rows.length > 0 && (
+                  <div className="space-y-2" data-testid="eq-match-noitem">
+                    <h2 className="font-serif text-base font-bold text-espresso-950">On the price list, not on the equipment list ({matchInfo.rows.length})</h2>
+                    <div className="text-[11px] text-espresso-800/75">Quotes can sell these, but the app cannot count or check them.</div>
+                    {matchInfo.rows.map(r => { const k = 'a:' + eqNorm(r.sv.name); return (
+                      <div key={k} className="rounded-xl border border-cream-200 p-3 space-y-2" data-testid={'eq-match-row-' + eqNorm(r.sv.name)}>
+                        <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-bold text-sm text-espresso-950">{r.sv.name}</div><div className="text-[11px] font-mono text-espresso-800/80">{formatCurrency(Number(r.sv.price) || 0)}</div></div>
+                        {isMgmt && r.near && catalogActive && (
+                          <div className="rounded-lg bg-gold-100/60 border border-gold-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs text-espresso-900">Looks like the same thing as <strong>{r.near.name}</strong> on your equipment list ({r.near.qty_total} owned).</div>
+                            <button type="button" disabled={busy === 'l:' + r.sv.id} onClick={() => fixLink(r)} data-testid={'eq-match-link-' + eqNorm(r.sv.name)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Link them</button>
+                          </div>
+                        )}
+                        {isMgmt && r.near && !catalogActive && (
+                          <div className="rounded-lg bg-gold-100/60 border border-gold-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs text-espresso-900">Looks like the same thing as <strong>{r.near.name}</strong> on your equipment list ({r.near.qty_total} owned).</div>
+                            <button type="button" disabled={busy === 'r:' + r.near.item_id} onClick={() => fixRename(r)} data-testid={'eq-match-rename-' + eqNorm(r.sv.name)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Rename equipment to "{r.sv.name}"</button>
+                          </div>
+                        )}
+                        {isMgmt && r.sameName && (
+                          <div className="rounded-lg bg-gold-100/60 border border-gold-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs text-espresso-900"><strong>{r.sameName.name}</strong> is on the equipment list as <strong>{EQ_USE_LABEL[r.sameName.use_for] || 'another kind'}</strong>{r.sameName.active ? '' : ' and hidden'}, so quotes skip it.</div>
+                            <button type="button" disabled={busy === 't:' + r.sameName.item_id} onClick={() => fixType(r)} data-testid={'eq-match-type-' + eqNorm(r.sv.name)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Make it rental stock</button>
+                          </div>
+                        )}
+                        {isMgmt && !r.sameName && (
+                          <div className="flex flex-wrap items-end gap-2">
+                            <label className="text-[10px] font-bold">We own<input data-testid={'eq-match-qty-' + eqNorm(r.sv.name)} type="number" min="0" value={fx(k, 'qty')} onChange={e => setFx(k, 'qty', e.target.value)} className={inp + ' block'} /></label>
+                            <label className="text-[10px] font-bold">Replace at (₱)<input type="number" min="0" value={fx(k, 'val')} onChange={e => setFx(k, 'val', e.target.value)} className={inp + ' block w-24'} /></label>
+                            <button type="button" disabled={busy === k} onClick={() => fixAdd(r)} data-testid={'eq-match-add-' + eqNorm(r.sv.name)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Add to equipment list</button>
+                          </div>
+                        )}
+                        {!isMgmt && <div className="text-[11px] text-espresso-800/70">The owner or manager adds this to the equipment list.</div>}
+                      </div>); })}
+                  </div>
+                )}
+                {matchInfo.noPrice.length > 0 && (
+                  <div className="space-y-2" data-testid="eq-match-noprice">
+                    <h2 className="font-serif text-base font-bold text-espresso-950">On the equipment list, not on the price list ({matchInfo.noPrice.length})</h2>
+                    <div className="text-[11px] text-espresso-800/75">You own these as rental stock but cannot quote them yet. {catalogActive ? <>Add it in Setup, Services catalog (category <strong>Rental</strong>), or link an existing catalog item to it there.</> : <>Add a row to the Event Services sheet with the same name, category <strong>Rental</strong>, a rate and a billing type.</>} Or, if it is a tool you only use, set it to Styling, Catering or Kitchen tool in the Equipment list.</div>
+                    {matchInfo.noPrice.map(i => <div key={i.item_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cream-200 px-3 py-2 text-xs" data-testid={'eq-match-np-' + i.item_id}><span className="font-bold text-espresso-950">{i.name}</span><span className="font-mono text-espresso-800/80">{i.qty_total} owned</span></div>)}
+                  </div>
+                )}
+              </section>
+            )}
             {tab === 'stock' && (
               <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-3" data-testid="eq-stock">
                 <div className="overflow-x-auto">
@@ -2211,6 +2459,17 @@
       const [serviceItems, setServiceItems] = useState(() =>
         recoverSavedJsonArray(LEGACY_SERVICE_ITEM_KEYS, [])
       );
+      // The services catalog kept in the POS spreadsheet. Once it has rows it replaces the Event Services Google Sheet as the price list.
+      const [catalogRows, setCatalogRows] = useState(() => { try { const v = JSON.parse(localStorage.getItem('eyns_catalog_rows_v1') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } });
+      const catalogActive = catalogRows.length > 0;
+      const catalogActiveRef = useRef(catalogActive); catalogActiveRef.current = catalogActive;
+      const sheetServicesRef = useRef([]);
+      EQ_LINKS.byId = (() => { const m = {}; catalogRows.forEach(r => { if (r.equipment_item_id) m[r.service_id] = r.equipment_item_id; }); return m; })();
+      useEffect(() => {
+        try { localStorage.setItem('eyns_catalog_rows_v1', JSON.stringify(catalogRows)); } catch (e) {}
+        if (catalogRows.length) setServiceItems(catalogRows.filter(r => r.active).map(r => ({ id: r.service_id, name: r.name, subcategory: r.category, price: Number(r.price) || 0, billingType: r.billing_type, description: r.description || '' })));
+      }, [catalogRows]);
+      const [catOpen, setCatOpen] = useState(false);
       const [roomCatalog, setRoomCatalog] = useState(() =>
         recoverSavedJsonArray([STORAGE_KEYS.ROOM_ITEMS], DEFAULT_ROOM_CATALOG)
       );
@@ -2617,7 +2876,8 @@
                 })
                 .filter(Boolean);
               if (parsed.length > 0) {
-                setServiceItems(parsed);
+                sheetServicesRef.current = parsed;
+                if (!catalogActiveRef.current) setServiceItems(parsed);
                 sCount = parsed.length;
                 nextDiag.servicesOk = true;
                 const seenNames = {};
@@ -2629,7 +2889,7 @@
                 nextDiag.services = 'Connected, but 0 rows matched Row 1: ID | Service / Item Name | Event Services Category | Rate | Billing Type';
               }
             } catch (err) {
-              nextDiag.services = err.message;
+              if (catalogActiveRef.current) { nextDiag.servicesOk = true; nextDiag.services = 'Using the services catalog in the app (the Google Sheet is not needed).'; } else nextDiag.services = err.message;
             }
           })(),
           (async () => {
@@ -4371,6 +4631,14 @@
         const b = await eqBill({ doc_number: p.doc_number, batch_id: p.batch_id, client_name: acct, contact_name: (q && q.clientName) || '' });
         showToast(b && b.ok ? `${formatCurrency(b.total || amt)} billed (${b.txn_id}).` : ((b && b.error) || 'Could not bill.'));
       };
+      const catalogSave = async payload => {
+        try { const out = await postPosAction(posUrl, posKey, 'Catalog_Save', payload); if (out && Array.isArray(out.items)) setCatalogRows(out.items); return out; }
+        catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+      };
+      const catalogLink = async (sv, itemId) => {
+        const r = catalogRows.find(x => x.service_id === sv.id); if (!r) return { ok: false, error: 'That item is not in the catalog.' };
+        return catalogSave({ service_id: r.service_id, name: r.name, category: r.category, price: r.price, billing_type: r.billing_type, description: r.description, equipment_item_id: itemId, active: r.active });
+      };
       const eqSaveItem = async payload => { const out = await eqSend('Equipment_Item_Save', payload); showToast(out.ok ? 'Equipment list saved.' : (out.error || 'Could not save.')); return out; };
       const eqStockMove = async (item, action) => {
         const n = Math.floor(Number(window.prompt(action === 'REPAIRED' ? `How many ${item.name} are repaired? (up to ${item.repair})` : `How many ${item.name} to write off? (up to ${item.repair})`, String(item.repair)) || 0));
@@ -4381,9 +4649,9 @@
       };
       const eqDocFor = docNo => { const q = savedQuotes.find(x => String(x.docNumber) === String(docNo)); return q ? { docNumber: q.docNumber, q } : null; };
       // The quotation being built, shaped like a saved one, so one set of functions answers for both.
-      const eqCur = useMemo(() => ({ posAccountName, docNumber, quoteStatus, eventDate, eventDays, rentalReturnDate, paxCount, clientName, clientOrg, bookingCategory, securityDeposit, securityDepositMode, selectedServiceLines: computedServiceLines.map(l => ({ name: l.name, qty: l.qty, billingType: l.billingType })) }),
+      const eqCur = useMemo(() => ({ posAccountName, docNumber, quoteStatus, eventDate, eventDays, rentalReturnDate, paxCount, clientName, clientOrg, bookingCategory, securityDeposit, securityDepositMode, selectedServiceLines: computedServiceLines.map(l => ({ id: l.id, name: l.name, qty: l.qty, billingType: l.billingType })) }),
         [posAccountName, docNumber, quoteStatus, eventDate, eventDays, rentalReturnDate, paxCount, clientName, clientOrg, bookingCategory, securityDeposit, securityDepositMode, computedServiceLines]);
-      const eqHasNeeds = useMemo(() => eq.loaded && eqNeeds(eqCur, eq.items).length > 0, [eq, eqCur]);
+      const eqHasNeeds = useMemo(() => eq.loaded && eqNeeds(eqCur, eq.items).length > 0, [eq, eqCur, catalogRows]);
       /** Per equipment item on this quote: how many we own, how many are free on these dates, how many it needs. */
       const eqCheck = useMemo(() => {
         if (!eq.loaded || !eq.items.length) return null;
@@ -4399,7 +4667,7 @@
           by[n.item.item_id] = { need: n.qty, free: Math.max(0, free), stock: n.item.qty_total, miss, docs: r ? r.docs : [], dated: !!span };
         });
         return { by, short, dated: !!span };
-      }, [eq, eqCur, savedQuotes, docNumber]);
+      }, [eq, eqCur, savedQuotes, docNumber, catalogRows]);
 
       const refreshPosData = async (silent = false) => {
         setPosStatus(p => ({ ...p, loading: true }));
@@ -4420,6 +4688,7 @@
               }
             } catch (e) {}
           }
+          if (Array.isArray(d.serviceCatalog) && d.serviceCatalog.length) setCatalogRows(d.serviceCatalog);
           setPosData({
             clientAccounts: d.clientAccounts || [],
             arLedger: d.arLedger || [],
@@ -5999,7 +6268,7 @@
                             : <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold">Price list</span>)}
                       </div>
                       {eq.loaded && eq.items.length > 0 && (() => {
-                        const it = eqMatch(eq.items, line.name);
+                        const it = eqMatch(eq.items, line);
                         if (!it) return bookingCategory === 'rental' ? <div className="text-[10px] text-espresso-800/60 mt-0.5" data-testid="eq-badge-none">Not on the equipment list, so stock is not checked.</div> : null;
                         const c = eqCheck && eqCheck.by[it.item_id];
                         if (!c) return null;
@@ -6167,6 +6436,7 @@
                 ]} />
                 <HeaderMenu icon="⚙️" label="Setup" dot={allSheetsSynced ? 'ok' : 'warn'} items={[
                   { label: 'Sheets Sync', hint: allSheetsSynced ? '4 sheets live' : 'needs attention', onClick: () => setIsSyncModalOpen(true) },
+                  { label: 'Services catalog', hint: catalogActive ? catalogRows.length + ' items in the app' : 'still on the Google Sheet', onClick: () => { setCatOpen(true); if (!eq.loaded) loadEquipment(true); } },
                   { label: 'Business Profile & Logo', onClick: () => setIsProfileModalOpen(true) },
                   ...(myRole === 'owner' || !authInfo.authRequired ? [{ label: paymentsHere && payDevice.id ? 'This device takes payments ✓' : 'Make this the payment device', hint: 'one device at a time', onClick: claimPaymentDevice }] : []),
                   { label: 'Clear saved quotes on this device', hint: 'test data only', onClick: handleClearLocalQuotes }
@@ -10666,7 +10936,8 @@
             </div>
           )}
 
-          {eqOpen && <EquipmentPanel eq={eq} tab={eqTab} setTab={setEqTab} onClose={() => setEqOpen(false)} quotes={savedQuotes} isMgmt={isOwner} canMove={eqCanMove} today={todayIsoDate} onReload={loadEquipment} onMove={(d, mode) => setEqMove({ mode, docNumber: d })} onItemSave={eqSaveItem} onStockMove={eqStockMove} onBillPending={eqBillPending} onBuy={eqBuy} serviceItems={serviceItems} />}
+          {eqOpen && <EquipmentPanel eq={eq} tab={eqTab} setTab={setEqTab} onClose={() => setEqOpen(false)} quotes={savedQuotes} isMgmt={isOwner} canMove={eqCanMove} today={todayIsoDate} onReload={loadEquipment} onMove={(d, mode) => setEqMove({ mode, docNumber: d })} onItemSave={eqSaveItem} onStockMove={eqStockMove} onBillPending={eqBillPending} onBuy={eqBuy} serviceItems={serviceItems} catalogActive={catalogActive} onLink={catalogLink} />}
+          {catOpen && <CatalogPanel rows={catalogRows} sheetRows={serviceItems} eqItems={eq.items} isMgmt={isOwner} onSave={catalogSave} onItemSave={eqSaveItem} onClose={() => setCatOpen(false)} />}
           {eqMove && (() => { const doc = String(eqMove.docNumber) === String(docNumber) ? { docNumber, q: eqCur } : eqDocFor(eqMove.docNumber); return doc ? <EquipmentMoveModal key={eqMove.mode + eqMove.docNumber} mode={eqMove.mode} doc={doc} eq={eq} today={todayIsoDate} onClose={() => setEqMove(null)} onSend={eqSendMove} onBill={eqBill} onDone={showToast} /> : null; })()}
           {isAuditOpen && (
             <div className="no-print fixed inset-0 z-50 bg-espresso-950/70 backdrop-blur-sm flex items-center justify-center p-4">
