@@ -66,6 +66,19 @@ button:active,a.btn:active{transform:scale(.97)}
 .fill:focus-within .face{border-bottom-color:#fff;color:#fff}
 .fill select.datex{font-size:16px}
 .fill option{color:#111;font:16px var(--body)}
+.avail{margin:18px 0 0;font-size:16px;color:rgba(255,255,255,.88);min-height:1.5em;max-width:40em}
+.avail b{color:#fff}
+.avail .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.avail .chips button{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(228,181,60,.65);background:rgba(8,24,17,.35);color:#fff;font-weight:600;font-size:15px}
+.avail .chips button span{color:var(--accent);margin-left:6px;font-variant-numeric:tabular-nums}
+.avail.none{color:#ffd9a0}
+.room .av{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14.5px;border-radius:999px;padding:4px 12px;align-self:flex-start}
+.room .av i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.room .av.yes{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.room .av.no{color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.room.taken .ph img{filter:grayscale(.6) brightness(.9)}
+#rAvail.no{color:var(--err);font-weight:600}
+#rAvail.yes{color:var(--ok);font-weight:600}
 .hero .go{margin-top:30px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .hero .go small{color:rgba(255,255,255,.72);font-size:14.5px;max-width:22em;line-height:1.4}
 
@@ -213,6 +226,7 @@ label.f small{font-weight:500;color:var(--muted)}
       <button type="button" data-mode="tray" aria-pressed="false">Party trays</button>
     </div>
     <p class="sentence" id="sentence" aria-live="polite"></p>
+    <div class="avail" id="avail" aria-live="polite" hidden></div>
     <div class="go">
       <button type="button" class="btn gold" id="heroGo">Continue</button>
       <small>Next: your name and mobile number. Nothing is booked until we confirm.</small>
@@ -289,7 +303,7 @@ label.f small{font-weight:500;color:var(--muted)}
           <label class="f">Check out<input type="date" id="rOut"></label>
           <label class="f">Guests<select id="rPax"></select></label>
           <label class="f">Rooms<select id="rRooms"></select></label>
-          <label class="f full">Room<select id="rType"></select></label>
+          <label class="f full">Room<select id="rType"></select><small id="rAvail" aria-live="polite"></small></label>
         </fieldset>
         <fieldset data-for="table" hidden><legend>Your table</legend>
           <label class="f">Date<input type="date" id="tDate"></label>
@@ -325,13 +339,13 @@ var REQUEST_URL = 'https://script.google.com/macros/s/AKfycbxE3JW8EhouGJdu8dEs11
 var MSGR = 'https://m.me/eyns.since88';
 var MENU = [{"part": "House Specialties & Main Dishes", "groups": [{"name": "House Specialties", "items": [{"n": "Grilled Fish", "p": "₱150 / 100g", "d": "Blue Marlin, Tanigue"}, {"n": "Grilled Belly", "p": "₱150 / 100g", "d": ""}, {"n": "Sinigang Isda", "p": "₱600", "d": "Sibu, Tanigue, Lapulapu"}, {"n": "Sinigang na Hipon", "p": "₱600", "d": ""}, {"n": "Sinigang Baboy", "p": "₱600", "d": ""}, {"n": "Steamed or Sweet & Sour Lapu-Lapu", "p": "₱150 / 100g", "d": ""}, {"n": "Fried Pusit", "p": "₱500", "d": ""}, {"n": "Ginataang Pusit", "p": "₱600", "d": ""}, {"n": "Crispy Pata", "p": "₱800 / ₱700", "d": "Large / Medium"}, {"n": "Lengua", "p": "₱750", "d": ""}, {"n": "Callos", "p": "₱750", "d": ""}, {"n": "Adobong Puti", "p": "₱600", "d": ""}]}, {"name": "Chicken", "items": [{"n": "Fried Chicken Classic", "p": "₱400", "d": ""}, {"n": "Buttered Chicken", "p": "₱450", "d": ""}, {"n": "Buffalo Chicken", "p": "₱450", "d": ""}, {"n": "Sweet & Sour Chicken", "p": "₱450", "d": ""}, {"n": "Honey Garlic Chicken", "p": "₱450", "d": ""}, {"n": "Garlic Parmesan", "p": "₱450", "d": ""}]}, {"name": "Seafoods", "items": [{"n": "Fish Fillet", "p": "₱300", "d": "Sweet & Sour / Garlic Ranch"}, {"n": "Daing na Bangus", "p": "₱500", "d": ""}, {"n": "Calamares", "p": "₱300", "d": ""}, {"n": "Gambas", "p": "₱400", "d": ""}, {"n": "Sisig Pusit", "p": "₱300", "d": ""}, {"n": "Camaron", "p": "₱350", "d": ""}]}, {"name": "Pork Entrees", "items": [{"n": "Sweet & Sour Pork", "p": "₱450", "d": ""}, {"n": "Sisig Pork", "p": "₱250", "d": ""}, {"n": "Shanghai", "p": "₱200", "d": ""}, {"n": "Lechon Kawali", "p": "₱350", "d": ""}]}, {"name": "Rice", "items": [{"n": "Plain Rice (Platter / Cup)", "p": "₱100 / ₱30", "d": ""}, {"n": "Java Rice (Platter)", "p": "₱130", "d": ""}, {"n": "Sinangag (Platter / Cup)", "p": "₱120 / ₱35", "d": ""}]}, {"name": "Veggies", "items": [{"n": "Seafood Delight", "p": "₱500", "d": ""}, {"n": "Chopsuey", "p": "₱350", "d": ""}, {"n": "Mixed Veggies w/ Shrimp", "p": "₱450", "d": ""}]}, {"name": "Breakfast Solo Meals", "items": [{"n": "Hungarian Sausage", "p": "₱325", "d": ""}, {"n": "Dried Beef Tapa", "p": "₱300", "d": ""}, {"n": "Boneless Daing Bangus", "p": "₱250", "d": ""}, {"n": "Tocino", "p": "₱150", "d": ""}, {"n": "Bacon", "p": "₱150", "d": ""}, {"n": "Ham", "p": "₱150", "d": ""}, {"n": "Corned Beef", "p": "₱150", "d": ""}, {"n": "Torsillo", "p": "₱250", "d": ""}]}], "short": "Mains and rice"}, {"part": "Soups, Pansit, Pasta & Snacks", "groups": [{"name": "Soup", "items": [{"n": "Hototay Soup", "p": "₱200", "d": ""}, {"n": "Mushroom Soup", "p": "₱150", "d": ""}, {"n": "Crab & Corn Soup", "p": "₱150", "d": ""}, {"n": "Nido Oriental", "p": "₱150", "d": ""}, {"n": "Lomi", "p": "₱200", "d": ""}, {"n": "Shabu-Shabu", "p": "₱350", "d": ""}]}, {"name": "Pansit", "items": [{"n": "Chami Classic", "p": "₱200", "d": ""}, {"n": "Chami Tamis Anghang", "p": "₱200", "d": ""}, {"n": "Sotanghon Canton", "p": "₱200", "d": ""}, {"n": "Bihon", "p": "₱200", "d": ""}, {"n": "Miki Bihon", "p": "₱200", "d": ""}, {"n": "Canton", "p": "₱200", "d": ""}]}, {"name": "Pasta", "items": [{"n": "Spaghetti", "p": "₱120", "d": ""}, {"n": "Seafood Pesto", "p": "₱450", "d": ""}, {"n": "Puttanesca", "p": "₱350", "d": ""}, {"n": "Carbonara", "p": "₱300", "d": ""}, {"n": "Vongole", "p": "₱450", "d": ""}]}, {"name": "Sandwich", "items": [{"n": "Cheese Burger", "p": "₱120", "d": ""}, {"n": "Bacon Cheeseburger", "p": "₱140", "d": ""}, {"n": "Clubhouse", "p": "₱200", "d": ""}, {"n": "Chicken Sandwich", "p": "₱70", "d": ""}, {"n": "Chicken Fillet", "p": "₱70", "d": ""}, {"n": "Quesadilla", "p": "₱150", "d": ""}, {"n": "Pizzadilla", "p": "₱150", "d": ""}, {"n": "Creamy Spinach Roll", "p": "₱150", "d": ""}, {"n": "Salad Wrap", "p": "₱150", "d": ""}]}, {"name": "Bread", "items": [{"n": "Buttered Toast", "p": "₱60", "d": ""}, {"n": "Garlic Bread", "p": "₱75", "d": ""}, {"n": "Toasted Bread", "p": "₱75", "d": ""}]}, {"name": "Pika-Pika", "items": [{"n": "Potato Fries", "p": "₱250", "d": ""}, {"n": "Nachos", "p": "₱200", "d": ""}, {"n": "Talabing", "p": "₱200", "d": ""}, {"n": "Topped Fries", "p": "₱300", "d": ""}]}], "short": "Soups, pansit and snacks"}, {"part": "Coffee, Beverages, Desserts & Bar", "groups": [{"name": "Coffee", "items": [{"n": "Americano", "p": "₱120", "d": "Espresso diluted with hot/cold water for a smooth, bold coffee"}, {"n": "Cappuccino", "p": "₱150", "d": "Espresso topped with equal parts steamed and cold milk and foam"}, {"n": "Vanilla Latte", "p": "₱150", "d": "Espresso combined with steamed cold milk and homemade vanilla syrup"}, {"n": "Latte", "p": "₱150", "d": "Espresso blended with steamed cold milk offering a smooth coffee"}, {"n": "Caramel Latte", "p": "₱150", "d": "Velvety blend of espresso & steamed milk, topped with caramel drizzle"}, {"n": "Tablea Latte", "p": "₱150", "d": "Espresso mixed with milk sweetened with homemade local tablea sauce"}, {"n": "Horchata Espresso", "p": "₱150", "d": "Fusion of espresso and milk, sweetened with homemade horchata syrup"}, {"n": "Matcha Espresso", "p": "₱150", "d": "Vibrant matcha green tea & bold espresso combined with milk"}]}, {"name": "Non-Coffee Beverages", "items": [{"n": "Matcha Milk", "p": "₱150", "d": "Creamy blend of matcha green tea and velvety milk"}, {"n": "Tablea Milk", "p": "₱150", "d": "Combination of rich tablea chocolate and creamy milk"}, {"n": "Cinnamon Vanilla Milk", "p": "₱150", "d": "Sweet and cinnamon-infused milk with a hint of warm spice"}, {"n": "Calumpit Juice", "p": "₱85 / ₱200", "d": "A refreshing homemade blend capturing unique local flavor"}]}, {"name": "Iced Blends", "items": [{"n": "Kitkat Matcha", "p": "₱165", "d": ""}, {"n": "Double Mocha", "p": "₱165", "d": ""}, {"n": "Salted Caramel", "p": "₱165", "d": ""}, {"n": "White Mocha", "p": "₱165", "d": ""}]}, {"name": "Pastry & Dessert", "items": [{"n": "Cinnamon Roll", "p": "₱35", "d": ""}, {"n": "Dark Chocolate Pastry", "p": "₱120", "d": ""}, {"n": "Blueberry Cheesecake", "p": "₱250", "d": ""}, {"n": "Leche Flan", "p": "₱250", "d": ""}, {"n": "Buko Halo-Halo", "p": "₱100", "d": ""}, {"n": "Buko Shake", "p": "₱100", "d": ""}, {"n": "Mais Con Yelo", "p": "₱100", "d": ""}, {"n": "Saging Con Yelo", "p": "₱100", "d": ""}, {"n": "Seasonal Shake", "p": "₱120", "d": ""}]}, {"name": "Refreshing Drinks & Softdrinks", "items": [{"n": "Cucumber Juice", "p": "₱150", "d": ""}, {"n": "Honey Calamansi", "p": "₱200", "d": ""}, {"n": "Blue Lemonade", "p": "₱150", "d": ""}, {"n": "Softdrinks 1.5L / 8oz", "p": "₱150 / ₱20", "d": ""}, {"n": "Bottled Water", "p": "₱20", "d": ""}, {"n": "San Mig Light / Apple / Pilsen", "p": "₱90", "d": ""}, {"n": "Red Horse", "p": "₱100", "d": ""}]}, {"name": "Liquor & Spirits", "items": [{"n": "Alfonso 1L / 70cl", "p": "₱500 / ₱450", "d": ""}, {"n": "Alfonso Solera 1L / 70cl", "p": "₱600 / ₱500", "d": ""}, {"n": "Alfonso Platinum 1L", "p": "₱700", "d": ""}, {"n": "Fundador USmooth 1L", "p": "₱1,000", "d": ""}, {"n": "Fundador Light 1L", "p": "₱750", "d": ""}, {"n": "Carlo Rossi 750ml", "p": "₱650", "d": ""}, {"n": "Double Black 1L", "p": "₱3,500", "d": ""}, {"n": "Black Label 1L", "p": "₱1,900", "d": ""}, {"n": "Jack Daniel 70cl", "p": "₱1,900", "d": ""}, {"n": "Carlos 1 1L", "p": "₱1,900", "d": ""}]}], "short": "Drinks and desserts"}];
 var ROOMS = [
-  { type:'Standard (Rooms 1-4, 6)', title:'Standard room', which:'Rooms 1, 2, 3, 4 and 6', price:1400, beds:'1 queen bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 1 to 2 guests', photos:['room-1','room-2','room-3','room-4'] },
-  { type:'Room 5 (3-4 guests)', title:'Room 5', which:'For small families', price:1700, beds:'1 king bed and 1 twin bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 3 to 4 guests', photos:['room-5'] },
-  { type:'Family Suite (Room 18)', title:'Family Suite', which:'Room 18', price:3500, beds:'1 king bed, 2 double beds and a sofa bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 3 to 6 guests', photos:['room-18'], star:true },
-  { type:'Economy (Rooms 7, 8)', title:'Economy room', which:'Rooms 7 and 8', price:1100, beds:'1 queen bed', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 1 to 2 guests', photos:['room-7'] },
-  { type:'Two queen beds (Rooms 9, 10)', title:'Two queen beds', which:'Rooms 9 and 10', price:1400, beds:'2 queen beds', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 2 to 4 guests', photos:['room-9'] },
-  { type:'Three single beds (Room 11)', title:'Three single beds', which:'Room 11', price:1400, beds:'3 single beds', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 3 guests', photos:['room-11'] },
-  { type:'Budget fan room (Rooms 12-17)', title:'Budget room', which:'Rooms 12, 14, 15, 16 and 17', price:500, beds:'1 twin bed', shower:'Shared bathroom', air:'Fan room', pax:'Best for 1 to 2 guests', photos:['room-17'] }
+  { type:'Standard (Rooms 1-4, 6)', nums:[1,2,3,4,6], title:'Standard room', which:'Rooms 1, 2, 3, 4 and 6', price:1400, beds:'1 queen bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 1 to 2 guests', photos:['room-1','room-2','room-3','room-4'] },
+  { type:'Room 5 (3-4 guests)', nums:[5], title:'Room 5', which:'For small families', price:1700, beds:'1 king bed and 1 twin bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 3 to 4 guests', photos:['room-5'] },
+  { type:'Family Suite (Room 18)', nums:[18], title:'Family Suite', which:'Room 18', price:3500, beds:'1 king bed, 2 double beds and a sofa bed', shower:'Hot and cold shower', air:'Air-conditioned', pax:'Best for 3 to 6 guests', photos:['room-18'], star:true },
+  { type:'Economy (Rooms 7, 8)', nums:[7,8], title:'Economy room', which:'Rooms 7 and 8', price:1100, beds:'1 queen bed', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 1 to 2 guests', photos:['room-7'] },
+  { type:'Two queen beds (Rooms 9, 10)', nums:[9,10], title:'Two queen beds', which:'Rooms 9 and 10', price:1400, beds:'2 queen beds', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 2 to 4 guests', photos:['room-9'] },
+  { type:'Three single beds (Room 11)', nums:[11], title:'Three single beds', which:'Room 11', price:1400, beds:'3 single beds', shower:'Cold shower', air:'Air-conditioned', pax:'Best for 3 guests', photos:['room-11'] },
+  { type:'Budget fan room (Rooms 12-17)', nums:[12,14,15,16,17], title:'Budget room', which:'Rooms 12, 14, 15, 16 and 17', price:500, beds:'1 twin bed', shower:'Shared bathroom', air:'Fan room', pax:'Best for 1 to 2 guests', photos:['room-17'] }
 ];
 var TRAY_SIZES = ['Small (about 10)', 'Medium (about 20)', 'Large (about 30)'];
 
@@ -370,6 +384,7 @@ function drawSentence(){
   else html = 'Party trays for ' + dateFill('yDate','Date',addDays(t,1)) + ' at ' + selFill('yTime','Time',timeList(7,21)) + ', ' + selFill('ful','Pick up or delivery',[{v:'pickup',t:'to pick up'},{v:'delivery',t:'delivered'}]) + '.';
   $('sentence').innerHTML = html;
   fitSelects();
+  if (typeof heroAvail === 'function') heroAvail();
 }
 // a select is as wide as its chosen words, so the sentence reads naturally
 function fitSelects(){}
@@ -387,9 +402,9 @@ $('sentence').addEventListener('click', function(e){ var i = e.target.closest('.
 // ---------- rooms ----------
 $('roomList').innerHTML = ROOMS.map(function(r, i){
   var src = 'assets/rooms/' + r.photos[0] + '.jpg';
-  return '<article class="room' + (r.star ? ' star' : '') + '"><div class="ph"><img src="' + src + '" alt="' + esc(r.title + ', ' + r.which) + '" loading="lazy" width="500" height="500" id="rimg' + i + '">' +
+  return '<article class="room' + (r.star ? ' star' : '') + '" data-ri="' + i + '"><div class="ph"><img src="' + src + '" alt="' + esc(r.title + ', ' + r.which) + '" loading="lazy" width="500" height="500" id="rimg' + i + '">' +
     (r.photos.length > 1 ? '<div class="more">' + r.photos.map(function(p, k){ return '<button type="button" aria-label="Photo ' + (k+1) + ' of ' + r.photos.length + '" aria-pressed="' + (k === 0) + '" data-img="' + i + '" data-src="assets/rooms/' + p + '.jpg" style="background-image:url(assets/rooms/' + p + '.jpg)"></button>'; }).join('') + '</div>' : '') +
-    '</div><div class="bd"><div class="pr"><h3>' + esc(r.title) + '</h3><b>' + peso(r.price) + '<small>a night</small></b></div><p class="which">' + esc(r.which) + '</p>' +
+    '</div><div class="bd"><div class="pr"><h3>' + esc(r.title) + '</h3><b>' + peso(r.price) + '<small>a night</small></b></div><p class="which">' + esc(r.which) + '</p><span class="av" hidden></span>' +
     '<ul><li>' + ICON.bed + esc(r.beds) + '</li><li>' + ICON.water + esc(r.shower) + '</li><li>' + ICON.air + esc(r.air) + '</li><li>' + ICON.ppl + esc(r.pax) + '</li></ul>' +
     '<div class="pick"><button type="button" class="btn ' + (r.star ? 'gold' : 'line') + '" data-room="' + esc(r.type) + '">Request this room</button></div></div></article>';
 }).join('');
@@ -424,6 +439,75 @@ var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.is
 ['rooms','menu','trays','visit'].forEach(function(id){ io.observe($(id)); });
 new IntersectionObserver(function(es){ $('dock').classList.toggle('on', !es[0].isIntersecting); }).observe(document.querySelector('.hero .go'));
 document.addEventListener('click', function(e){ var b = e.target.closest('[data-open]'); if (b) openSheet(b.dataset.open || S.mode); });
+
+// ---------- live room availability (only free room numbers come back; staff still confirm) ----------
+var AV = { cache:{}, last:null };
+function catOf(room){
+  var cands = [String(room.label || '').replace(/\D/g,''), String(room.room || '').replace(/\D/g,'')];
+  for (var c = 0; c < cands.length; c++) { if (!cands[c]) continue; for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].nums.indexOf(+cands[c]) >= 0) return i; }
+  return -1;
+}
+function getAvail(from, to){
+  if (!/^https:\/\/script\.google\.com\//.test(REQUEST_URL) || !from || !to || to <= from) return Promise.resolve(null);
+  var key = from + '_' + to; if (AV.cache[key] && Date.now() - AV.cache[key].at < 120000) return Promise.resolve(AV.cache[key].v);
+  return fetch(REQUEST_URL + '?action=avail&from=' + from + '&to=' + to).then(function(r){ return r.json(); }).then(function(o){
+    var v = null;
+    if (o && o.ok && !o.stale && Array.isArray(o.rooms)) {
+      var free = {}; (o.free || []).forEach(function(n){ free[n] = 1; });
+      var cats = ROOMS.map(function(){ return { total:0, free:[] }; }), known = 0;
+      o.rooms.forEach(function(rm){ var c = catOf(rm); if (c < 0) return; known++; cats[c].total++; if (free[rm.room]) cats[c].free.push(String(rm.label || rm.room).replace(/\D/g,'') || rm.room); });
+      if (known) v = { from:from, to:to, cats:cats, free:cats.reduce(function(a, c){ return a + c.free.length; }, 0) };
+    }
+    AV.cache[key] = { at:Date.now(), v:v }; return v;
+  }).catch(function(){ return null; });
+}
+function span(v){ return pretty(v.from) + ' to ' + pretty(v.to); }
+var heroSeq = 0;
+function heroAvail(){
+  var box = $('avail');
+  if (S.mode !== 'room' || !/^https:\/\/script\.google\.com\//.test(REQUEST_URL)) { box.hidden = true; return; }
+  var seq = ++heroSeq; box.hidden = false; box.className = 'avail'; box.textContent = 'Checking which rooms are free on those dates...';
+  getAvail(S.in, S.out).then(function(v){
+    if (seq !== heroSeq) return;
+    AV.last = v; drawRoomBadges();
+    if (!v) { box.textContent = 'We check the rooms for your dates and text you.'; return; }
+    if (!v.free) { box.className = 'avail none'; box.textContent = 'All rooms are taken on those dates. Try other dates, or send a request and we will look for options.'; return; }
+    box.innerHTML = '<b>' + v.free + ' room' + (v.free > 1 ? 's' : '') + ' free</b> on those dates. Tap one to request it.<div class="chips">' +
+      v.cats.map(function(c, i){ return c.free.length ? '<button type="button" data-room="' + esc(ROOMS[i].type) + '">' + esc(ROOMS[i].title) + '<span>' + (c.free.length > 1 ? c.free.length + ' free' : 'Room ' + esc(c.free[0])) + '</span></button>' : ''; }).join('') + '</div>';
+  });
+}
+$('avail').addEventListener('click', function(e){ var b = e.target.closest('button[data-room]'); if (b) { S.roomType = b.dataset.room; openSheet('room', true); } });
+function drawRoomBadges(){
+  var v = AV.last;
+  document.querySelectorAll('.room[data-ri]').forEach(function(card){
+    var i = +card.dataset.ri, c = v && v.cats[i], el = card.querySelector('.av'), btn = card.querySelector('button[data-room]');
+    if (!c || !c.total) { el.hidden = true; card.classList.remove('taken'); btn.textContent = 'Request this room'; return; }
+    el.hidden = false;
+    if (c.free.length) { el.className = 'av yes'; el.innerHTML = '<i></i>' + esc(c.free.length > 1 ? c.free.length + ' free, ' + span(v) : 'Room ' + c.free[0] + ' free, ' + span(v)); card.classList.remove('taken'); btn.textContent = 'Request this room'; }
+    else { el.className = 'av no'; el.innerHTML = '<i></i>' + esc('Taken ' + span(v)); card.classList.add('taken'); btn.textContent = 'Ask about other dates'; }
+  });
+}
+var formSeq = 0;
+function formAvail(){
+  var note = $('rAvail'), from = $('rIn').value, to = $('rOut').value, seq = ++formSeq;
+  var sel = $('rType'); [].forEach.call(sel.options, function(o){ o.textContent = o.dataset.base || o.textContent; o.dataset.base = o.dataset.base || o.textContent; });
+  note.className = ''; note.textContent = '';
+  if (!/^https:\/\/script\.google\.com\//.test(REQUEST_URL) || !from || !to || to <= from) return;
+  note.textContent = 'Checking free rooms...';
+  getAvail(from, to).then(function(v){
+    if (seq !== formSeq) return;
+    if (!v) { note.textContent = 'We check the rooms for your dates and text you.'; return; }
+    [].forEach.call(sel.options, function(o){
+      if (o.value === 'Any room') { o.textContent = o.dataset.base + (v.free ? ' (' + v.free + ' free)' : ' (all taken)'); return; }
+      var i = ROOMS.findIndex(function(r){ return r.type === o.value; }), c = v.cats[i]; if (!c || !c.total) return;
+      o.textContent = o.dataset.base + (c.free.length ? ' · free' : ' · taken');
+    });
+    var i = ROOMS.findIndex(function(r){ return r.type === sel.value; }), c = i >= 0 ? v.cats[i] : null;
+    if (sel.value === 'Any room') { note.className = v.free ? 'yes' : 'no'; note.textContent = v.free ? v.free + ' room' + (v.free > 1 ? 's are' : ' is') + ' free on those dates.' : 'All rooms are taken on those dates. You can still send it; we will look for options.'; }
+    else if (c && c.total) { note.className = c.free.length ? 'yes' : 'no'; note.textContent = c.free.length ? 'Free on those dates.' : 'Taken on those dates. Choose another room or other dates.'; }
+  });
+}
+['rIn','rOut','rType'].forEach(function(id){ $(id).addEventListener('change', function(){ if (id !== 'rType' && $('rIn').value && $('rOut').value > $('rIn').value) { S.in = $('rIn').value; S.out = $('rOut').value; drawSentence(); } formAvail(); }); });
 
 // ---------- the request sheet ----------
 var F = { t:'room', lines:[], opener:null, t0:0, ref:'' };
@@ -467,6 +551,7 @@ function openSheet(t, fromHero){
   drawLines();
   try { var me = JSON.parse(localStorage.getItem('eyns_guest_me') || '{}'); if (!$('nm').value) $('nm').value = me.n || ''; if (!$('ph').value) $('ph').value = me.p || ''; if (!$('em').value) $('em').value = me.e || ''; } catch (x) {}
   setType(t || 'room');
+  formAvail();
   $('form').hidden = false; $('doneBox').hidden = true; $('shT').textContent = 'Send a request'; $('shS').hidden = false;
   F.opener = document.activeElement; F.t0 = Date.now(); F.ref = '';
   $('sheet').hidden = false; document.body.style.overflow = 'hidden';
