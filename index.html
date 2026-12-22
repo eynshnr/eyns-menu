@@ -473,7 +473,7 @@ function heroAvail(){
     if (!v) { box.textContent = 'We check the rooms for your dates and text you.'; return; }
     if (!v.free) { box.className = 'avail none'; box.textContent = 'All rooms are taken on those dates. Try other dates, or send a request and we will look for options.'; return; }
     box.innerHTML = '<b>' + v.free + ' room' + (v.free > 1 ? 's' : '') + ' free</b> on those dates. Tap one to request it.<div class="chips">' +
-      v.cats.map(function(c, i){ return c.free.length ? '<button type="button" data-room="' + esc(ROOMS[i].type) + '">' + esc(ROOMS[i].title) + '<span>' + (c.free.length > 1 ? c.free.length + ' free' : 'Room ' + esc(c.free[0])) + '</span></button>' : ''; }).join('') + '</div>';
+      v.cats.map(function(c, i){ return c.free.length ? '<button type="button" data-room="' + esc(ROOMS[i].type) + '">' + esc(ROOMS[i].title) + '<span>' + c.free.length + ' free' + '</span></button>' : ''; }).join('') + '</div>';
   });
 }
 $('avail').addEventListener('click', function(e){ var b = e.target.closest('button[data-room]'); if (b) { S.roomType = b.dataset.room; openSheet('room', true); } });
@@ -483,7 +483,7 @@ function drawRoomBadges(){
     var i = +card.dataset.ri, c = v && v.cats[i], el = card.querySelector('.av'), btn = card.querySelector('button[data-room]');
     if (!c || !c.total) { el.hidden = true; card.classList.remove('taken'); btn.textContent = 'Request this room'; return; }
     el.hidden = false;
-    if (c.free.length) { el.className = 'av yes'; el.innerHTML = '<i></i>' + esc(c.free.length > 1 ? c.free.length + ' free, ' + span(v) : 'Room ' + c.free[0] + ' free, ' + span(v)); card.classList.remove('taken'); btn.textContent = 'Request this room'; }
+    if (c.free.length) { el.className = 'av yes'; el.innerHTML = '<i></i>' + esc(c.free.length + ' free, ' + span(v)); card.classList.remove('taken'); btn.textContent = 'Request this room'; }
     else { el.className = 'av no'; el.innerHTML = '<i></i>' + esc('Taken ' + span(v)); card.classList.add('taken'); btn.textContent = 'Ask about other dates'; }
   });
 }
