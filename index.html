@@ -496,6 +496,7 @@ function formAvail(){
   note.textContent = 'Checking free rooms...';
   getAvail(from, to).then(function(v){
     if (seq !== formSeq) return;
+    F.av = v;
     if (!v) { note.textContent = 'We check the rooms for your dates and text you.'; return; }
     [].forEach.call(sel.options, function(o){
       if (o.value === 'Any room') { o.textContent = o.dataset.base + (v.free ? ' (' + v.free + ' free)' : ' (all taken)'); return; }
@@ -503,14 +504,14 @@ function formAvail(){
       o.textContent = o.dataset.base + (c.free.length ? ' · free' : ' · taken');
     });
     var i = ROOMS.findIndex(function(r){ return r.type === sel.value; }), c = i >= 0 ? v.cats[i] : null;
-    if (sel.value === 'Any room') { note.className = v.free ? 'yes' : 'no'; note.textContent = v.free ? v.free + ' room' + (v.free > 1 ? 's are' : ' is') + ' free on those dates.' : 'All rooms are taken on those dates. You can still send it; we will look for options.'; }
+    if (sel.value === 'Any room') { note.className = v.free ? 'yes' : 'no'; note.textContent = v.free ? v.free + ' room' + (v.free > 1 ? 's are' : ' is') + ' free on those dates.' : 'All rooms are taken on those dates. Try other dates, or call us.'; }
     else if (c && c.total) { note.className = c.free.length ? 'yes' : 'no'; note.textContent = c.free.length ? 'Free on those dates.' : 'Taken on those dates. Choose another room or other dates.'; }
   });
 }
 ['rIn','rOut','rType'].forEach(function(id){ $(id).addEventListener('change', function(){ if (id !== 'rType' && $('rIn').value && $('rOut').value > $('rIn').value) { S.in = $('rIn').value; S.out = $('rOut').value; drawSentence(); } formAvail(); }); });
 
 // ---------- the request sheet ----------
-var F = { t:'room', lines:[], opener:null, t0:0, ref:'' };
+var F = { t:'room', lines:[], opener:null, t0:0, ref:'', av:null };
 var DISHES = [];
 MENU.slice(0,2).forEach(function(p){ p.groups.forEach(function(g){ if (!/Breakfast|Rice|Coffee|Bread/.test(g.name)) g.items.forEach(function(it){ DISHES.push(it.n); }); }); });
 (function(){ var dl = document.createElement('datalist'); dl.id = 'dishes'; dl.innerHTML = DISHES.map(function(d){ return '<option value="' + esc(d) + '">'; }).join(''); document.body.appendChild(dl); })();
@@ -569,6 +570,14 @@ function collect(){
     d.date = $('rIn').value; d.date_to = $('rOut').value; d.pax = +$('rPax').value; d.rooms = +$('rRooms').value; d.room_type = $('rType').value;
     if (!d.date || d.date < td) return bad('Choose a check-in date from today.', $('rIn'));
     if (!d.date_to || d.date_to <= d.date) return bad('The check-out date must be after the check-in date.', $('rOut'));
+    // taken on those dates: do not send; offer what is free instead
+    var v = F.av;
+    if (v && v.from === d.date && v.to === d.date_to) {
+      var i = ROOMS.findIndex(function(r){ return r.type === d.room_type; }), c = i >= 0 ? v.cats[i] : null;
+      var freeTypes = v.cats.map(function(x, k){ return x.free.length ? ROOMS[k].title + ' (' + x.free.length + ' free)' : ''; }).filter(Boolean);
+      if (c && c.total && c.free.length < d.rooms) return bad((c.free.length ? 'Only ' + c.free.length + ' of that room ' + (c.free.length === 1 ? 'is' : 'are') + ' free on those dates.' : 'That room is taken on those dates.') + (freeTypes.length ? ' Free: ' + freeTypes.join(', ') + '.' : ' Try other dates.'), $('rType'));
+      if (d.room_type === 'Any room' && v.free < d.rooms) return bad(v.free ? 'Only ' + v.free + ' room' + (v.free === 1 ? ' is' : 's are') + ' free on those dates.' : 'All rooms are taken on those dates. Try other dates, or call us.', $('rIn'));
+    }
   } else if (F.t === 'table') {
     d.date = $('tDate').value; d.time = $('tTime').value; d.pax = +$('tPax').value;
     if (!d.date || d.date < td) return bad('Choose a date from today.', $('tDate'));
